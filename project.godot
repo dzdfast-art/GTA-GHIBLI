@@ -16,4 +16,6 @@ window/stretch/mode="canvas_items"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+rendering/limits/opengl/max_lights_per_object=4
+rendering/limits/opengl/max_renderable_lights=16
 textures/vram_compression/import_etc2_astc=true
