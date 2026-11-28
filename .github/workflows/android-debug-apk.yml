@@ -205,43 +205,49 @@ jobs:
           name: GTA-GHIBLI-Android-builds
           path: build
 
+      - name: Prepare emulator smoke script
+        shell: bash
+        run: |
+          mkdir -p build
+          cat > build/run-emulator-smoke.sh <<'SMOKE'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          adb logcat -c
+          adb install -r build/GTA-GHIBLI-qa-x86_64.apk
+          adb shell monkey -p org.gtaghibli.game -c android.intent.category.LAUNCHER 1
+          sleep 45
+          app_pid="$(adb shell pidof org.gtaghibli.game | tr -d '[:space:]')"
+          if [[ -z "$app_pid" ]]; then
+            echo "The GTA GHIBLI process is not alive after launch."
+            adb logcat -d -v threadtime > build/emulator-logcat.txt
+            exit 1
+          fi
+          adb shell screencap -p /sdcard/emulator-shot.png
+          adb pull /sdcard/emulator-shot.png build/emulator-shot.png
+          adb logcat -d -v threadtime > build/emulator-logcat.txt
+          printf 'API_LEVEL=35\\nABI=x86_64\\nPACKAGE=org.gtaghibli.game\\nPID=%s\\n' "$app_pid" > build/emulator-device.txt
+          if grep -Eiq 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate' build/emulator-logcat.txt; then
+            echo "Godot script/parser error or Android fatal exception detected."
+            grep -Ein 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate' build/emulator-logcat.txt || true
+            exit 1
+          fi
+          test -s build/emulator-shot.png
+          test -s build/emulator-logcat.txt
+          adb shell pidof org.gtaghibli.game
+          SMOKE
+          chmod +x build/run-emulator-smoke.sh
+
       - name: Run Android emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: |
-            set -euo pipefail
-            mkdir -p build
-            adb logcat -c
-            adb install -r build/GTA-GHIBLI-qa-x86_64.apk
-            adb shell monkey -p org.gtaghibli.game -c android.intent.category.LAUNCHER 1
-            sleep 45
-            app_pid="$(adb shell pidof org.gtaghibli.game | tr -d '[:space:]')"
-            if [[ -z "$app_pid" ]]; then
-              echo "The GTA GHIBLI process is not alive after launch."
-              adb logcat -d -v threadtime > build/emulator-logcat.txt
-              exit 1
-            fi
-            adb shell screencap -p /sdcard/emulator-shot.png
-            adb pull /sdcard/emulator-shot.png build/emulator-shot.png
-            adb logcat -d -v threadtime > build/emulator-logcat.txt
-            cat > build/emulator-device.txt <<EOF
-            API_LEVEL=35
-            ABI=x86_64
-            PACKAGE=org.gtaghibli.game
-            PID=$app_pid
-            EOF
-            if grep -Eiq 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate' build/emulator-logcat.txt; then
-              echo "Godot script/parser error or Android fatal exception detected."
-              grep -Ein 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate' build/emulator-logcat.txt || true
-              exit 1
-            fi
-            test -s build/emulator-shot.png
-            test -s build/emulator-logcat.txt
-            adb shell pidof org.gtaghibli.game
+          emulator-boot-timeout: 900
+          script: bash build/run-emulator-smoke.sh
 
       - name: Upload emulator screenshot and logcat evidence
         uses: actions/upload-artifact@v4
@@ -275,11 +281,23 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           TAG="build-${GITHUB_SHA:0:12}"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --prerelease --title "Android debug $TAG" --notes "Head $GITHUB_SHA; Godot 4.7; ARM64 debug APK. QA x86_64 APK and emulator evidence are retained in the Actions run."
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --title "Android debug $TAG" --notes "Head $GITHUB_SHA; Godot 4.7; ARM64 debug APK. QA x86_64 APK and emulator evidence are retained in the Actions run."
+          else
+            tag_ref="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG")"
+            tag_type="$(printf '%s' "$tag_ref" | python3 -c 'import json,sys; print(json.load(sys.stdin)["object"]["type"])')"
+            tag_sha="$(printf '%s' "$tag_ref" | python3 -c 'import json,sys; print(json.load(sys.stdin)["object"]["sha"])')"
+            if [[ "$tag_type" == "tag" ]]; then
+              tag_sha="$(gh api "repos/$GH_REPO/git/tags/$tag_sha" --jq '.object.sha')"
+            fi
+            if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+              echo "Existing release tag $TAG points to $tag_sha, not $GITHUB_SHA."
+              exit 1
+            fi
           fi
           gh release upload "$TAG" build/GTA-GHIBLI-debug.apk build/apk-badging.txt build/apk-permissions.txt build/apk-size.txt build/apk-sha256.txt --clobber
 
