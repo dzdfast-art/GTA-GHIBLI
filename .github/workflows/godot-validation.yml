@@ -53,8 +53,19 @@ jobs:
       - name: Audit Android privacy permissions
         run: python tools/privacy_audit.py
 
-      - name: Import project resources
-        run: godot --headless --editor --path . --quit
+      - name: Validate OBJ material-library dependencies
+        run: python tools/validate_obj_material_libraries.py
+
+      - name: Import project resources (strict error gate)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          godot --headless --editor --path . --quit 2>&1 | tee build/godot-import.log
+          if grep -q "ERROR:" build/godot-import.log; then
+            echo "Godot resource import reported one or more errors."
+            exit 1
+          fi
 
       - name: Parse gameplay scripts
         shell: bash
@@ -195,5 +206,13 @@ jobs:
       - name: Test reference composition, camera, and live HUD
         run: godot --headless --path . --script res://tests/reference_composition_hud_test.gd
 
-      - name: Run main scene smoke test
-        run: godot --headless --path . --quit-after 180
+      - name: Run main scene headless runtime smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          godot --headless --path . --quit-after 180 2>&1 | tee build/main-scene-smoke.log
+          if grep -Eq "ERROR:|SCRIPT ERROR:" build/main-scene-smoke.log; then
+            echo "Main scene smoke test emitted runtime errors."
+            exit 1
+          fi
