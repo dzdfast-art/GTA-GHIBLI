@@ -37,7 +37,7 @@ on:
       - ".github/workflows/android-debug-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-x86_64-apk-${{ github.ref }}
@@ -149,6 +149,27 @@ jobs:
           disable-animations: true
           script: |
             bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-x86_64-debug.apk org.gtaghibli.game build/android-smoke
+
+      - name: Publish persistent latest x86_64 APK release
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="android-x86_64-latest"
+          title="GTA GHIBLI Android x86_64 Debug — Latest"
+          apk="build/GTA-GHIBLI-x86_64-debug.apk"
+          asset="GTA-GHIBLI-x86_64-latest.apk"
+          notes="Automated Android x86_64 debug build for testing only.\n\nCommit: ${GITHUB_SHA}\nWorkflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\n\nThis is the latest tested main-branch build, not a Play Store release."
+          test -s "$apk"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes "$notes" --prerelease
+          else
+            gh release create "$tag" --title "$title" --notes "$notes" --prerelease
+          fi
+          gh release upload "$tag" "$apk#$asset" --clobber
+          echo "Persistent release asset: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${tag}/${asset}"
 
       - name: Upload Android runtime smoke evidence
         if: always()
