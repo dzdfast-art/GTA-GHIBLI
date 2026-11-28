@@ -125,7 +125,13 @@ jobs:
             exit 1
           fi
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | tee build/apk-badging.txt
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions "$APK" | tee build/apk-permissions.txt
+          analyzer="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$analyzer" ]]; then
+            sdkmanager --install "cmdline-tools;latest"
+            analyzer="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          test -n "$analyzer"
+          "$analyzer" manifest permissions "$APK" | tee build/apk-permissions.txt
           if grep -Eiq 'android\.permission\.(CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' build/apk-permissions.txt; then
             echo "Unexpected sensitive Android permission found in exported APK."
             exit 1
