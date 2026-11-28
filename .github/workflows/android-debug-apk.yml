@@ -3,6 +3,37 @@ name: Android debug APK
 on:
   workflow_dispatch:
   push:
+    branches: [main, "fix/pr1-full-success-*"]
+    paths:
+      - "**.gd"
+      - "**.tscn"
+      - "**.tres"
+      - "**.res"
+      - "**.obj"
+      - "**.blend"
+      - "**.glb"
+      - "**.gltf"
+      - "**.fbx"
+      - "**.json"
+      - "**.godot"
+      - "**.png"
+      - "**.jpg"
+      - "**.jpeg"
+      - "**.webp"
+      - "**.svg"
+      - "**.wav"
+      - "**.ogg"
+      - "**.mp3"
+      - "**.ttf"
+      - "**.otf"
+      - "**.import"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scripts/**"
+      - "tests/**"
+      - "docs/VERIFICATION.md"
+      - ".github/workflows/android-debug-apk.yml"
+  pull_request:
     branches: [main]
     paths:
       - "**.gd"
@@ -29,20 +60,25 @@ on:
       - "**.import"
       - "project.godot"
       - "export_presets.cfg"
+      - "scripts/**"
+      - "tests/**"
+      - "docs/VERIFICATION.md"
       - ".github/workflows/android-debug-apk.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-debug-apk-${{ github.ref }}
+  group: android-debug-apk-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-android:
-    name: Build and audit Android debug APK
+    name: Build and audit ARM64 + x86_64 Android APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -78,9 +114,12 @@ jobs:
           if not sdk:
               raise SystemExit("Android SDK path was not provided by setup-android")
           with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
-              f.write('[gd_resource type="EditorSettings" format=3]\n[resource]\n')
-              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + "\n")
-              f.write("export/android/java_sdk_path = " + json.dumps(java) + "\n")
+              f.write(chr(10).join([
+                  '[gd_resource type="EditorSettings" format=3]',
+                  '[resource]',
+              ]) + chr(10))
+              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + chr(10))
+              f.write("export/android/java_sdk_path = " + json.dumps(java) + chr(10))
           print("Configured Android SDK and Java paths for Godot.")
           PY
 
@@ -95,20 +134,32 @@ jobs:
           mkdir -p build
           godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-debug.apk
 
-      - name: Verify APK archive and Android package
+      - name: Export x86_64 emulator QA APK
+        run: |
+          godot --headless --path . --export-debug "Android Debug (x86_64 QA)" build/GTA-GHIBLI-qa-x86_64.apk
+
+      - name: Verify APK archives, package identity, and permissions
         shell: bash
         run: |
           set -euo pipefail
-          test -s build/GTA-GHIBLI-debug.apk
-          unzip -t build/GTA-GHIBLI-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/GTA-GHIBLI-debug.apk | tee build/apk-badging.txt
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions build/GTA-GHIBLI-debug.apk | tee build/apk-permissions.txt
-          if grep -Eiq 'android\.permission\.(CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' build/apk-permissions.txt; then
-            echo "Unexpected sensitive Android permission found in exported APK."
-            exit 1
-          fi
+          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-qa-x86_64.apk; do
+            test -s "$apk"
+            unzip -tq "$apk"
+            "$AAPT" dump badging "$apk" > "$apk.badging.txt"
+            "$AAPT" dump permissions "$apk" > "$apk.permissions.txt"
+            grep -Fq "package: name='org.gtaghibli.game'" "$apk.badging.txt"
+            if grep -Eiq 'android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' "$apk.permissions.txt"; then
+              echo "Unexpected sensitive Android permission found in $apk."
+              exit 1
+            fi
+          done
+          cp build/GTA-GHIBLI-debug.apk.badging.txt build/apk-badging.txt
+          cp build/GTA-GHIBLI-debug.apk.permissions.txt build/apk-permissions.txt
+          cp build/GTA-GHIBLI-qa-x86_64.apk.badging.txt build/qa-apk-badging.txt
+          cp build/GTA-GHIBLI-qa-x86_64.apk.permissions.txt build/qa-apk-permissions.txt
 
-      - name: Record exact raw APK size
+      - name: Record exact ARM64 APK size and SHA-256
         shell: bash
         run: |
           set -euo pipefail
@@ -121,16 +172,164 @@ jobs:
           print(f"APK_MIB={size / 1_048_576:.2f}")
           print(f"REMAINING_TO_300MB={max(0, 300_000_000 - size) / 1_000_000:.2f} MB")
           PY
+          sha256sum build/GTA-GHIBLI-debug.apk | tee build/apk-sha256.txt
           cat build/apk-size.txt
 
-      - name: Upload installable debug APK
+      - name: Upload installable APKs and build evidence
         uses: actions/upload-artifact@v4
         with:
-          name: GTA-GHIBLI-Android-debug-APK
+          name: GTA-GHIBLI-Android-builds
           path: |
             build/GTA-GHIBLI-debug.apk
+            build/GTA-GHIBLI-qa-x86_64.apk
             build/apk-badging.txt
             build/apk-permissions.txt
+            build/qa-apk-badging.txt
+            build/qa-apk-permissions.txt
             build/apk-size.txt
+            build/apk-sha256.txt
           if-no-files-found: error
           retention-days: 14
+
+  emulator-smoke:
+    name: Install and launch on Android x86_64 emulator
+    runs-on: ubuntu-latest
+    needs: [build-android]
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Download APK builds
+        uses: actions/download-artifact@v4
+        with:
+          name: GTA-GHIBLI-Android-builds
+          path: build
+
+      - name: Prepare emulator smoke script
+        shell: bash
+        run: |
+          mkdir -p build
+          cat > build/run-emulator-smoke.sh <<'SMOKE'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          adb logcat -c
+          adb install -r build/GTA-GHIBLI-qa-x86_64.apk
+          adb shell monkey -p org.gtaghibli.game -c android.intent.category.LAUNCHER 1
+          sleep 45
+          app_pid="$(adb shell pidof org.gtaghibli.game | tr -d '[:space:]')"
+          if [[ -z "$app_pid" ]]; then
+            echo "The GTA GHIBLI process is not alive after launch."
+            adb logcat -d -v threadtime > build/emulator-logcat.txt
+            exit 1
+          fi
+          adb shell screencap -p /sdcard/emulator-shot.png
+          adb pull /sdcard/emulator-shot.png build/emulator-shot.png
+          adb logcat -d -v threadtime > build/emulator-logcat.txt
+          printf 'API_LEVEL=35\\nABI=x86_64\\nPACKAGE=org.gtaghibli.game\\nPID=%s\\n' "$app_pid" > build/emulator-device.txt
+          if grep -Eiq 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate' build/emulator-logcat.txt; then
+            echo "Godot script/parser error or Android fatal exception detected."
+            grep -Ein 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate' build/emulator-logcat.txt || true
+            exit 1
+          fi
+          test -s build/emulator-shot.png
+          test -s build/emulator-logcat.txt
+          adb shell pidof org.gtaghibli.game
+          SMOKE
+          chmod +x build/run-emulator-smoke.sh
+
+      - name: Run Android emulator smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash build/run-emulator-smoke.sh
+
+      - name: Upload emulator screenshot and logcat evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-evidence
+          path: |
+            build/emulator-shot.png
+            build/emulator-logcat.txt
+            build/emulator-device.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+  publish-release:
+    name: Publish and verify public ARM64 debug pre-release
+    runs-on: ubuntu-latest
+    needs: [build-android]
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download APK builds and metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: GTA-GHIBLI-Android-builds
+          path: build
+
+      - name: Publish debug APK to a public pre-release and verify anonymous download
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="build-${GITHUB_SHA:0:12}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --title "Android debug $TAG" --notes "Head $GITHUB_SHA; Godot 4.7; ARM64 debug APK. QA x86_64 APK and emulator evidence are retained in the Actions run."
+          else
+            tag_ref="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG")"
+            tag_type="$(printf '%s' "$tag_ref" | python3 -c 'import json,sys; print(json.load(sys.stdin)["object"]["type"])')"
+            tag_sha="$(printf '%s' "$tag_ref" | python3 -c 'import json,sys; print(json.load(sys.stdin)["object"]["sha"])')"
+            if [[ "$tag_type" == "tag" ]]; then
+              tag_sha="$(gh api "repos/$GH_REPO/git/tags/$tag_sha" --jq '.object.sha')"
+            fi
+            if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+              echo "Existing release tag $TAG points to $tag_sha, not $GITHUB_SHA."
+              exit 1
+            fi
+          fi
+          gh release upload "$TAG" build/GTA-GHIBLI-debug.apk build/apk-badging.txt build/apk-permissions.txt build/apk-size.txt build/apk-sha256.txt --clobber
+
+          ASSET_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/GTA-GHIBLI-debug.apk"
+          local_bytes="$(stat -c%s build/GTA-GHIBLI-debug.apk)"
+          release_bytes="$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "GTA-GHIBLI-debug.apk") | .size')"
+          test "$local_bytes" = "$release_bytes"
+
+          curl -sSIL --location "$ASSET_URL" -o build/release-headers.txt
+          http_status="$(curl --silent --show-error --location --head --output /dev/null --write-out '%{http_code}' "$ASSET_URL")"
+          if [[ "$http_status" != "200" ]]; then
+            echo "Anonymous release download returned HTTP $http_status."
+            exit 1
+          fi
+          header_bytes="$(python3 -c 'import sys; lines=open(sys.argv[1]).read().splitlines(); values=[line.split(":",1)[1].strip() for line in lines if line.lower().startswith("content-length:")]; print(values[-1] if values else "")' build/release-headers.txt)"
+          if [[ -n "$header_bytes" && "$header_bytes" != "$local_bytes" ]]; then
+            echo "Release Content-Length $header_bytes does not match local APK size $local_bytes."
+            exit 1
+          fi
+
+          curl --fail --silent --show-error --location "$ASSET_URL" -o build/release-verify.apk
+          local_sha="$(sha256sum build/GTA-GHIBLI-debug.apk | cut -d' ' -f1)"
+          release_sha="$(sha256sum build/release-verify.apk | cut -d' ' -f1)"
+          test "$local_sha" = "$release_sha"
+          echo "Public APK verified: $ASSET_URL"
+          echo "HTTP_STATUS=$http_status"
+          echo "APK_BYTES=$local_bytes"
+          echo "SHA256=$local_sha"
+          {
+            echo "### Public Android debug APK"
+            echo "- URL: $ASSET_URL"
+            echo "- HTTP status: $http_status"
+            echo "- APK bytes: $local_bytes"
+            echo "- SHA-256: $local_sha"
+          } >> "$GITHUB_STEP_SUMMARY"

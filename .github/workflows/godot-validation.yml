@@ -195,5 +195,26 @@ jobs:
       - name: Test reference composition, camera, and live HUD
         run: godot --headless --path . --script res://tests/reference_composition_hud_test.gd
 
+      - name: Verify the mobile camera regression test rejects deliberate drift
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          GTA_GHIBLI_TEST_MUTATE_CAMERA=1 godot --headless --path . --script res://tests/mobile_controls_regression_test.gd > mobile-camera-mutation-probe.log 2>&1
+          mutation_status=$?
+          set -e
+          if [ "$mutation_status" -eq 0 ]; then
+            echo "The regression test did not reject the intentional camera-drift mutation."
+            cat mobile-camera-mutation-probe.log
+            exit 1
+          fi
+          if ! grep -Fq "The camera rotated while the player walked using the left joystick." mobile-camera-mutation-probe.log; then
+            echo "The mutation run failed for an unexpected reason."
+            cat mobile-camera-mutation-probe.log
+            exit 1
+          fi
+          echo "PASS: intentional camera drift was detected (expected non-zero exit: $mutation_status)."
+          cat mobile-camera-mutation-probe.log
+
       - name: Run main scene smoke test
         run: godot --headless --path . --quit-after 180
