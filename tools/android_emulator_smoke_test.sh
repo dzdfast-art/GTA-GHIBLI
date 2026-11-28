@@ -53,6 +53,30 @@ if [[ -z "$app_pid" ]]; then
   exit 1
 fi
 
+# Dismiss Android's first-run immersive-mode confirmation if it is present.
+adb shell uiautomator dump /sdcard/gta-ghibli-window.xml >/dev/null 2>&1 || true
+adb pull /sdcard/gta-ghibli-window.xml "$OUTPUT_DIR/window.xml" >/dev/null 2>&1 || true
+if [[ -s "$OUTPUT_DIR/window.xml" ]]; then
+  python3 - "$OUTPUT_DIR/window.xml" <<'PY'
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+    for node in root.iter("node"):
+        label = " ".join((node.attrib.get("text", ""), node.attrib.get("content-desc", ""))).lower()
+        if "got it" in label or "حسنًا" in label or "حسنا" in label:
+            match = re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+            if match:
+                x1, y1, x2, y2 = map(int, match.groups())
+                subprocess.run(["adb", "shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2)], check=False)
+                break
+except (ET.ParseError, OSError):
+    pass
+PY
+fi
 sleep 20
 app_pid_after_wait="$(get_app_pid)"
 if [[ -z "$app_pid_after_wait" ]]; then
@@ -68,8 +92,8 @@ if ! grep -E 'mResumedActivity|topResumedActivity' "$OUTPUT_DIR/activities.txt" 
 fi
 
 adb logcat -d --pid="$app_pid_after_wait" > "$OUTPUT_DIR/app-logcat.txt"
-if grep -Eiq 'FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT|Process .* has died' "$OUTPUT_DIR/app-logcat.txt"; then
-  echo "FAIL: fatal Android/Godot runtime crash signature detected." >&2
+if grep -Eiq 'FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT|Process .* has died|SceneShaderGLES3: Program linking failed|Fragment shader active uniforms exceed|shader failed to compile' "$OUTPUT_DIR/app-logcat.txt"; then
+  echo "FAIL: fatal Android/Godot crash or graphics shader compilation failure detected." >&2
   exit 1
 fi
 
