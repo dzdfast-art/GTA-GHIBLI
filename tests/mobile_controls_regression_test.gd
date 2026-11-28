@@ -43,6 +43,7 @@ func _run_mobile_controls_test() -> void:
 
 		var test_viewport := SubViewport.new()
 		test_viewport.size = screen_size
+		test_viewport.content_scale_size = screen_size
 		test_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		viewport_container.add_child(test_viewport)
 
@@ -222,16 +223,26 @@ func _run_mobile_controls_test() -> void:
 	)
 	var simultaneous_start: Vector3 = player.global_position
 	for frame_index in range(24):
+		if frame_index == 8:
+			var concurrent_drag := InputEventScreenDrag.new()
+			concurrent_drag.index = right_touch.index
+			concurrent_drag.position = right_touch.position + Vector2(35.0 + 2.0 * frame_index, 12.0)
+			concurrent_drag.relative = Vector2(2.0, 0.0)
+			camera_pivot.call("_unhandled_input", concurrent_drag)
 		await physics_frame
 	var simultaneous_movement := player.global_position - simultaneous_start
 	simultaneous_movement.y = 0.0
 	if simultaneous_movement.length() < 0.12:
 		_fail("Player movement stopped while the right-side camera was being controlled.")
 		return
-	if not camera_pivot.global_rotation.is_equal_approx(camera_after_user_look):
-		_fail("Walking changed the camera after the player explicitly rotated it.")
+	var camera_after_simultaneous_look: Vector3 = camera_pivot.global_rotation
+	if camera_after_simultaneous_look.is_equal_approx(camera_after_user_look):
+		_fail("A right-side camera drag during joystick movement did not rotate the camera.")
 		return
 	_release_joystick(joystick, 83, simultaneous_release_position)
+	if not camera_pivot.global_rotation.is_equal_approx(camera_after_simultaneous_look):
+		_fail("Walking changed the camera after the simultaneous user-controlled look.")
+		return
 
 	var right_release := InputEventScreenTouch.new()
 	right_release.index = right_touch.index
