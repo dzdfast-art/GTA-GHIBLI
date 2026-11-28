@@ -1,4 +1,4 @@
-name: Android debug APK
+name: Android x86_64 debug APK
 
 on:
   workflow_dispatch:
@@ -35,12 +35,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-debug-apk-${{ github.ref }}
+  group: android-x86_64-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-android:
-    name: Build and audit Android debug APK
+    name: Build and audit Android x86_64 debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,9 +78,9 @@ jobs:
           if not sdk:
               raise SystemExit("Android SDK path was not provided by setup-android")
           with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
-              f.write('[gd_resource type="EditorSettings" format=3]\n[resource]\n')
-              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + "\n")
-              f.write("export/android/java_sdk_path = " + json.dumps(java) + "\n")
+              f.write('[gd_resource type="EditorSettings" format=3]\\n[resource]\\n')
+              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + "\\n")
+              f.write("export/android/java_sdk_path = " + json.dumps(java) + "\\n")
           print("Configured Android SDK and Java paths for Godot.")
           PY
 
@@ -95,17 +95,22 @@ jobs:
           mkdir -p build
           godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-x86_64-debug.apk
 
-      - name: Verify APK archive and Android package
+      - name: Verify APK archive and x86_64 architecture
         shell: bash
         run: |
           set -euo pipefail
-          test -s build/GTA-GHIBLI-x86_64-debug.apk
-          unzip -t build/GTA-GHIBLI-x86_64-debug.apk
-          unzip -Z1 build/GTA-GHIBLI-x86_64-debug.apk | tee build/apk-contents.txt
-          grep -Eq '^lib/x86_64/[^/]+\.so
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/GTA-GHIBLI-x86_64-debug.apk | tee build/apk-badging.txt
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions build/GTA-GHIBLI-x86_64-debug.apk | tee build/apk-permissions.txt
-          if grep -Eiq 'android\.permission\.(CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' build/apk-permissions.txt; then
+          APK="build/GTA-GHIBLI-x86_64-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          unzip -Z1 "$APK" | tee build/apk-contents.txt
+          grep -q '^lib/x86_64/' build/apk-contents.txt
+          if grep -Eq '^lib/(arm64-v8a|armeabi-v7a|x86)/' build/apk-contents.txt; then
+            echo "Unexpected non-x86_64 native library found."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | tee build/apk-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions "$APK" | tee build/apk-permissions.txt
+          if grep -Eiq 'android\\.permission\\.(CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' build/apk-permissions.txt; then
             echo "Unexpected sensitive Android permission found in exported APK."
             exit 1
           fi
@@ -125,51 +130,13 @@ jobs:
           PY
           cat build/apk-size.txt
 
-      - name: Upload installable debug APK
+      - name: Upload installable x86_64 debug APK
         uses: actions/upload-artifact@v4
         with:
           name: GTA-GHIBLI-Android-x86_64-debug-APK
           path: |
             build/GTA-GHIBLI-x86_64-debug.apk
             build/apk-contents.txt
-            build/apk-badging.txt
-            build/apk-permissions.txt
-            build/apk-size.txt
-          if-no-files-found: error
-          retention-days: 14
- build/apk-contents.txt
-          if grep -Eq '^lib/(arm64-v8a|armeabi-v7a|x86)/' build/apk-contents.txt; then
-            echo "Unexpected non-x86_64 native library found"
-            exit 1
-          fi
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/GTA-GHIBLI-x86_64-debug.apk | tee build/apk-badging.txt
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions build/GTA-GHIBLI-x86_64-debug.apk | tee build/apk-permissions.txt
-          if grep -Eiq 'android\.permission\.(CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' build/apk-permissions.txt; then
-            echo "Unexpected sensitive Android permission found in exported APK."
-            exit 1
-          fi
-
-      - name: Record exact raw APK size
-        shell: bash
-        run: |
-          set -euo pipefail
-          bytes=$(stat -c%s build/GTA-GHIBLI-x86_64-debug.apk)
-          python3 - "$bytes" <<'PY' > build/apk-size.txt
-          import sys
-          size = int(sys.argv[1])
-          print(f"APK_BYTES={size}")
-          print(f"APK_MB_DECIMAL={size / 1_000_000:.2f}")
-          print(f"APK_MIB={size / 1_048_576:.2f}")
-          print(f"REMAINING_TO_300MB={max(0, 300_000_000 - size) / 1_000_000:.2f} MB")
-          PY
-          cat build/apk-size.txt
-
-      - name: Upload installable debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: GTA-GHIBLI-Android-x86_64-debug-APK
-          path: |
-            build/GTA-GHIBLI-x86_64-debug.apk
             build/apk-badging.txt
             build/apk-permissions.txt
             build/apk-size.txt
