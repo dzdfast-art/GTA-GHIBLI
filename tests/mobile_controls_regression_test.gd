@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Headless regression coverage for four-way joystick movement, camera isolation,
-## concurrent movement/look input, and responsive layouts across four view sizes.
+## simultaneous movement/look input, and responsive layouts across four view sizes.
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const MOBILE_CONTROLS_SCRIPT = preload("res://scripts/ui/mobile_controls.gd")
@@ -30,6 +30,73 @@ func _initialize() -> void:
 
 
 func _run_mobile_controls_test() -> void:
+	# A Window's root viewport keeps the CI display resolution. Use real
+	# SubViewports so each responsive-layout case has the requested dimensions.
+	var touch_index := 10
+	for screen_size in SCREEN_CASES:
+		var viewport_container := SubViewportContainer.new()
+		viewport_container.name = "LayoutCase_%dx%d" % [screen_size.x, screen_size.y]
+		viewport_container.position = Vector2.ZERO
+		viewport_container.size = Vector2(screen_size)
+		viewport_container.stretch = false
+		root.add_child(viewport_container)
+
+		var test_viewport := SubViewport.new()
+		test_viewport.size = screen_size
+		test_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		viewport_container.add_child(test_viewport)
+
+		var layout_controls: CanvasLayer = MOBILE_CONTROLS_SCRIPT.new() as CanvasLayer
+		test_viewport.add_child(layout_controls)
+		await process_frame
+		await process_frame
+
+		var layout_joystick := layout_controls.get_node("HUD/MovementJoystick") as Control
+		var viewport_size: Vector2 = test_viewport.get_visible_rect().size
+		if not is_equal_approx(viewport_size.x, float(screen_size.x)) \
+			or not is_equal_approx(viewport_size.y, float(screen_size.y)):
+			_fail("The SubViewport did not adopt requested screen size %s (actual %s)." % [screen_size, viewport_size])
+			return
+
+		if layout_joystick.size.x < 100.0 or layout_joystick.size.y < 100.0:
+			_fail("The on-screen joystick did not receive a usable layout size at %s." % screen_size)
+			return
+
+		var joystick_rect: Rect2 = layout_joystick.get_global_rect()
+		if joystick_rect.position.x < 0.0 or joystick_rect.position.y < 0.0 \
+			or joystick_rect.end.x > viewport_size.x or joystick_rect.end.y > viewport_size.y:
+			_fail("The movement joystick is outside the visible area at %s." % screen_size)
+			return
+
+		for direction in DIRECTION_CASES:
+			var relative: Vector2 = direction["relative"]
+			var expected_action: StringName = direction["action"]
+			var expected_input: Vector2 = direction["input"]
+			var joystick_center: Vector2 = layout_joystick.get_global_transform_with_canvas() * (layout_joystick.size * 0.5)
+			var release_position := _press_joystick(layout_joystick, joystick_center, relative, touch_index)
+
+			for action in MOVEMENT_ACTIONS:
+				var should_be_pressed := action == expected_action
+				if Input.is_action_pressed(action) != should_be_pressed:
+					_fail("Direction %s at %s did not map exclusively to %s." % [direction["name"], screen_size, expected_action])
+					return
+
+			var actual_input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+			if not actual_input.is_equal_approx(expected_input):
+				_fail("Direction %s at %s produced input %s instead of %s." % [direction["name"], screen_size, actual_input, expected_input])
+				return
+
+			_release_joystick(layout_joystick, touch_index, release_position)
+			if Input.is_action_pressed(expected_action):
+				_fail("Releasing the %s joystick direction left the action stuck at %s." % [direction["name"], screen_size])
+				return
+			touch_index += 1
+
+		layout_controls.queue_free()
+		viewport_container.queue_free()
+		await process_frame
+
+	# Test actual 3D player motion and camera behavior in the main test viewport.
 	var world := Node3D.new()
 	root.add_child(world)
 
@@ -54,79 +121,50 @@ func _run_mobile_controls_test() -> void:
 	var joystick := controls.get_node("HUD/MovementJoystick") as Control
 	var camera_pivot := player.get_node("CameraPivot") as Node3D
 	var player_camera := player.get_node("CameraPivot/SpringArm3D/Camera3D") as Camera3D
-
 	if joystick.size.x < 100.0 or joystick.size.y < 100.0:
-		_fail("The on-screen joystick did not receive a usable layout size.")
+		_fail("The main test joystick did not receive a usable layout size.")
 		return
 
-	var touch_index := 10
-	for screen_size in SCREEN_CASES:
-		root.size = screen_size
-		await process_frame
-		await process_frame
-		var viewport_size: Vector2 = root.get_viewport().get_visible_rect().size
-		if not is_equal_approx(viewport_size.x, float(screen_size.x)) \
-			or not is_equal_approx(viewport_size.y, float(screen_size.y)):
-			_fail("The test viewport did not adopt requested screen size %s (actual %s)." % [screen_size, viewport_size])
+	for direction in DIRECTION_CASES:
+		var relative: Vector2 = direction["relative"]
+		var expected_action: StringName = direction["action"]
+		var expected_input: Vector2 = direction["input"]
+		var joystick_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
+		var release_position := _press_joystick(joystick, joystick_center, relative, touch_index)
+
+		var expected_world_direction := _world_direction(player_camera, expected_input)
+		var camera_rotation_before_walk: Vector3 = camera_pivot.global_rotation
+		var start_position: Vector3 = player.global_position
+		for frame_index in range(24):
+			await physics_frame
+
+		var movement := player.global_position - start_position
+		movement.y = 0.0
+		if movement.dot(expected_world_direction) < 0.12:
+			_fail("The player did not move in the %s direction." % direction["name"])
 			return
 
-		var joystick_rect: Rect2 = joystick.get_global_rect()
-		if joystick_rect.position.x < 0.0 or joystick_rect.position.y < 0.0 \
-			or joystick_rect.end.x > viewport_size.x or joystick_rect.end.y > viewport_size.y:
-			_fail("The movement joystick is outside the visible area at %s." % screen_size)
+		# Test-only fault injection. CI expects the same assertion below to
+		# reject this deliberate yaw drift during forward joystick movement.
+		if OS.get_environment("GTA_GHIBLI_TEST_MUTATE_CAMERA") == "1" \
+			and direction["name"] == "forward":
+			var mutated_rotation: Vector3 = camera_pivot.global_rotation
+			mutated_rotation.y += deg_to_rad(8.0)
+			camera_pivot.global_rotation = mutated_rotation
+
+		var camera_rotation_after_walk: Vector3 = camera_pivot.global_rotation
+		if not is_equal_approx(wrapf(camera_rotation_after_walk.y - camera_rotation_before_walk.y, -PI, PI), 0.0) \
+			or not is_equal_approx(camera_rotation_after_walk.x, camera_rotation_before_walk.x):
+			_fail("The camera rotated while the player walked using the left joystick.")
 			return
 
-		for direction in DIRECTION_CASES:
-			var relative: Vector2 = direction["relative"]
-			var expected_action: StringName = direction["action"]
-			var expected_input: Vector2 = direction["input"]
-			var joystick_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
-			var release_position := _press_joystick(joystick, joystick_center, relative, touch_index)
+		_release_joystick(joystick, touch_index, release_position)
+		if Input.is_action_pressed(expected_action):
+			_fail("Releasing the %s joystick direction left the action stuck." % direction["name"])
+			return
+		touch_index += 1
 
-			for action in MOVEMENT_ACTIONS:
-				var should_be_pressed := action == expected_action
-				if Input.is_action_pressed(action) != should_be_pressed:
-					_fail("Direction %s at %s did not map exclusively to %s." % [direction["name"], screen_size, expected_action])
-					return
-
-			var actual_input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-			if not actual_input.is_equal_approx(expected_input):
-				_fail("Direction %s at %s produced input %s instead of %s." % [direction["name"], screen_size, actual_input, expected_input])
-				return
-
-			# Exercise actual CharacterBody3D movement in all four directions.
-			var camera_rotation_before_walk: Vector3 = camera_pivot.global_rotation
-			var expected_world_direction := _world_direction(player_camera, expected_input)
-			var start_position: Vector3 = player.global_position
-			for frame_index in range(24):
-				await physics_frame
-			var movement := player.global_position - start_position
-			movement.y = 0.0
-			if movement.dot(expected_world_direction) < 0.12:
-				_fail("The player did not move in the %s direction at %s." % [direction["name"], screen_size])
-				return
-
-			# Test-only fault injection: CI expects this deliberate camera drift to
-			# be rejected by the exact same assertion used for the real regression.
-			if OS.get_environment("GTA_GHIBLI_TEST_MUTATE_CAMERA") == "1" \
-				and direction["name"] == "forward" and screen_size == SCREEN_CASES[0]:
-				var mutated_rotation: Vector3 = camera_pivot.global_rotation
-				mutated_rotation.y += deg_to_rad(8.0)
-				camera_pivot.global_rotation = mutated_rotation
-
-			var camera_rotation_after_walk: Vector3 = camera_pivot.global_rotation
-			if not is_equal_approx(wrapf(camera_rotation_after_walk.y - camera_rotation_before_walk.y, -PI, PI), 0.0) \
-				or not is_equal_approx(camera_rotation_after_walk.x, camera_rotation_before_walk.x):
-				_fail("The camera rotated while the player walked using the left joystick.")
-				return
-
-			_release_joystick(joystick, touch_index, release_position)
-			if Input.is_action_pressed(expected_action):
-				_fail("Releasing the %s joystick direction left the action stuck." % direction["name"])
-				return
-			touch_index += 1
-
-	# A left-side touch is owned by movement and must not start camera look.
+	# A left-side touch must not start camera look.
 	var viewport_size: Vector2 = root.get_viewport().get_visible_rect().size
 	var initial_camera_rotation: Vector3 = camera_pivot.global_rotation
 	var left_touch := InputEventScreenTouch.new()
@@ -158,7 +196,7 @@ func _run_mobile_controls_test() -> void:
 		_fail("A touch in the reserved middle band unexpectedly rotated the camera.")
 		return
 
-	# The far-right zone must accept camera look and preserve it during walking.
+	# The far-right zone must accept camera look and preserve it while walking.
 	var right_touch := InputEventScreenTouch.new()
 	right_touch.index = 82
 	right_touch.pressed = true
@@ -191,6 +229,7 @@ func _run_mobile_controls_test() -> void:
 		_fail("Walking changed the camera after the player explicitly rotated it.")
 		return
 	_release_joystick(joystick, 83, simultaneous_release_position)
+
 	var right_release := InputEventScreenTouch.new()
 	right_release.index = right_touch.index
 	right_release.pressed = false
@@ -205,7 +244,7 @@ func _run_mobile_controls_test() -> void:
 		_fail("Rotating the player body changed the camera world yaw.")
 		return
 
-	print("PASS: four joystick directions x four screen sizes, player movement, camera touch zones, and simultaneous movement/look.")
+	print("PASS: four joystick directions x four SubViewport sizes, actual player movement, camera touch zones, and simultaneous movement/look.")
 	quit(0)
 
 
