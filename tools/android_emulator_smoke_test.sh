@@ -33,15 +33,20 @@ adb install -r "$APK_PATH" 2>&1 | tee "$OUTPUT_DIR/install.txt"
 adb shell am force-stop "$PACKAGE_NAME" || true
 adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1 2>&1 | tee "$OUTPUT_DIR/launch.txt"
 
+get_app_pid() {
+  local raw_pid
+  raw_pid="$(adb shell pidof "$PACKAGE_NAME" 2>/dev/null || true)"
+  printf '%s' "$raw_pid" | tr -d '\r' | awk '{print $1}'
+}
+
 app_pid=""
 for attempt in $(seq 1 60); do
-  app_pid="$(adb shell pidof "$PACKAGE_NAME" 2>/dev/null | tr -d '\r' | awk '{print $1}')"
+  app_pid="$(get_app_pid)"
   if [[ -n "$app_pid" ]]; then
     break
   fi
   sleep 1
 done
-
 if [[ -z "$app_pid" ]]; then
   adb logcat -d > "$OUTPUT_DIR/logcat-no-process.txt" || true
   echo "FAIL: GTA GHIBLI process did not stay alive after launch." >&2
@@ -49,7 +54,7 @@ if [[ -z "$app_pid" ]]; then
 fi
 
 sleep 20
-app_pid_after_wait="$(adb shell pidof "$PACKAGE_NAME" 2>/dev/null | tr -d '\r' | awk '{print $1}')"
+app_pid_after_wait="$(get_app_pid)"
 if [[ -z "$app_pid_after_wait" ]]; then
   adb logcat -d > "$OUTPUT_DIR/logcat-process-exit.txt" || true
   echo "FAIL: GTA GHIBLI exited during the 20-second runtime observation." >&2
