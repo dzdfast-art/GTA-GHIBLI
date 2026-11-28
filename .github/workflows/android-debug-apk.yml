@@ -1,6 +1,9 @@
 name: Android x86_64 debug APK
 
 on:
+  schedule:
+    - cron: "45 2 * * *"
+      timezone: "Africa/Algiers"
   workflow_dispatch:
   push:
     branches: [main]
