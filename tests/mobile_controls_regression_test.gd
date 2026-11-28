@@ -129,6 +129,9 @@ func _run_mobile_controls_test() -> void:
 		var relative: Vector2 = direction["relative"]
 		var expected_action: StringName = direction["action"]
 		var expected_input: Vector2 = direction["input"]
+		# Isolate each direction from velocity carried over by the previous case.
+		player.velocity = Vector3.ZERO
+		await physics_frame
 		var joystick_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
 		var release_position := _press_joystick(joystick, joystick_center, relative, touch_index)
 
