@@ -77,6 +77,17 @@ except (ET.ParseError, OSError):
     pass
 PY
 fi
+
+# Verify that Android's immersive-mode confirmation was actually dismissed.
+sleep 2
+adb shell uiautomator dump /sdcard/gta-ghibli-window-after.xml >/dev/null 2>&1 || true
+adb pull /sdcard/gta-ghibli-window-after.xml "$OUTPUT_DIR/window-after.xml" >/dev/null 2>&1 || true
+if [[ -s "$OUTPUT_DIR/window-after.xml" ]] && grep -Fq 'resource-id="android:id/ok"' "$OUTPUT_DIR/window-after.xml"; then
+  echo "FAIL: Android's immersive-mode confirmation is still covering the game." >&2
+  adb logcat -d > "$OUTPUT_DIR/logcat-immersive-dialog.txt" || true
+  exit 1
+fi
+
 sleep 20
 app_pid_after_wait="$(get_app_pid)"
 if [[ -z "$app_pid_after_wait" ]]; then
