@@ -27,6 +27,8 @@ on:
       - "**.ttf"
       - "**.otf"
       - "**.import"
+      - "**.mtl"
+      - "tools/**"
       - "project.godot"
       - "export_presets.cfg"
       - ".github/workflows/android-debug-apk.yml"
