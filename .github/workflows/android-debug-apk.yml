@@ -38,7 +38,7 @@ permissions:
 
 concurrency:
   group: android-x86_64-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-android:
@@ -157,6 +157,7 @@ jobs:
           retention-days: 14
 
       - name: Record exact raw APK size
+        if: ${{ always() && hashFiles('build/GTA-GHIBLI-x86_64-debug.apk') != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -172,6 +173,7 @@ jobs:
           cat build/apk-size.txt
 
       - name: Upload installable x86_64 debug APK
+        if: ${{ always() && hashFiles('build/GTA-GHIBLI-x86_64-debug.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: GTA-GHIBLI-Android-x86_64-debug-APK
