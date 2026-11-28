@@ -15,6 +15,9 @@ on:
       - "scripts/**"
       - "tests/**"
       - "tools/**"
+  schedule:
+    - cron: "15 2 * * *"
+      timezone: "Africa/Algiers"
   workflow_dispatch:
 
 jobs:
