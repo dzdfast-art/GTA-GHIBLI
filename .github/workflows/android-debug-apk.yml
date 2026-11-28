@@ -42,7 +42,7 @@ jobs:
   build-android:
     name: Build and audit Android x86_64 debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -78,17 +78,28 @@ jobs:
           if not sdk:
               raise SystemExit("Android SDK path was not provided by setup-android")
           with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
-              f.write('[gd_resource type="EditorSettings" format=3]\\n[resource]\\n')
-              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + "\\n")
-              f.write("export/android/java_sdk_path = " + json.dumps(java) + "\\n")
+              f.write('[gd_resource type="EditorSettings" format=3]\n[resource]\n')
+              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + "\n")
+              f.write("export/android/java_sdk_path = " + json.dumps(java) + "\n")
           print("Configured Android SDK and Java paths for Godot.")
           PY
 
       - name: Audit repository privacy configuration
         run: python tools/privacy_audit.py
 
-      - name: Import project resources
-        run: godot --headless --editor --path . --quit
+      - name: Validate OBJ material-library dependencies
+        run: python tools/validate_obj_material_libraries.py
+
+      - name: Import project resources (strict error gate)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          godot --headless --editor --path . --quit 2>&1 | tee build/godot-import.log
+          if grep -q "ERROR:" build/godot-import.log; then
+            echo "Godot resource import reported one or more errors."
+            exit 1
+          fi
 
       - name: Export x86_64 debug APK
         run: |
@@ -110,10 +121,38 @@ jobs:
           fi
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | tee build/apk-badging.txt
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions "$APK" | tee build/apk-permissions.txt
-          if grep -Eiq 'android\\.permission\\.(CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' build/apk-permissions.txt; then
+          if grep -Eiq 'android\.permission\.(CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' build/apk-permissions.txt; then
             echo "Unexpected sensitive Android permission found in exported APK."
             exit 1
           fi
+
+      - name: Enable KVM access for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and launch APK on x86_64 Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: false
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-x86_64-debug.apk org.gtaghibli.game build/android-smoke
+
+      - name: Upload Android runtime smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-GHIBLI-Android-x86_64-runtime-smoke
+          path: build/android-smoke/**
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Record exact raw APK size
         shell: bash
