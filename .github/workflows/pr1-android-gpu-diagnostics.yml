@@ -148,6 +148,12 @@ jobs:
           EOF
           grep -A4 '^\[preset.1\]' export_presets.cfg
 
+      - name: Validate PR1 Android GPU diagnostic shell script
+        run: bash -n tools/pr1_android_gpu_diagnostics.sh
+
+      - name: Test PR1 joystick and camera in four directions and four screen sizes
+        run: godot --headless --path . --script res://tests/pr1_full_controls_coverage_test.gd
+
       - name: Export x86_64 diagnostic APK
         run: |
           mkdir -p build
