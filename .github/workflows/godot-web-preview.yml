@@ -78,6 +78,21 @@ jobs:
           test -n "$wasm_file"
           test -n "$pck_file"
           test -n "$js_file"
+          for required_data in \
+            "data/story/chapter_01_opening.json" \
+            "data/missions/mission_001.json" \
+            "data/missions/mission_002.json" \
+            "data/missions/mission_003.json" \
+            "data/missions/mission_004.json" \
+            "data/dialogue/mira_intro_ar.json" \
+            "data/items/consumables.json" \
+            "data/world/regions.json"; do
+            if ! grep -aFq "$required_data" "$pck_file"; then
+              echo "Required game data file is missing from the Web PCK: $required_data"
+              exit 1
+            fi
+          done
+          echo "Verified required game JSON data in the Web PCK."
           echo "Web export file inventory:"
           find build/web -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
           du -sh build/web
