@@ -1,0 +1,169 @@
+name: PR1 Android GPU and SwiftShader diagnostics
+
+on:
+  push:
+    branches:
+      - verify/pr1-swiftshader-auto-host-20261129
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr1-android-gpu-diagnostics-${{ github.ref }}-${{ matrix.gpu }}
+  cancel-in-progress: false
+
+jobs:
+  android-gpu-diagnostic:
+    name: PR1 Android runtime — GPU ${{ matrix.gpu }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    continue-on-error: ${{ matrix.gpu == 'host' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [auto, host]
+    env:
+      ANDROID_EMULATOR_GPU_MODE: ${{ matrix.gpu }}
+    steps:
+      - name: Check out the PR1 merge-based verification branch
+        uses: actions/checkout@v4
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android platform and build tools
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          yes | sdkmanager --licenses >/dev/null
+
+      - name: Install Godot 4.7 and Android export templates
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: true
+
+      - name: Configure Godot Android SDK paths
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          python3 - <<'PY'
+          import json, os
+          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+          java = os.environ["JAVA_HOME"]
+          if not sdk:
+              raise SystemExit("Android SDK path was not provided by setup-android")
+          with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
+              f.write('[gd_resource type="EditorSettings" format=3]\\n[resource]\\n')
+              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + "\\n")
+              f.write("export/android/java_sdk_path = " + json.dumps(java) + "\\n")
+          print("Configured Android SDK and Java paths for Godot.")
+          PY
+
+      - name: Strictly import the exact PR1 merge content
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --editor --path . --quit 2>&1 | tee build/godot-import.log
+          if grep -q "ERROR:" build/godot-import.log; then
+            echo "Godot import reported errors."
+            exit 1
+          fi
+
+      - name: Create a temporary x86_64-only export preset
+        run: |
+          cat >> export_presets.cfg <<'EOF'
+
+          [preset.1]
+          name="Android Debug (x86_64)"
+          platform="Android"
+          runnable=true
+          advanced_options=false
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/GTA-GHIBLI-x86_64-debug.apk"
+          patches=PackedStringArray()
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          seed=0
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.1.options]
+          custom_template/debug=""
+          custom_template/release=""
+          gradle_build/use_gradle_build=false
+          gradle_build/export_format=0
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=false
+          architectures/x86=false
+          architectures/x86_64=true
+          version/code=1
+          version/name="0.1.0"
+          package/unique_name="org.gtaghibli.game"
+          package/name="GTA GHIBLI"
+          screen/immersive_mode=true
+          EOF
+          grep -A4 '^\[preset.1\]' export_presets.cfg
+
+      - name: Export x86_64 diagnostic APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-x86_64-debug.apk
+
+      - name: Verify APK archive and x86_64 ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/GTA-GHIBLI-x86_64-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          unzip -Z1 "$APK" | tee build/apk-contents.txt
+          grep -q '^lib/x86_64/' build/apk-contents.txt
+          if grep -Eq '^lib/(arm64-v8a|armeabi-v7a|x86)/' build/apk-contents.txt; then
+            echo "Unexpected non-x86_64 native library found."
+            exit 1
+          fi
+          sha256sum "$APK" | tee build/apk-sha256.txt
+
+      - name: Enable KVM access for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and launch APK with selected emulator GPU backend
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: true
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            bash tools/pr1_android_gpu_diagnostics.sh build/GTA-GHIBLI-x86_64-debug.apk org.gtaghibli.game build/pr1-gpu-evidence
+
+      - name: Upload PR1 GPU diagnostics and screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PR1-Android-GPU-${{ matrix.gpu }}-evidence
+          path: |
+            build/pr1-gpu-evidence/**
+            build/godot-import.log
+            build/apk-contents.txt
+            build/apk-sha256.txt
+          if-no-files-found: warn
+          retention-days: 30
