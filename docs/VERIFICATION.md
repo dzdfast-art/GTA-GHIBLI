@@ -24,16 +24,16 @@ A trusted branch push or manual workflow run publishes the ARM64 APK and its ver
 
 ## Emulator smoke test
 
-The `emulator-smoke` job uses the x86_64 QA APK on an Android API 35 Google APIs emulator. It must:
-
+The `emulator-smoke` job uses the x86_64 QA APK on an Android API 35 Google APIs emulator with a Pixel 5 profile and a pinned landscape orientation. The reusable `tools/android_emulator_smoke_test.sh` helper must:
+- verify that the emulator has completed booting and reports the x86_64 ABI;
 - install the package using `adb install -r`;
-- start the launcher activity using Android's monkey launcher;
-- wait for startup and confirm that the package process is still alive;
-- capture `emulator-shot.png`;
-- save `emulator-logcat.txt` and emulator/device metadata;
-- fail on Godot script/parser errors or an Android fatal exception.
+- launch it using Android's monkey launcher (not the timeout-prone `am start -W`);
+- detect and dismiss Android's one-time immersive-mode confirmation dialog, then verify that it is gone;
+- confirm that the package process remains alive for at least 20 seconds and that the game is the resumed foreground activity;
+- capture `screenshot.png`, process-filtered `app-logcat.txt`, install/launch output, and device/activity metadata;
+- fail on app crashes, fatal Android signals, Godot script/parser errors, or shader failures not explicitly classified below.
 
-The evidence is uploaded as the `emulator-evidence` Actions artifact, including when the smoke-test step fails so the failure can be diagnosed.
+The evidence is uploaded as the `emulator-evidence` Actions artifact even when the smoke-test step fails, so the failure can be diagnosed. The script records a specific known Google SwiftShader backend warning separately: Godot 4.7 may log `Fragment shader active uniforms exceed GL_MAX_FRAGMENT_UNIFORM_VECTORS (261)` on the Android emulator's SwiftShader driver. Only this exact signature, when the log also identifies SwiftShader, is non-fatal to the emulator process check. Other shader compile/link failures remain fatal, and the known warning is not reported as a clean graphics result. This emulator-backend exception does not certify the rendering behavior of physical devices.
 
 ## Mobile joystick and camera regression coverage
 
