@@ -55,7 +55,46 @@ printf 'JOYSTICK_CENTER=%s,%s\n' "$JOY_X" "$JOY_Y" | tee -a "$RESULT_FILE"
 printf 'CAMERA_TOUCH_START=%s,%s\n' "$CAM_X" "$CAM_Y" | tee -a "$RESULT_FILE"
 
 metric_line() {
-  adb logcat -d -v threadtime 2>/dev/null | grep -F 'PR1_RUNTIME_METRIC|p=' | tail -n 1 || true
+  timeout 8s adb logcat -d -v threadtime 2>/dev/null | grep -F 'PR1_RUNTIME_METRIC|p=' | tail -n 1 || true
+}
+
+# Wait for a telemetry sample generated after the complete gesture. The
+# SwiftShader software renderer may update the scene slowly, so a fixed short
+# sleep can accidentally reuse a pre-gesture sample.
+wait_for_post_gesture_metric() {
+  local baseline="$1"
+  local minimum_elapsed="$2"
+  local current=""
+  for attempt in $(seq 1 80); do
+    current="$(metric_line)"
+    if [ -n "$current" ] && python3 - "$baseline" "$current" "$minimum_elapsed" <<'PY'
+from datetime import datetime
+import sys
+
+def stamp(line):
+    fields = line.split()
+    if len(fields) < 2:
+        return None
+    try:
+        return datetime.strptime(fields[0] + " " + fields[1], "%m-%d %H:%M:%S.%f")
+    except ValueError:
+        return None
+
+before = stamp(sys.argv[1])
+after = stamp(sys.argv[2])
+minimum = float(sys.argv[3])
+if before is None or after is None:
+    raise SystemExit(1)
+if (after - before).total_seconds() < minimum:
+    raise SystemExit(1)
+PY
+    then
+      printf '%s\n' "$current"
+      return 0
+    fi
+    sleep 0.25
+  done
+  return 1
 }
 
 wait_for_metric() {
@@ -136,9 +175,14 @@ run_motion() {
     failures=$((failures + 1))
     return
   fi
-  adb shell input swipe "$JOY_X" "$JOY_Y" "$end_x" "$end_y" 550 >> "$OUT_DIR/adb-touch-commands.txt" 2>&1 || true
-  sleep 1.15
-  after="$(metric_line)"
+  echo "BEGIN_ANDROID_JOYSTICK_$direction"
+  timeout 7s adb shell input swipe "$JOY_X" "$JOY_Y" "$end_x" "$end_y" 3500 >> "$OUT_DIR/adb-touch-commands.txt" 2>&1 || true
+  after="$(wait_for_post_gesture_metric "$before" 3.8 || true)"
+  if [ -z "$after" ]; then
+    echo "FAIL: no fresh player telemetry after joystick $direction within 20 seconds." | tee -a "$RESULT_FILE"
+    failures=$((failures + 1))
+    return
+  fi
   {
     echo "JOYSTICK=$direction"
     echo "BEFORE=$before"
@@ -202,9 +246,14 @@ run_camera() {
     failures=$((failures + 1))
     return
   fi
-  adb shell input swipe "$CAM_X" "$CAM_Y" "$end_x" "$end_y" 450 >> "$OUT_DIR/adb-touch-commands.txt" 2>&1 || true
-  sleep 0.55
-  after="$(metric_line)"
+  echo "BEGIN_ANDROID_CAMERA_$direction"
+  timeout 7s adb shell input swipe "$CAM_X" "$CAM_Y" "$end_x" "$end_y" 3000 >> "$OUT_DIR/adb-touch-commands.txt" 2>&1 || true
+  after="$(wait_for_post_gesture_metric "$before" 3.3 || true)"
+  if [ -z "$after" ]; then
+    echo "FAIL: no fresh camera telemetry after camera $direction within 20 seconds." | tee -a "$RESULT_FILE"
+    failures=$((failures + 1))
+    return
+  fi
   {
     echo "CAMERA=$direction"
     echo "BEFORE=$before"
