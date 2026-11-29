@@ -69,6 +69,20 @@ func _ready() -> void:
 	_update_targets()
 	_sync_field_recording(true)
 
+func _exit_tree() -> void:
+	# Stop playback and release stream references before the scene tree is destroyed.
+	if _transition_tween != null and _transition_tween.is_valid():
+		_transition_tween.kill()
+	_transition_tween = null
+	if is_instance_valid(_player):
+		_player.stop()
+		_player.stream = null
+	_playback = null
+	if is_instance_valid(_field_recording_player):
+		_field_recording_player.stop()
+		_field_recording_player.stream = null
+	_field_recording_theme = ""
+
 func _process(delta: float) -> void:
 	elapsed_game_seconds += delta
 	_update_targets()
