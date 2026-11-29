@@ -143,6 +143,11 @@ func _run_pr1_controls_coverage() -> void:
 			if Input.is_action_pressed(action):
 				_fail("Joystick %s left %s stuck after finger release." % [test_case["name"], action])
 				return
+
+		# Let the configured acceleration decelerate the body to rest before
+		# measuring the opposite direction in the next test case.
+		for settle_frame in range(24):
+			await physics_frame
 		print("PASS: joystick %s moved the player along the expected axis." % [test_case["name"]])
 
 	# Four camera drag directions must each change the corresponding angle
