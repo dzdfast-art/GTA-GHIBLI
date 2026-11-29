@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android-gpu-diagnostic:
@@ -96,6 +96,45 @@ jobs:
                   if source.is_file():
                       zf.write(source, arcname=name)
           print(f"Packaged {len(changed)} normalized OBJ files into {archive}")
+          PY
+
+      - name: Persist validated OBJ normalization on the isolated PR1 branch
+        if: matrix.gpu == 'auto'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          report = json.loads(Path("build/obj-surface-normalization-report.json").read_text(encoding="utf-8"))
+          paths = [
+              item["path"] for item in report.get("files", [])
+              if item.get("status") == "NORMALIZED_IN_CI_WORKTREE"
+          ]
+          if not paths:
+              print("No OBJ source files require normalization.")
+              raise SystemExit(0)
+
+          subprocess.run(["git", "add", "--", *paths], check=True)
+          staged = subprocess.run(["git", "diff", "--cached", "--quiet"])
+          if staged.returncode == 0:
+              print("No source OBJ changes to persist.")
+              raise SystemExit(0)
+          if staged.returncode != 1:
+              raise SystemExit(f"git diff failed: {staged.returncode}")
+
+          subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+          subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+          subprocess.run([
+              "git", "commit", "-m",
+              "fix: consolidate excessive OBJ mesh surfaces for PR1 [skip ci]"
+          ], check=True)
+          branch = os.environ["GITHUB_REF_NAME"]
+          subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=True)
+          print(f"Persisted {len(paths)} validated OBJ source files to {branch}.")
           PY
 
       - name: Strictly import the exact PR1 merge content
