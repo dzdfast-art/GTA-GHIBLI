@@ -171,16 +171,36 @@ jobs:
           grep -Fq "Camera rotated while joystick up moved the player." build/pr1-negative-control.log
           echo "PASS: the directional controls regression test rejected the deliberate 8-degree camera fault."
 
-      - name: Export x86_64 diagnostic APK
-        run: |
-          mkdir -p build
-          godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-x86_64-debug.apk
-
-      - name: Export ARM64 verification APK
+      - name: Export clean ARM64 verification APK
         run: |
           set -euo pipefail
           mkdir -p build
           godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-arm64-debug.apk
+
+      - name: Enable temporary runtime telemetry for x86_64 emulator build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          project = Path("project.godot")
+          content = project.read_text(encoding="utf-8")
+          if "[autoload]" in content:
+              raise SystemExit("Unexpected existing autoload section; refusing to overwrite it.")
+          probe = Path("tests/pr1_android_runtime_probe.gd")
+          if not probe.is_file():
+              raise SystemExit("Missing PR1 Android runtime probe script.")
+          content = content.rstrip() + '\\n\\n[autoload]\\nPR1RuntimeProbe="*res://tests/pr1_android_runtime_probe.gd"\\n'
+          project.write_text(content, encoding="utf-8")
+          print("Enabled verification-only runtime telemetry for x86_64 APK; ARM64 APK was already exported clean.")
+          PY
+          godot --headless --editor --path . --quit
+
+      - name: Export x86_64 emulator diagnostic APK with runtime telemetry
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-x86_64-debug.apk
 
       - name: Verify both APKs, signatures, ABIs, package IDs, and SHA-256
         shell: bash
