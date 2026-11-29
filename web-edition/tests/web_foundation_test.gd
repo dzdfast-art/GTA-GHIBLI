@@ -145,6 +145,37 @@ func _run() -> void:
 		if not bool(candidate_route.get("reachable", false)):
 			_fail("A registered point of interest has no connected road route: " + str(point["id"]))
 			return
+
+	var relay_expectations: Array[Dictionary] = [
+		{"node": "LighthouseSignalRelay", "action": "signal_lighthouse", "poi": "marsa_al_noor"},
+		{"node": "PineHighlandsSignalRelay", "action": "signal_pine", "poi": "pine_cabin"},
+		{"node": "AmberValleySignalRelay", "action": "signal_amber", "poi": "amber_farm"}
+	]
+	for relay_expectation in relay_expectations:
+		var relay := world.get_node_or_null(str(relay_expectation.node)) as Node3D
+		if relay == null or str(relay.get("action_id")) != str(relay_expectation.action):
+			_fail("Mission 005 is missing a physical signal relay interactable: " + str(relay_expectation.node))
+			return
+		if relay.get_node_or_null("RelayCabinet/CabinetCollision") == null or relay.get_node_or_null("SignalStatusLamp") == null:
+			_fail("A signal relay is missing its collision-backed cabinet or visible status lamp: " + str(relay_expectation.node))
+			return
+		var relay_poi: Dictionary = {}
+		for point in points_of_interest:
+			if str(point.get("id", "")) == str(relay_expectation.poi):
+				relay_poi = point
+				break
+		if relay_poi.is_empty():
+			_fail("A signal relay has no registered map destination: " + str(relay_expectation.poi))
+			return
+		var relay_position: Vector3 = relay_poi.get("position", Vector3.ZERO)
+		if relay.global_position.distance_to(relay_position) > 3.6:
+			_fail("A signal relay is outside the player's interaction radius of its GPS marker: " + str(relay_expectation.node))
+			return
+		var relay_route: Dictionary = route_planner.call("find_route", player.global_position, relay_position, 36.0)
+		if not bool(relay_route.get("reachable", false)):
+			_fail("Mission 005 relay destination is not reachable on the road graph: " + str(relay_expectation.poi))
+			return
+
 	var unreachable_route: Dictionary = route_planner.call(
 		"find_route", Vector3(0.0, 0.0, 100.0), lighthouse_position, 4.0
 	)
