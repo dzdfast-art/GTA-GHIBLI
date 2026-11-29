@@ -5,6 +5,8 @@ on:
     paths:
       - "main.gd"
       - "project.godot"
+      - "main.tscn"
+      - "default_bus_layout.tres"
       - "export_presets.cfg"
       - "assets/**"
       - "audio/**"
