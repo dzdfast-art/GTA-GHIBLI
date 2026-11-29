@@ -63,7 +63,7 @@ match = re.search(r"mBounds=Rect\(0, 0 - (\d+), (\d+)\)", text)
 if not match:
     raise SystemExit("Could not determine rotated display bounds for immersive prompt")
 width, height = map(int, match.groups())
-print(round(width * 0.73), round(height * 0.48))
+print(round(width * 0.80), round(height * 0.53))
 PY
   )
   adb shell input tap "$TAP_X" "$TAP_Y" >> "$OUT_DIR/fullscreen-prompt-dismissal.txt" 2>&1 || true
@@ -85,7 +85,7 @@ adb logcat -d -v threadtime > "$OUT_DIR/logcat.txt" 2>&1 || true
 
 grep -niE 'OpenGL API|OpenGL ES|Vulkan|renderer|vendor|SwiftShader|ANGLE|Mesa' "$OUT_DIR/logcat.txt" "$OUT_DIR/surfaceflinger.txt" > "$OUT_DIR/graphics-identification.txt" || true
 grep -niE 'SceneShaderGLES3|Program linking failed|GL_MAX_FRAGMENT_UNIFORM_VECTORS' "$OUT_DIR/logcat.txt" > "$OUT_DIR/shader-link-errors.txt" || true
-grep -niE 'FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT|Process .* has died|ANR in ' "$OUT_DIR/logcat.txt" > "$OUT_DIR/crash-errors.txt" || true
+grep -niE 'FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT|ANR in org\\.gtaghibli\\.game|Process org\\.gtaghibli\\.game.* has died|Force finishing activity org\\.gtaghibli\\.game' "$OUT_DIR/logcat.txt" > "$OUT_DIR/crash-errors.txt" || true
 
 if [ -z "$PID" ]; then
   echo "FAIL: Android package process was not alive after 30 seconds." | tee -a "$OUT_DIR/run-summary.txt"
