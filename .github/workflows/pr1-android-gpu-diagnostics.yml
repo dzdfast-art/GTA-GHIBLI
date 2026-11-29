@@ -72,6 +72,32 @@ jobs:
           python tools/pr1_normalize_obj_surfaces.py --root . --report build/obj-surface-normalization-report.json
           python -m json.tool build/obj-surface-normalization-report.json > /dev/null
 
+      - name: Package normalized OBJ source files for review
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          report_path = Path("build/obj-surface-normalization-report.json")
+          if not report_path.is_file():
+              print("No normalization report; skipping source package.")
+              raise SystemExit(0)
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          changed = [
+              item["path"] for item in report.get("files", [])
+              if item.get("status") == "NORMALIZED_IN_CI_WORKTREE"
+          ]
+          archive = Path("build/pr1-normalized-obj-source-files.zip")
+          with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as zf:
+              for name in changed:
+                  source = Path(name)
+                  if source.is_file():
+                      zf.write(source, arcname=name)
+          print(f"Packaged {len(changed)} normalized OBJ files into {archive}")
+          PY
+
       - name: Strictly import the exact PR1 merge content
         shell: bash
         run: |
@@ -172,5 +198,6 @@ jobs:
             build/apk-contents.txt
             build/apk-sha256.txt
             build/obj-surface-normalization-report.json
+            build/pr1-normalized-obj-source-files.zip
           if-no-files-found: warn
           retention-days: 30
