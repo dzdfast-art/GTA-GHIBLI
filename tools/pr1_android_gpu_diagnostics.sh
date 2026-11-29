@@ -121,7 +121,7 @@ else
   echo "DISMISSAL_METHOD=not_needed" >> "$OUT_DIR/run-summary.txt"
   adb shell dumpsys window windows > "$OUT_DIR/window-state-after-dismissal.txt" 2>&1 || true
   IMMERSIVE_PROMPT_FAILED=0
-fifi
+fi
 
 adb shell screencap -p /sdcard/pr1-gpu-diagnostic.png > "$OUT_DIR/screencap-command.txt" 2>&1 || true
 adb pull /sdcard/pr1-gpu-diagnostic.png "$OUT_DIR/game-screen.png" >> "$OUT_DIR/screencap-command.txt" 2>&1 || true
