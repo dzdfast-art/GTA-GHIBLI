@@ -24,7 +24,7 @@ with open(sys.argv[1], "rb") as f:
     header = f.read(24)
 if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
     raise SystemExit("Invalid PNG screenshot")
-print(struct.unpack(">II", header[16:24]))
+print(*struct.unpack(">II", header[16:24]))
 PY
 )
 
