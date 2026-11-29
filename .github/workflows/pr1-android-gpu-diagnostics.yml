@@ -65,9 +65,10 @@ jobs:
           print("Configured Android SDK and Java paths for Godot.")
           PY
 
-      - name: Normalize repeated OBJ material switches in the CI worktree
+      - name: Normalize excessive OBJ surface boundaries in the CI worktree
         run: |
           set -euo pipefail
+          python -m py_compile tools/pr1_normalize_obj_surfaces.py
           python tools/pr1_normalize_obj_surfaces.py --root . --report build/obj-surface-normalization-report.json
           python -m json.tool build/obj-surface-normalization-report.json > /dev/null
 
