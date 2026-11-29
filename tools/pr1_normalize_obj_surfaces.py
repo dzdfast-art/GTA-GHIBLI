@@ -81,7 +81,10 @@ def normalize_obj(path: Path, surface_limit: int) -> dict[str, Any]:
             "face_count": 0,
         }
 
-    before_groups = len(faces_by_material)
+    # Godot's OBJ importer commits one mesh surface on every usemtl switch,
+    # not merely once per unique material name.
+    before_groups = usemtl_count
+    material_count = len(faces_by_material)
     before_face_counts = {
         name: len(items) for name, items in faces_by_material.items()
     }
@@ -99,6 +102,11 @@ def normalize_obj(path: Path, surface_limit: int) -> dict[str, Any]:
             "surface_groups_after": before_groups,
             "face_count": len(original_faces),
         }
+
+    if material_count > surface_limit:
+        raise ValueError(
+            f"{path}: {material_count} distinct materials still exceed the configured surface limit"
+        )
 
     # Build a compact OBJ: metadata/vertices remain byte-for-byte in their
     # original order; each material appears once, followed by its original
@@ -139,7 +147,7 @@ def normalize_obj(path: Path, surface_limit: int) -> dict[str, Any]:
         raise ValueError(f"{path}: face geometry changed during normalization")
     if dict(output_counts) != before_face_counts:
         raise ValueError(f"{path}: material-to-face assignment changed")
-    if len(output_groups) != before_groups or len(output_groups) > surface_limit:
+    if len(output_groups) != material_count or len(output_groups) > surface_limit:
         raise ValueError(f"{path}: material surface count did not normalize safely")
 
     before_vertices = [
