@@ -190,7 +190,7 @@ jobs:
           probe = Path("tests/pr1_android_runtime_probe.gd")
           if not probe.is_file():
               raise SystemExit("Missing PR1 Android runtime probe script.")
-          content = content.rstrip() + '\\n\\n[autoload]\\nPR1RuntimeProbe="*res://tests/pr1_android_runtime_probe.gd"\\n'
+          content = content.rstrip() + chr(10) + chr(10) + '[autoload]' + chr(10) + 'PR1RuntimeProbe="*res://tests/pr1_android_runtime_probe.gd"' + chr(10)
           project.write_text(content, encoding="utf-8")
           print("Enabled verification-only runtime telemetry for x86_64 APK; ARM64 APK was already exported clean.")
           PY
