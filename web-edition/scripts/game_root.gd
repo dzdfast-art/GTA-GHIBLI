@@ -128,6 +128,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_runtime_world_context(delta)
+	if _missions != null and _hud != null:
+		var mission_timer_changed := bool(_missions.call("advance_mission_005_timer", delta))
+		if mission_timer_changed:
+			_hud.call("set_objective", _missions.call("get_objective"))
 	_landmark_check_elapsed += delta
 	if _landmark_check_elapsed >= 0.5:
 		_landmark_check_elapsed = 0.0
@@ -436,6 +440,7 @@ func _initialize_runtime_systems() -> void:
 	get_runtime_system("mission_prerequisites").call("define", "mission_002", mission_one)
 	get_runtime_system("mission_prerequisites").call("define", "mission_003", mission_two)
 	get_runtime_system("mission_prerequisites").call("define", "mission_004", mission_three)
+	get_runtime_system("mission_prerequisites").call("define", "mission_005", ["mission_004"])
 	get_runtime_system("mission_objectives").call("add_objective", "mission_001_claire_contact", 1)
 	get_runtime_system("mission_objectives").call("add_objective", "mission_001_nora_meeting", 1)
 	get_runtime_system("mission_objectives").call("add_objective", "mission_002_nora_start", 1)
@@ -450,6 +455,11 @@ func _initialize_runtime_systems() -> void:
 	get_runtime_system("mission_objectives").call("add_objective", "mission_004_buy_fruit_basket", 1)
 	get_runtime_system("mission_objectives").call("add_objective", "mission_004_vehicle_arrival", 1)
 	get_runtime_system("mission_objectives").call("add_objective", "mission_004_deliver_basket", 1)
+	get_runtime_system("mission_objectives").call("add_objective", "mission_005_nora_start", 1)
+	get_runtime_system("mission_objectives").call("add_objective", "mission_005_lighthouse_relay", 1)
+	get_runtime_system("mission_objectives").call("add_objective", "mission_005_pine_relay", 1)
+	get_runtime_system("mission_objectives").call("add_objective", "mission_005_amber_relay", 1)
+	get_runtime_system("mission_objectives").call("add_objective", "mission_005_return_to_nora", 1)
 	var shop: RefCounted = get_runtime_system("shop_inventory")
 	shop.call("add_item", "bottled_water", 12, 8)
 	shop.call("add_item", "fruit_basket", 25, 5)
@@ -658,6 +668,26 @@ func _on_mission_step_completed(mission_id: String, step_id: String) -> void:
 					objective_id = "mission_004_vehicle_arrival"
 				"deliver_basket":
 					objective_id = "mission_004_deliver_basket"
+		"mission_005":
+			if step_id == "start_at_nora":
+				var objective_service: RefCounted = get_runtime_system("mission_objectives")
+				var objective_records: Dictionary = objective_service.get("objectives")
+				for reset_id in ["mission_005_nora_start", "mission_005_lighthouse_relay", "mission_005_pine_relay", "mission_005_amber_relay", "mission_005_return_to_nora"]:
+					var reset_record: Dictionary = objective_records.get(reset_id, {})
+					reset_record["progress"] = 0
+					objective_records[reset_id] = reset_record
+				objective_service.set("objectives", objective_records)
+			match step_id:
+				"start_at_nora":
+					objective_id = "mission_005_nora_start"
+				"activate_lighthouse":
+					objective_id = "mission_005_lighthouse_relay"
+				"activate_pine":
+					objective_id = "mission_005_pine_relay"
+				"activate_amber":
+					objective_id = "mission_005_amber_relay"
+				"return_to_nora":
+					objective_id = "mission_005_return_to_nora"
 	if objective_id.is_empty():
 		return
 	var objectives: RefCounted = get_runtime_system("mission_objectives")
@@ -672,7 +702,8 @@ func _on_mission_completed(mission_id: String) -> void:
 		"mission_001": {"cash": 250, "respect": 1},
 		"mission_002": {"cash": 300, "respect": 2},
 		"mission_003": {"cash": 150, "respect": 1},
-		"mission_004": {"cash": 200, "respect": 1}
+		"mission_004": {"cash": 200, "respect": 1},
+		"mission_005": {"cash": 350, "respect": 2}
 	}
 	if not reward_values.has(mission_id):
 		return
@@ -755,6 +786,24 @@ func _synchronize_campaign_runtime_from_manager() -> void:
 			prerequisites.call("complete", "mission_004")
 		if not bool(rewards.call("is_settled", "mission_004")):
 			rewards.call("settle", "mission_004", 200, 1)
+	var mission_005_progress_stage := stage
+	if stage == 18:
+		mission_005_progress_stage = int(_missions.get("mission_005_failed_from_stage"))
+	if mission_005_progress_stage >= 13:
+		objectives.call("add_progress", "mission_005_nora_start", 1)
+	if mission_005_progress_stage >= 14:
+		objectives.call("add_progress", "mission_005_lighthouse_relay", 1)
+	if mission_005_progress_stage >= 15:
+		objectives.call("add_progress", "mission_005_pine_relay", 1)
+	if mission_005_progress_stage >= 16:
+		objectives.call("add_progress", "mission_005_amber_relay", 1)
+	if stage == 17:
+		objectives.call("add_progress", "mission_005_return_to_nora", 1)
+		completed = prerequisites.get("completed")
+		if not completed.has("mission_005"):
+			prerequisites.call("complete", "mission_005")
+		if not bool(rewards.call("is_settled", "mission_005")):
+			rewards.call("settle", "mission_005", 350, 2)
 
 
 func _update_mission_waypoint() -> void:
@@ -772,8 +821,16 @@ func _update_mission_waypoint() -> void:
 		target_id = "claire_bennett"
 	elif stage == 10 or stage == 11:
 		target_id = "sapphire_cafe"
+	elif stage == 13:
+		target_id = "marsa_al_noor"
+	elif stage == 14:
+		target_id = "pine_cabin"
+	elif stage == 15:
+		target_id = "amber_farm"
+	elif stage == 16 or stage == 18:
+		target_id = "nora_blake"
 	if target_id.is_empty():
-		if _active_waypoint_id in ["nora_blake", "harbor_market_noticeboard", "harbor_market", "claire_bennett", "sapphire_cafe"]:
+		if _active_waypoint_id in ["nora_blake", "harbor_market_noticeboard", "harbor_market", "claire_bennett", "sapphire_cafe", "marsa_al_noor", "pine_cabin", "amber_farm"]:
 			_active_waypoint_id = ""
 			_active_waypoint_name = ""
 			_active_waypoint_position = Vector3.ZERO
@@ -962,7 +1019,9 @@ func _capture_game_state() -> Dictionary:
 		},
 		"missions": {
 			"stage": int(_missions.get("mission_stage")),
-			"wallet": int(_missions.call("get_wallet"))
+			"wallet": int(_missions.call("get_wallet")),
+			"mission_005_remaining_seconds": float(_missions.get("mission_005_remaining_seconds")),
+			"mission_005_failed_from_stage": int(_missions.get("mission_005_failed_from_stage"))
 		},
 		"vitals": {
 			"health": float(vitals.get("health")),
@@ -1015,8 +1074,11 @@ func _restore_game_state() -> bool:
 	var payload: Dictionary = payload_value
 	var payload_version := int(payload.get("schema_version", 0))
 	if payload_version == 0 and (payload.has("mission_stage") or payload.has("wallet")):
-		_missions.set("mission_stage", clampi(int(payload.get("mission_stage", 0)), 0, 12))
+		var legacy_stage := clampi(int(payload.get("mission_stage", 0)), 0, 18)
+		_missions.set("mission_stage", legacy_stage)
 		_missions.set("wallet", maxi(0, int(payload.get("wallet", 350))))
+		_missions.set("mission_005_remaining_seconds", 180.0 if legacy_stage in [13, 14, 15, 16] else 0.0)
+		_missions.set("mission_005_failed_from_stage", 0)
 		_hud.call("set_objective", _missions.call("get_objective"))
 		_hud.call("set_wallet", _missions.call("get_wallet"))
 		_sync_runtime_hud_state()
@@ -1037,8 +1099,15 @@ func _restore_game_state() -> bool:
 
 	var mission_state: Variant = payload.get("missions", {})
 	if mission_state is Dictionary:
-		_missions.set("mission_stage", clampi(int(mission_state.get("stage", 0)), 0, 12))
+		var restored_stage := clampi(int(mission_state.get("stage", 0)), 0, 18)
+		_missions.set("mission_stage", restored_stage)
 		_missions.set("wallet", maxi(0, int(mission_state.get("wallet", 350))))
+		var restored_timer := clampf(float(mission_state.get("mission_005_remaining_seconds", 180.0 if restored_stage in [13, 14, 15, 16] else 0.0)), 0.0, 180.0)
+		_missions.set("mission_005_remaining_seconds", restored_timer)
+		_missions.set("mission_005_failed_from_stage", clampi(int(mission_state.get("mission_005_failed_from_stage", 0)), 0, 16))
+		if restored_stage in [13, 14, 15, 16] and restored_timer <= 0.0:
+			_missions.set("mission_005_failed_from_stage", restored_stage)
+			_missions.set("mission_stage", 18)
 
 	var vitals: RefCounted = get_runtime_system("player_vitals")
 	var vitals_state: Variant = payload.get("vitals", {})
