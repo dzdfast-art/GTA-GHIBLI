@@ -47,7 +47,38 @@ PID="$(adb shell pidof "$PACKAGE_ID" 2>/dev/null | tr -d '\r' || true)"
 } >> "$OUT_DIR/run-summary.txt"
 
 adb shell dumpsys activity activities > "$OUT_DIR/activity-state.txt" 2>&1 || true
-adb shell dumpsys window windows > "$OUT_DIR/window-state.txt" 2>&1 || true
+adb shell dumpsys window windows > "$OUT_DIR/window-state-before-dismissal.txt" 2>&1 || true
+adb shell screencap -p /sdcard/pr1-gpu-initial.png > "$OUT_DIR/screencap-initial-command.txt" 2>&1 || true
+adb pull /sdcard/pr1-gpu-initial.png "$OUT_DIR/game-screen-before-dismissal.png" >> "$OUT_DIR/screencap-initial-command.txt" 2>&1 || true
+
+if grep -q 'ImmersiveModeConfirmation' "$OUT_DIR/window-state-before-dismissal.txt"; then
+  echo "SYSTEM_FULLSCREEN_PROMPT=DETECTED" >> "$OUT_DIR/run-summary.txt"
+  # The emulator rotates to landscape for this project. Derive the actual
+  # rotated bounds from WindowManager instead of hard-coding a device size.
+  read -r TAP_X TAP_Y < <(python3 - "$OUT_DIR/window-state-before-dismissal.txt" <<'PY'
+import re
+import sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+match = re.search(r"mBounds=Rect\(0, 0 - (\d+), (\d+)\)", text)
+if not match:
+    raise SystemExit("Could not determine rotated display bounds for immersive prompt")
+width, height = map(int, match.groups())
+print(round(width * 0.73), round(height * 0.48))
+PY
+  )
+  adb shell input tap "$TAP_X" "$TAP_Y" >> "$OUT_DIR/fullscreen-prompt-dismissal.txt" 2>&1 || true
+  sleep 3
+  adb shell dumpsys window windows > "$OUT_DIR/window-state-after-dismissal.txt" 2>&1 || true
+  if grep -q 'ImmersiveModeConfirmation' "$OUT_DIR/window-state-after-dismissal.txt"; then
+    echo "SYSTEM_FULLSCREEN_PROMPT=STILL_VISIBLE" >> "$OUT_DIR/run-summary.txt"
+  else
+    echo "SYSTEM_FULLSCREEN_PROMPT=DISMISSED" >> "$OUT_DIR/run-summary.txt"
+  fi
+else
+  echo "SYSTEM_FULLSCREEN_PROMPT=NOT_PRESENT" >> "$OUT_DIR/run-summary.txt"
+  adb shell dumpsys window windows > "$OUT_DIR/window-state-after-dismissal.txt" 2>&1 || true
+fi
+
 adb shell screencap -p /sdcard/pr1-gpu-diagnostic.png > "$OUT_DIR/screencap-command.txt" 2>&1 || true
 adb pull /sdcard/pr1-gpu-diagnostic.png "$OUT_DIR/game-screen.png" >> "$OUT_DIR/screencap-command.txt" 2>&1 || true
 adb logcat -d -v threadtime > "$OUT_DIR/logcat.txt" 2>&1 || true
