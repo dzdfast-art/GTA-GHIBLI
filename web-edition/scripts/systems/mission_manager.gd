@@ -10,10 +10,13 @@ signal mission_completed(mission_id: String)
 signal progress_reset
 
 const SAVE_PATH := "user://gta_ghibli_web_save.cfg"
-const MAX_MISSION_STAGE := 12
+const MAX_MISSION_STAGE := 18
+const MISSION_005_DURATION_SECONDS := 180.0
 
 var mission_stage: int = 0
 var wallet: int = 350
+var mission_005_remaining_seconds: float = 0.0
+var mission_005_failed_from_stage: int = 0
 
 
 func _ready() -> void:
@@ -46,11 +49,40 @@ func get_objective() -> String:
 			return "Mission 004 — قُد السيارة إلى Sapphire Coast Cafe"
 		11:
 			return "Mission 004 — انزل وسلّم سلة الفواكه إلى المقهى"
+		12:
+			return "Mission 004 مكتملة — تحدث إلى Nora لبدء فحص الإشارات"
+		13:
+			return "Mission 005 — افحص محطة المنارة (%d ثانية)" % ceili(mission_005_remaining_seconds)
+		14:
+			return "Mission 005 — فعّل محطة Pine Highlands (%d ثانية)" % ceili(mission_005_remaining_seconds)
+		15:
+			return "Mission 005 — فعّل محطة Amber Valley (%d ثانية)" % ceili(mission_005_remaining_seconds)
+		16:
+			return "Mission 005 — عُد إلى Nora قبل نفاد الطاقة (%d ثانية)" % ceili(mission_005_remaining_seconds)
+		17:
+			return "Mission 005 مكتملة — أُعيدت الإشارات إلى العمل"
+		18:
+			return "Mission 005 فشلت — تحدث إلى Nora لإعادة المحاولة"
 		_:
-			return "Mission 004 مكتملة — استكشف المدينة"
+			return "حالة المهمة غير معروفة"
 
 func get_wallet() -> int:
 	return wallet
+
+
+func advance_mission_005_timer(delta: float) -> bool:
+	if mission_stage < 13 or mission_stage > 16 or delta <= 0.0:
+		return false
+	var previous_seconds := ceili(mission_005_remaining_seconds)
+	mission_005_remaining_seconds = maxf(0.0, mission_005_remaining_seconds - delta)
+	if mission_005_remaining_seconds <= 0.0:
+		mission_005_failed_from_stage = mission_stage
+		mission_stage = 18
+		objective_changed.emit(get_objective())
+		notification_requested.emit("نفدت طاقة محطات الإشارة — عُد إلى Nora لإعادة المحاولة.")
+		_save_game()
+		return true
+	return ceili(mission_005_remaining_seconds) != previous_seconds
 
 
 func set_wallet_balance(amount: int, _reason: String = "wallet_update") -> bool:
@@ -164,6 +196,38 @@ func handle_interaction(action_id: String) -> void:
 					dialogue_changed.emit("Nora Blake", "اتبع مسار GPS إلى Sapphire Coast Cafe وأوصل السلة.")
 				11:
 					dialogue_changed.emit("Nora Blake", "وصلت إلى الساحل. انزل من السيارة وسلّم السلة عند المنضدة.")
+				12:
+					mission_stage = 13
+					mission_005_remaining_seconds = MISSION_005_DURATION_SECONDS
+					mission_005_failed_from_stage = 0
+					mission_step_completed.emit("mission_005", "start_at_nora")
+					dialogue_changed.emit("Nora Blake", "انقطاع الإشارة يهدد طرق المناطق الأربع. افحص لوحة المنارة، ثم محطتي Pine Highlands وAmber Valley، وعد إليّ خلال ثلاث دقائق.")
+					objective_changed.emit(get_objective())
+					notification_requested.emit("بدأت المهمة 005: إعادة وصل الإشارات — 180 ثانية")
+					_save_game()
+				13, 14, 15:
+					dialogue_changed.emit("Nora Blake", "أكمل محطات الإشارة بالترتيب قبل نفاد الطاقة.")
+				16:
+					mission_stage = 17
+					wallet += 350
+					mission_step_completed.emit("mission_005", "return_to_nora")
+					mission_completed.emit("mission_005")
+					dialogue_changed.emit("Nora Blake", "عادت الإشارات إلى العمل. أصبح الطريق بين المناطق أكثر أماناً. أحسنت يا ليو.")
+					objective_changed.emit(get_objective())
+					wallet_changed.emit(wallet)
+					notification_requested.emit("اكتملت المهمة 005 — مكافأة $350")
+					_save_game()
+				17:
+					dialogue_changed.emit("Nora Blake", "شكراً لك. محطات الإشارة تعمل الآن.")
+				18:
+					mission_stage = 13
+					mission_005_remaining_seconds = MISSION_005_DURATION_SECONDS
+					mission_005_failed_from_stage = 0
+					mission_step_completed.emit("mission_005", "start_at_nora")
+					dialogue_changed.emit("Nora Blake", "سنحاول مجدداً. لديك ثلاث دقائق لإعادة تفعيل المحطات الثلاث.")
+					objective_changed.emit(get_objective())
+					notification_requested.emit("أُعيدت المهمة 005 — 180 ثانية متبقية")
+					_save_game()
 				_:
 					dialogue_changed.emit("Nora Blake", "شكراً لعودتك. سنلتقي مجدداً في الفصل التالي.")
 		"market_notice":
@@ -210,6 +274,36 @@ func handle_interaction(action_id: String) -> void:
 				_save_game()
 			else:
 				notification_requested.emit("لا توجد عملية تسليم مطلوبة هنا الآن.")
+		"signal_lighthouse":
+			if mission_stage == 13:
+				mission_stage = 14
+				mission_step_completed.emit("mission_005", "activate_lighthouse")
+				dialogue_changed.emit("Signal Station", "تمت مزامنة المنارة. اتجه الآن إلى محطة Pine Highlands.")
+				objective_changed.emit(get_objective())
+				notification_requested.emit("محطة المنارة تعمل — المحطة التالية في Pine Highlands")
+				_save_game()
+			else:
+				notification_requested.emit("محطة المنارة ليست المحطة المطلوبة الآن.")
+		"signal_pine":
+			if mission_stage == 14:
+				mission_stage = 15
+				mission_step_completed.emit("mission_005", "activate_pine")
+				dialogue_changed.emit("Signal Station", "تمت مزامنة Pine Highlands. اتجه إلى Amber Valley.")
+				objective_changed.emit(get_objective())
+				notification_requested.emit("محطة Pine Highlands تعمل — المحطة التالية في Amber Valley")
+				_save_game()
+			else:
+				notification_requested.emit("محطة Pine Highlands ليست المحطة المطلوبة الآن.")
+		"signal_amber":
+			if mission_stage == 15:
+				mission_stage = 16
+				mission_step_completed.emit("mission_005", "activate_amber")
+				dialogue_changed.emit("Signal Station", "تمت مزامنة Amber Valley. عُد إلى Nora عند المنارة.")
+				objective_changed.emit(get_objective())
+				notification_requested.emit("اكتملت المحطات الثلاث — عُد إلى Nora")
+				_save_game()
+			else:
+				notification_requested.emit("محطة Amber Valley ليست المحطة المطلوبة الآن.")
 		"mia":
 			dialogue_changed.emit("Mia Bennett", "لا تنسَ أن تستكشف المدينة قبل أن تغادرها.")
 		_:
@@ -272,6 +366,8 @@ func record_vehicle_delivery_arrival() -> bool:
 func reset_progress() -> void:
 	mission_stage = 0
 	wallet = 350
+	mission_005_remaining_seconds = 0.0
+	mission_005_failed_from_stage = 0
 	progress_reset.emit()
 	_save_game()
 	objective_changed.emit(get_objective())
@@ -288,6 +384,8 @@ func _load_game() -> void:
 		MAX_MISSION_STAGE
 	)
 	wallet = maxi(int(config.get_value("progress", "wallet", 350)), 0)
+	mission_005_remaining_seconds = clampf(float(config.get_value("progress", "mission_005_remaining_seconds", 0.0)), 0.0, MISSION_005_DURATION_SECONDS)
+	mission_005_failed_from_stage = clampi(int(config.get_value("progress", "mission_005_failed_from_stage", 0)), 0, 16)
 
 
 func _save_game() -> void:
@@ -295,6 +393,8 @@ func _save_game() -> void:
 	config.set_value("meta", "schema_version", 1)
 	config.set_value("progress", "mission_stage", mission_stage)
 	config.set_value("progress", "wallet", wallet)
+	config.set_value("progress", "mission_005_remaining_seconds", mission_005_remaining_seconds)
+	config.set_value("progress", "mission_005_failed_from_stage", mission_005_failed_from_stage)
 	var error := config.save(SAVE_PATH)
 	if error != OK:
 		push_warning("Could not save the Web edition progress: %s" % error)
