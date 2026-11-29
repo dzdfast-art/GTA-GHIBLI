@@ -15,6 +15,7 @@ on:
       - "scripts/**"
       - "tests/**"
       - "tools/**"
+      - ".github/workflows/godot-validation.yml"
   schedule:
     - cron: "0 8 * * *"
       timezone: "Africa/Algiers"
