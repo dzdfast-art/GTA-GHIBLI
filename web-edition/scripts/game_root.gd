@@ -436,11 +436,12 @@ func _initialize_runtime_systems() -> void:
 	var mission_one: Array[String] = ["mission_001"]
 	var mission_two: Array[String] = ["mission_002"]
 	var mission_three: Array[String] = ["mission_003"]
+	var mission_four: Array[String] = ["mission_004"]
 	get_runtime_system("mission_prerequisites").call("define", "mission_001", prerequisites)
 	get_runtime_system("mission_prerequisites").call("define", "mission_002", mission_one)
 	get_runtime_system("mission_prerequisites").call("define", "mission_003", mission_two)
 	get_runtime_system("mission_prerequisites").call("define", "mission_004", mission_three)
-	get_runtime_system("mission_prerequisites").call("define", "mission_005", ["mission_004"])
+	get_runtime_system("mission_prerequisites").call("define", "mission_005", mission_four)
 	get_runtime_system("mission_objectives").call("add_objective", "mission_001_claire_contact", 1)
 	get_runtime_system("mission_objectives").call("add_objective", "mission_001_nora_meeting", 1)
 	get_runtime_system("mission_objectives").call("add_objective", "mission_002_nora_start", 1)
