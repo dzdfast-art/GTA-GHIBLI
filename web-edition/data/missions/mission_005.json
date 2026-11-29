@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "id": "mission_005",
+  "title": "إشارات الطريق",
+  "status": "implemented_first_playable_pass",
+  "story_status": "provisional_original_story",
+  "prerequisites": ["mission_004"],
+  "starting_condition": "Complete Mission 004, then speak to Nora Blake near the Marsa Al-Noor lighthouse.",
+  "time_limit_seconds": 180,
+  "retry_interaction": "nora",
+  "stages": [
+    {
+      "id": "start_at_nora",
+      "interaction": "nora",
+      "objective": "Accept the signal-repair request and begin the 180-second reserve."
+    },
+    {
+      "id": "activate_lighthouse",
+      "interaction": "signal_lighthouse",
+      "destination": "marsa_al_noor",
+      "objective": "Synchronize the physical lighthouse signal relay."
+    },
+    {
+      "id": "activate_pine",
+      "interaction": "signal_pine",
+      "destination": "pine_cabin",
+      "objective": "Synchronize the Pine Highlands relay after the lighthouse."
+    },
+    {
+      "id": "activate_amber",
+      "interaction": "signal_amber",
+      "destination": "amber_farm",
+      "objective": "Synchronize the Amber Valley relay after Pine Highlands."
+    },
+    {
+      "id": "return_to_nora",
+      "interaction": "nora",
+      "destination": "nora_blake",
+      "objective": "Return to Nora before the reserve expires and receive the reward."
+    },
+    {
+      "id": "complete",
+      "objective": "Restore the regional signal route and receive $350 once."
+    }
+  ],
+  "failure": {
+    "condition": "The 180-second reserve expires before all three relays are synchronized.",
+    "stage": "failed",
+    "retry": "Return to Nora to restart all three relay objectives with a fresh 180-second reserve.",
+    "preserves_checkpoint_for_diagnostics": true
+  },
+  "reward": {
+    "currency": 350,
+    "respect": 2
+  },
+  "notes": [
+    "This is an original provisional mission proposal and not a final approved campaign chapter.",
+    "The three relay cabinets are procedural in-world interactables with collision-backed cabinets, visible status lamps and existing road-connected map destinations.",
+    "Relay activation is strictly ordered: Marsa Al-Noor, Pine Highlands, then Amber Valley.",
+    "Mission progress, timer, failed checkpoint, reward ledger and prerequisite state are saved in the versioned user:// payload.",
+    "Failure does not pay a reward; retry restarts the three-relay sequence and resets its objective progress.",
+    "Dialogue remains text-only. No Arabic voice performance is claimed.",
+    "The timer pauses only when the game tree itself is paused; full pause-menu visual review remains separate."
+  ]
+}
