@@ -65,6 +65,12 @@ jobs:
           print("Configured Android SDK and Java paths for Godot.")
           PY
 
+      - name: Normalize repeated OBJ material switches in the CI worktree
+        run: |
+          set -euo pipefail
+          python tools/pr1_normalize_obj_surfaces.py --root . --report build/obj-surface-normalization-report.json
+          python -m json.tool build/obj-surface-normalization-report.json > /dev/null
+
       - name: Strictly import the exact PR1 merge content
         shell: bash
         run: |
@@ -164,5 +170,6 @@ jobs:
             build/godot-import.log
             build/apk-contents.txt
             build/apk-sha256.txt
+            build/obj-surface-normalization-report.json
           if-no-files-found: warn
           retention-days: 30
