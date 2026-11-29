@@ -124,6 +124,10 @@ func _run_pr1_controls_coverage() -> void:
 			_fail("Joystick %s produced excessive cross-axis movement (%.3f)." % [test_case["name"], sideways_distance])
 			return
 
+		if OS.get_environment("PR1_NEGATIVE_CONTROL") == "camera_yaw_offset_8deg" and test_case["name"] == "up":
+			camera_pivot.call("_apply_look", Vector2(-23.3, 0.0))
+			print("NEGATIVE_CONTROL_INJECTED=camera_yaw_offset_8deg")
+
 		var camera_rotation_after_walk: Vector3 = camera_pivot.global_rotation
 		if not is_equal_approx(wrapf(camera_rotation_after_walk.y - camera_rotation_before_walk.y, -PI, PI), 0.0) \
 			or not is_equal_approx(camera_rotation_after_walk.x, camera_rotation_before_walk.x):
