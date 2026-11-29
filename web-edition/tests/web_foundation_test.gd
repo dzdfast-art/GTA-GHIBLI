@@ -635,6 +635,10 @@ func _run() -> void:
 	if int(missions.get("mission_stage")) != 13 or str(game.get("_active_waypoint_id")) != "marsa_al_noor":
 		_fail("Nora did not activate Mission 005 and set its first lighthouse GPS target.")
 		return
+	var repair_registry: RefCounted = game.call("get_runtime_system", "world_repair_registry")
+	if repair_registry == null or repair_registry.call("get_station_ids").size() != 3:
+		_fail("The reusable world repair registry did not register all three physical signal stations.")
+		return
 	var lighthouse_relay := world.get_node_or_null("LighthouseSignalRelay")
 	var pine_relay := world.get_node_or_null("PineHighlandsSignalRelay")
 	var amber_relay := world.get_node_or_null("AmberValleySignalRelay")
@@ -642,6 +646,9 @@ func _run() -> void:
 		_fail("One or more physical Mission 005 relay stations are missing.")
 		return
 	lighthouse_relay.call("activate")
+	if not bool(repair_registry.call("is_station_powered", "marsa_al_noor_signal")) or str(world.call("get_repair_station_visual_state", "marsa_al_noor_signal")) != "POWERED":
+		_fail("Activating the lighthouse relay did not power its persistent registry state and visible status lamp.")
+		return
 	if int(missions.get("mission_stage")) != 14 or str(game.get("_active_waypoint_id")) != "pine_cabin":
 		_fail("The lighthouse relay did not advance Mission 005 to the Pine Highlands GPS target.")
 		return
@@ -650,6 +657,10 @@ func _run() -> void:
 	if int(missions.get("mission_stage")) != 18 or str(game.get("_active_waypoint_id")) != "nora_blake" or bool(rewards.call("is_settled", "mission_005")):
 		_fail("The live game root did not route an expired signal reserve into a failed, unpaid retry state.")
 		return
+	for station_id in ["marsa_al_noor_signal", "pine_highlands_signal", "amber_valley_signal"]:
+		if str(repair_registry.call("get_station_state", station_id)) != "offline" or str(world.call("get_repair_station_visual_state", station_id)) != "OFFLINE":
+			_fail("Mission 005 failure did not return every physical relay lamp to OFFLINE.")
+			return
 	nora_actor.call("activate")
 	if int(missions.get("mission_stage")) != 13 or not is_equal_approx(float(missions.get("mission_005_remaining_seconds")), 180.0):
 		_fail("The live game root did not restart Mission 005 with a fresh 180-second reserve.")
@@ -679,6 +690,10 @@ func _run() -> void:
 	if not bool(rewards.call("is_settled", "mission_005")) or int(rewards.call("get_reward", "mission_005").get("cash", 0)) != 350 or bool(prerequisites.call("is_available", "mission_005")):
 		_fail("Mission 005 reward settlement or prerequisite completion was not recorded.")
 		return
+	for station_id in ["marsa_al_noor_signal", "pine_highlands_signal", "amber_valley_signal"]:
+		if not bool(repair_registry.call("is_station_powered", station_id)) or str(world.call("get_repair_station_visual_state", station_id)) != "POWERED":
+			_fail("Completing Mission 005 did not retain every station's powered visual state.")
+			return
 
 	var autosave_manager: RefCounted = load("res://scripts/world/save_slot_manager.gd").new()
 	var autosave_record: Dictionary = autosave_manager.call("load_slot", "autosave")
@@ -690,9 +705,23 @@ func _run() -> void:
 	if int(autosave_payload.get("schema_version", 0)) != 1 or int(autosave_missions.get("stage", -1)) != 17 or int(autosave_missions.get("wallet", -1)) != 1550:
 		_fail("The game root did not persist Mission 005 stage and wallet in its versioned live-game autosave slot.")
 		return
+	var saved_repairs: Dictionary = autosave_payload.get("world_repairs", {})
+	for station_id in ["marsa_al_noor_signal", "pine_highlands_signal", "amber_valley_signal"]:
+		if str(saved_repairs.get(station_id, "")) != "powered":
+			_fail("The live-game autosave did not preserve the powered state for " + station_id)
+			return
 	if int(autosave_inventory.get("bottled_water", 0)) != 0 or int(autosave_stock.get("bottled_water", {}).get("quantity", -1)) != 7 or int(autosave_inventory.get("fruit_basket", 0)) != 0 or int(autosave_stock.get("fruit_basket", {}).get("quantity", -1)) != 4:
 		_fail("The game root did not persist both mission deliveries, consumed inventory and remaining market stock.")
 		return
+	repair_registry.call("reset_all", "offline")
+	game.call("_sync_world_repair_station_visuals")
+	if not bool(game.call("_restore_game_state")):
+		_fail("The game root could not restore its autosaved repair station state.")
+		return
+	for station_id in ["marsa_al_noor_signal", "pine_highlands_signal", "amber_valley_signal"]:
+		if not bool(repair_registry.call("is_station_powered", station_id)) or str(world.call("get_repair_station_visual_state", station_id)) != "POWERED":
+			_fail("A powered repair station did not restore its visible state from autosave: " + station_id)
+			return
 
 	var pause_save_position: Vector3 = player.global_position + Vector3(1.25, 0.0, 0.75)
 	player.global_position = pause_save_position
@@ -749,6 +778,7 @@ func _run() -> void:
 	print("PASS: the first four mission reward ledgers and prerequisite states are integrated.")
 	print("PASS: Mission 005 live relay interactions, GPS target changes, timeout, retry, objective reset and one-time reward are integrated in the game root.")
 	print("PASS: Mission 005 stage and $1,550 wallet restore through a new manager instance.")
+	print("PASS: the reusable world repair registry persists and restores all three physical relay lamp states.")
 	print("PASS: game-root wallet changes persist the mission stage and balance in a durable autosave slot.")
 	print("PASS: application-pause notification immediately flushes the latest player position.")
 	print("NOTE: this is foundation regression coverage, not full-game acceptance.")
