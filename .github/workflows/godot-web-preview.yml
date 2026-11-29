@@ -1,0 +1,114 @@
+name: GTA GHIBLI Web preview
+
+on:
+  pull_request:
+    paths:
+      - "main.gd"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "assets/**"
+      - "audio/**"
+      - "data/**"
+      - "scenes/**"
+      - "scripts/**"
+      - "tools/**"
+      - ".github/workflows/godot-web-preview.yml"
+  push:
+    branches: [main]
+    paths:
+      - "main.gd"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "assets/**"
+      - "audio/**"
+      - "data/**"
+      - "scenes/**"
+      - "scripts/**"
+      - "tools/**"
+      - ".github/workflows/godot-web-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gta-ghibli-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-web:
+    name: Import and export browser build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7 and Web export templates
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: true
+
+      - name: Import project resources
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          godot --headless --editor --path . --quit 2>&1 | tee build/godot-web-import.log
+          if grep -q "ERROR:" build/godot-web-import.log; then
+            echo "Godot resource import reported one or more errors."
+            exit 1
+          fi
+
+      - name: Export HTML5 Web build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web Preview" build/web/index.html
+          test -s build/web/index.html
+          wasm_file="$(find build/web -maxdepth 1 -type f -name '*.wasm' -print -quit)"
+          pck_file="$(find build/web -maxdepth 1 -type f -name '*.pck' -print -quit)"
+          js_file="$(find build/web -maxdepth 1 -type f -name '*.js' -print -quit)"
+          test -n "$wasm_file"
+          test -n "$pck_file"
+          test -n "$js_file"
+          echo "Web export file inventory:"
+          find build/web -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
+          du -sh build/web
+
+      - name: Upload downloadable Web preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-GHIBLI-Web-Preview
+          path: build/web/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload GitHub Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy-pages:
+    name: Publish browser preview to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build-web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Deploy browser preview
+        id: deployment
+        uses: actions/deploy-pages@v4
