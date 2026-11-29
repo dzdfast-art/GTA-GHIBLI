@@ -133,7 +133,7 @@ async function main() {
     console.log("PASS: Chromium IndexedDB is available in the persistent browser context.");
     console.log("PASS: Godot reports user:// persistence before and after the full page reload.");
     console.log("PASS: the actual game scene saved player, mission, vehicle, inventory, NPC and world state to user://.");
-    console.log("PASS: a full page reload restored that live-game state from the same browser origin.");
+    console.log("PASS: a full page reload restored that live-game state and the powered signal-station lamp from the same browser origin.");
     console.log("PASS: the temporary autosave slot was deleted after verification.");
     console.log("PASS: no external network requests or browser runtime errors occurred.");
     console.log("NOTE: this validates Chromium page-reload persistence; blocked/private storage and other browsers remain separate gates.");

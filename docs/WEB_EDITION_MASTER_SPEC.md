@@ -377,3 +377,20 @@ The opening campaign must remain original and provisional until the maintainer a
 - If the 180-second reserve expires during stages 13–16, Mission 005 enters failed stage 18, records the stage at which the reserve expired for progress restoration, pays no reward and directs the player back to Nora. Speaking to Nora restarts stage 13 with a fresh 180-second reserve and resets Mission 005 objective progress; prior campaign progress is retained.
 - Mission 005 timer, failed checkpoint, mission stage, wallet, objective progress, prerequisite and one-time reward ledger are part of the versioned `user://` live-game save. Browser reload/process restart must restore an active timer and failed/retry state without resetting the other campaign missions.
 - `web-edition/data/missions/mission_005.json` is the machine-readable first-pass mission record. The narrative remains a provisional original proposal; dialogue is text-only, with no cinematic presentation or Arabic voice performance claimed.
+
+
+## World repair stations and persistent physical state — 2026-11-29
+
+The first reusable world-repair service is part of the Web Edition runtime. It registers stable station IDs, validates the states offline, powered and damaged, exposes deterministic snapshots, rejects unknown IDs or invalid states during restore, and resets all registered stations safely. Mission 005 drives the three original signal cabinets through this service.
+
+Acceptance:
+- The Marsa Al-Noor, Pine Highlands and Amber Valley relay cabinets have stable IDs independent of their scene node names.
+- Each cabinet has a collision-backed body, a visible status lamp and a separate status label.
+- Ordered activation changes the corresponding registry state and visible lamp to POWERED.
+- Mission timeout emits an explicit failure event and returns the three stations to OFFLINE; retry begins with all three OFFLINE.
+- Mission completion retains all three POWERED states.
+- The live-game autosave stores the station-state snapshot and restores registry data and visible props after reload.
+- Legacy autosaves without a station snapshot derive a safe state from the saved Mission 005 stage.
+- Chromium page reload and browser-process restart probes verify that a powered relay survives persistent-profile restoration.
+
+These remain procedural props, not final authored art or audio. Browser persistence verification is pending until the updated CI probes complete.

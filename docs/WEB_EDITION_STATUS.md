@@ -652,3 +652,40 @@ Next: create Mission 005 with a distinct gameplay loop rather than another shop 
 Mission 005 is a first playable pass, not a finished story chapter: it uses procedural relay props, text-only dialogue, no cutscene and no Arabic voice acting. Its timer/failure/retry behavior is covered by Godot regression and game-root tests; human visual review of all three relay placements and full player-session acceptance remain unverified. The four regions, character art, building interiors, traffic simulation, other vehicle classes, combat depth, audio and the wider campaign remain incomplete.
 
 Next: expand the physical relay stations into a reusable world-interaction/repair system with visible per-station powered state after save/reload, then add the next campaign chapter only after its world location, objectives, fail/success conditions and persistence are testable. Continue using original local assets and keep the Web export ephemeral.
+
+
+---
+
+## Authoritative Web update — 2026-11-29 — reusable repair-station persistence (PR #124; CI verification pending)
+
+### Repository state
+- Main before this change: e302ff023955d6019fbdb7df68ecbeb56eee7c9b. No direct main edit or merge was made.
+- PR #35 was already merged on 2026-11-22; this run did not merge it. The clean-start branch is historical, not the current stacked development head.
+- Base implementation: PR #123 Mission 005 head d079178cbae201aac20fb4b331008369105ee546, Draft/open/unmerged.
+- New candidate: PR #124, branch feature/web-repair-station-persistence-20261129, stacked directly on PR #123. It remains Draft/open/unmerged.
+- All game code and tests are in web-edition/**. Only Web-specific browser CI probes and Web documentation/provenance files are changed outside that directory.
+
+### Change summary
+- Added GhibliWorldRepairRegistry with stable station IDs, validated offline/powered/damaged states, deterministic snapshots, strict restore validation and reset support.
+- Registered the three physical Mission 005 relay cabinets and added visible state labels and state-colored emissive lamps.
+- Mission 005 ordered activation powers each cabinet. Timeout emits a typed failure signal and resets all three stations to OFFLINE; retry resets them; completion retains POWERED.
+- Added world_repairs to the live-game autosave. Older saves without that field derive a safe state from Mission 005 stage.
+- Added a dedicated registry test, live game-root assertions, mission-failure signal assertion, and browser save-probe coverage for page reload and process restart.
+
+### Validation at this snapshot
+- The first push CI run 46255826946 failed in game_root_runtime_systems_test.gd because the test still expected 52 runtime services and 58 health checks after adding the new registry. Godot import and JSON validation passed; the failure was a stale test expectation, not a GDScript parse failure.
+- Corrected expectations are included in the current PR head; the next CI run must pass before this increment is considered tested.
+- Security Audit run 46255871338 passed. Web CI run 46255871351 is in progress.
+- Browser probes remain bound to 127.0.0.1 and assert no external requests or browser runtime errors. Web export remains temporary and is deleted after measurement; no Web artifact is uploaded.
+
+### System status
+| System | Status | Limit |
+|---|---|---|
+| Reusable repair registry | IMPLEMENTED — CI pending | Three registered signal stations only |
+| Relay lamp and label state | IMPLEMENTED — CI pending | Procedural meshes/materials, not final art |
+| Mission 005 failure/retry/completion state transitions | IMPLEMENTED — CI pending | First three signal stations |
+| Repair-state autosave and legacy fallback | IMPLEMENTED — CI pending | Registered station state only |
+| Chromium reload/process restart verification | IMPLEMENTED — CI pending | Chromium persistent profile; Firefox/Safari/private mode NOT VERIFIED |
+| 4 GB unique Web content | NOT REACHED | No filler or duplicate files counted |
+
+Next: build another original repairable world object or mission chapter only when its location, interaction, state transitions, failure/success behavior and save/reload tests are present. Continue replacing blockout art with original, licensed assets.
