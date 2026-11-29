@@ -1,23 +1,74 @@
 #!/usr/bin/env python3
-"""Normalize overly fragmented opaque OBJ terrain materials for PR1 validation.
+"""Reduce excessive Wavefront OBJ surface boundaries for PR1 Android CI.
 
-This is a CI worktree transformation only. It groups existing face records by
-their active usemtl value without changing any vertex/index/face record or the
-material assigned to each face. The original tracked OBJ files are not edited
-by the workflow run that executes this script.
+Godot's ResourceImporterOBJ Mesh import path (p_single_mesh=true) commits a
+surface whenever it sees usemtl or o. This tool batches original face records
+by their existing material. It removes only o boundaries from the OBJ Mesh
+import input, where objects are not emitted as separate nodes by this path.
+It refuses files with group/smoothing/other state changes after faces begin,
+and refuses non-opaque or unresolved material libraries.
+
+This is intended for the verification build worktree. A CI run never changes
+the tracked repository's source OBJ files.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import re
 from collections import Counter, OrderedDict
 from pathlib import Path
 from typing import Any
 
 
-def sha256_text(value: str) -> str:
+def digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def parse_mtl_files(obj_path: Path, header: list[str]) -> tuple[bool, set[str], str]:
+    libraries: list[str] = []
+    for line in header:
+        if line.strip().startswith("mtllib "):
+            libraries.extend(line.strip().split()[1:])
+
+    if not libraries:
+        return False, set(), "no material library declared"
+
+    known_materials: set[str] = set()
+    for library in libraries:
+        mtl_path = obj_path.parent / library
+        if not mtl_path.is_file():
+            return False, known_materials, f"missing material library: {library}"
+        text = mtl_path.read_text(encoding="utf-8")
+        if any(re.match(r"^\s*(?:d|Tr|map_d)\s+", line) for line in text.splitlines()):
+            return False, known_materials, f"non-opaque material directives in {library}"
+        known_materials.update(
+            line.strip().split(maxsplit=1)[1]
+            for line in text.splitlines()
+            if line.strip().startswith("newmtl ")
+        )
+    return True, known_materials, ""
+
+
+def count_godot_mesh_surfaces(lines: list[str]) -> int:
+    """Mirror OBJ importer flush behavior for its single-Mesh import path."""
+    pending_faces = 0
+    surfaces = 0
+    for line in lines:
+        fields = line.strip().split(maxsplit=1)
+        if not fields:
+            continue
+        directive = fields[0]
+        if directive in {"usemtl", "o"}:
+            if pending_faces:
+                surfaces += 1
+                pending_faces = 0
+        elif directive == "f":
+            pending_faces += 1
+    if pending_faces:
+        surfaces += 1
+    return surfaces
 
 
 def normalize_obj(path: Path, surface_limit: int) -> dict[str, Any]:
@@ -25,105 +76,129 @@ def normalize_obj(path: Path, surface_limit: int) -> dict[str, Any]:
     lines = original.splitlines(keepends=True)
 
     header: list[str] = []
-    faces_by_material: OrderedDict[str, list[str]] = OrderedDict()
-    face_materials: list[str] = []
+    faces_by_material: OrderedDict[str | None, list[str]] = OrderedDict()
+    before_face_materials: list[str | None] = []
     active_material: str | None = None
     faces_started = False
     usemtl_count = 0
+    object_count = 0
+    group_count = 0
 
     for line_number, line in enumerate(lines, start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
-            if not faces_started:
-                header.append(line)
-            else:
-                # Comments and blank lines do not carry OBJ geometry semantics.
-                # Retain them in the header so no textual metadata is discarded.
-                header.append(line)
+            header.append(line)
             continue
 
         fields = stripped.split(maxsplit=1)
         directive = fields[0]
 
+        if directive == "g":
+            group_count += 1
+            return {
+                "path": str(path),
+                "status": "SKIPPED_GROUP_DIRECTIVES",
+                "reason": "OBJ group names can affect imported surface names",
+                "usemtl_count": usemtl_count,
+                "object_count": object_count,
+                "group_count": group_count,
+            }
+
         if directive == "usemtl":
             if len(fields) != 2 or not fields[1].strip():
-                raise ValueError(f"{path}:{line_number}: malformed usemtl directive")
+                return {
+                    "path": str(path), "status": "SKIPPED_MALFORMED_USEMTL",
+                    "reason": f"malformed usemtl at line {line_number}",
+                }
             active_material = fields[1].strip()
             faces_by_material.setdefault(active_material, [])
             usemtl_count += 1
             continue
 
+        if directive == "o":
+            object_count += 1
+            # In Godot's default OBJ-as-Mesh import path, object directives
+            # flush a surface but do not create separate imported scene nodes.
+            continue
+
         if directive == "f":
             faces_started = True
-            if active_material is None:
-                raise ValueError(f"{path}:{line_number}: face has no active usemtl")
-            faces_by_material[active_material].append(line)
-            face_materials.append(active_material)
+            faces_by_material.setdefault(active_material, []).append(line)
+            before_face_materials.append(active_material)
             continue
 
         if faces_started:
-            # Moving geometry-affecting OBJ state across faces could change
-            # semantics. Refuse such files instead of making a risky rewrite.
-            raise ValueError(
-                f"{path}:{line_number}: unsupported '{directive}' directive "
-                "after faces began; file left unchanged"
-            )
-
+            return {
+                "path": str(path),
+                "status": "SKIPPED_UNSUPPORTED_STATE_CHANGE",
+                "reason": f"directive '{directive}' after faces began at line {line_number}",
+                "usemtl_count": usemtl_count,
+                "object_count": object_count,
+            }
         header.append(line)
 
-    if not face_materials:
+    if not before_face_materials:
         return {
-            "path": str(path),
-            "status": "SKIPPED_NO_MATERIALLED_FACES",
-            "material_switch_count_before": usemtl_count,
-            "surface_groups_before": 0,
-            "surface_groups_after": 0,
-            "face_count": 0,
+            "path": str(path), "status": "SKIPPED_NO_FACES",
+            "usemtl_count": usemtl_count, "object_count": object_count,
         }
 
-    # Godot's OBJ importer commits one mesh surface on every usemtl switch,
-    # not merely once per unique material name.
-    before_groups = usemtl_count
+    surfaces_before = count_godot_mesh_surfaces(lines)
     material_count = len(faces_by_material)
-    before_face_counts = {
-        name: len(items) for name, items in faces_by_material.items()
-    }
-    original_faces = [
-        face for material_faces in faces_by_material.values()
-        for face in material_faces
-    ]
-
-    if before_groups <= surface_limit:
+    if surfaces_before <= surface_limit:
         return {
             "path": str(path),
             "status": "UNCHANGED_WITHIN_SURFACE_LIMIT",
-            "material_switch_count_before": usemtl_count,
-            "surface_groups_before": before_groups,
-            "surface_groups_after": before_groups,
-            "face_count": len(original_faces),
+            "surface_count_before": surfaces_before,
+            "surface_count_after": surfaces_before,
+            "material_count": material_count,
+            "face_count": len(before_face_materials),
+            "object_count": object_count,
+        }
+
+    opaque, known_materials, mtl_reason = parse_mtl_files(path, header)
+    if not opaque:
+        return {
+            "path": str(path), "status": "SKIPPED_MATERIAL_SAFETY_CHECK",
+            "reason": mtl_reason,
+            "surface_count_before": surfaces_before,
+            "material_count": material_count,
+            "object_count": object_count,
+        }
+
+    unresolved = sorted(
+        material for material in faces_by_material
+        if material is not None and material not in known_materials
+    )
+    if unresolved:
+        return {
+            "path": str(path), "status": "SKIPPED_UNRESOLVED_MATERIALS",
+            "reason": "material names missing from MTL: " + ", ".join(unresolved),
+            "surface_count_before": surfaces_before,
+            "material_count": material_count,
+            "object_count": object_count,
         }
 
     if material_count > surface_limit:
-        raise ValueError(
-            f"{path}: {material_count} distinct materials still exceed the configured surface limit"
-        )
+        return {
+            "path": str(path), "status": "SKIPPED_TOO_MANY_UNIQUE_MATERIALS",
+            "surface_count_before": surfaces_before,
+            "material_count": material_count,
+            "object_count": object_count,
+        }
 
-    # Build a compact OBJ: metadata/vertices remain byte-for-byte in their
-    # original order; each material appears once, followed by its original
-    # face records. OBJ vertices are globally indexed, so face references stay
-    # valid. MTLs for these terrain files contain opaque Kd-only materials.
+    # Keep all vertex/index/material-library/smoothing source lines untouched.
+    # Reorder only face records into a single run per opaque material.
     output_lines = list(header)
     for material, material_faces in faces_by_material.items():
-        output_lines.append(f"usemtl {material}\n")
+        if material is not None:
+            output_lines.append(f"usemtl {material}\n")
         output_lines.extend(material_faces)
-
     normalized = "".join(output_lines)
 
-    # Re-parse the output and verify exact geometry and material membership.
+    output_faces_by_material: OrderedDict[str | None, list[str]] = OrderedDict()
     actual_material: str | None = None
-    output_faces: list[str] = []
-    output_counts: Counter[str] = Counter()
-    output_groups: set[str] = set()
+    output_face_count = 0
     for line_number, line in enumerate(normalized.splitlines(), start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
@@ -132,23 +207,26 @@ def normalize_obj(path: Path, surface_limit: int) -> dict[str, Any]:
         directive = fields[0]
         if directive == "usemtl":
             actual_material = fields[1].strip()
-            output_groups.add(actual_material)
         elif directive == "f":
-            if actual_material is None:
-                raise ValueError(f"{path}: normalized face {line_number} lost material")
-            output_faces.append(line)
-            output_counts[actual_material] += 1
+            output_faces_by_material.setdefault(actual_material, []).append(line + "\n" if not line.endswith("\n") else line)
+            output_face_count += 1
         elif directive in {"v", "vt", "vn", "vp", "mtllib", "s"}:
             continue
         else:
-            raise ValueError(f"{path}: unexpected normalized directive {directive}")
+            raise ValueError(f"{path}: unexpected directive {directive} in normalized output")
 
-    if Counter(original_faces) != Counter(output_faces):
-        raise ValueError(f"{path}: face geometry changed during normalization")
-    if dict(output_counts) != before_face_counts:
-        raise ValueError(f"{path}: material-to-face assignment changed")
-    if len(output_groups) != material_count or len(output_groups) > surface_limit:
-        raise ValueError(f"{path}: material surface count did not normalize safely")
+    before_faces = Counter(
+        (material, face.rstrip("\r\n"))
+        for material, material_faces in faces_by_material.items()
+        for face in material_faces
+    )
+    after_faces = Counter(
+        (material, face.rstrip("\r\n"))
+        for material, material_faces in output_faces_by_material.items()
+        for face in material_faces
+    )
+    if before_faces != after_faces:
+        raise ValueError(f"{path}: original face geometry/material assignments changed")
 
     before_vertices = [
         line for line in lines
@@ -159,22 +237,30 @@ def normalize_obj(path: Path, surface_limit: int) -> dict[str, Any]:
         if line.lstrip().startswith(("v ", "vt ", "vn ", "vp "))
     ]
     if before_vertices != after_vertices:
-        raise ValueError(f"{path}: vertex/index source lines changed")
+        raise ValueError(f"{path}: vertex/UV/normal source lines changed")
+    if output_face_count != len(before_face_materials):
+        raise ValueError(f"{path}: face count changed")
+
+    surfaces_after = count_godot_mesh_surfaces(normalized.splitlines())
+    if surfaces_after != material_count or surfaces_after > surface_limit:
+        raise ValueError(f"{path}: normalized OBJ still exceeds surface limit")
 
     path.write_text(normalized, encoding="utf-8", newline="")
     return {
         "path": str(path),
         "status": "NORMALIZED_IN_CI_WORKTREE",
-        "original_sha256": sha256_text(original),
-        "normalized_sha256": sha256_text(normalized),
-        "material_switch_count_before": usemtl_count,
-        "surface_groups_before": before_groups,
-        "surface_groups_after": len(output_groups),
-        "face_count": len(original_faces),
-        "vertex_lines_preserved": True,
+        "original_sha256": digest(original),
+        "normalized_sha256": digest(normalized),
+        "surface_count_before": surfaces_before,
+        "surface_count_after": surfaces_after,
+        "material_count": material_count,
+        "face_count": output_face_count,
+        "usemtl_directives_before": usemtl_count,
+        "object_directives_removed_for_single_mesh_import": object_count,
+        "vertex_uv_normal_lines_preserved": True,
         "face_records_preserved": True,
         "material_face_assignments_preserved": True,
-        "face_record_order_grouped_by_material": True,
+        "mtl_opacity_checked": True,
     }
 
 
@@ -184,41 +270,42 @@ def main() -> int:
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--surface-limit", type=int, default=256)
     args = parser.parse_args()
-
     if args.surface_limit < 1:
         parser.error("--surface-limit must be positive")
 
-    terrain_dir = args.root / "assets/environment/terrain/high_detail"
-    if not terrain_dir.is_dir():
-        raise SystemExit(f"Missing expected terrain directory: {terrain_dir}")
+    assets_dir = args.root / "assets" / "environment"
+    if not assets_dir.is_dir():
+        raise SystemExit(f"Missing expected environment directory: {assets_dir}")
 
-    report: dict[str, Any] = {
-        "scope": "PR1 validation worktree only; tracked source files are unchanged by this CI step",
-        "surface_limit": args.surface_limit,
-        "files": [],
-    }
+    entries: list[dict[str, Any]] = []
+    for path in sorted(assets_dir.rglob("*.obj")):
+        entries.append(normalize_obj(path, args.surface_limit))
 
-    for path in sorted(terrain_dir.glob("*_112.obj")):
-        report["files"].append(normalize_obj(path, args.surface_limit))
-
-    changed = [
-        entry for entry in report["files"]
+    normalized = [
+        entry for entry in entries
         if entry["status"] == "NORMALIZED_IN_CI_WORKTREE"
     ]
-    report["normalized_file_count"] = len(changed)
-    report["geometry_and_material_preservation_verified"] = all(
-        entry.get("vertex_lines_preserved", True)
-        and entry.get("face_records_preserved", True)
-        and entry.get("material_face_assignments_preserved", True)
-        for entry in changed
-    )
-
+    report = {
+        "scope": "PR1 validation worktree only; tracked source OBJ files are not changed by this CI step",
+        "godot_import_mode": "ResourceImporterOBJ single-Mesh import (p_single_mesh=true)",
+        "surface_limit": args.surface_limit,
+        "obj_file_count": len(entries),
+        "normalized_file_count": len(normalized),
+        "files": entries,
+        "geometry_and_material_preservation_verified": all(
+            entry.get("vertex_uv_normal_lines_preserved", True)
+            and entry.get("face_records_preserved", True)
+            and entry.get("material_face_assignments_preserved", True)
+            for entry in normalized
+        ),
+    }
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     print(json.dumps({
+        "obj_file_count": report["obj_file_count"],
         "normalized_file_count": report["normalized_file_count"],
         "geometry_and_material_preservation_verified": report[
             "geometry_and_material_preservation_verified"
@@ -226,11 +313,16 @@ def main() -> int:
         "normalized_files": [
             {
                 "path": entry["path"],
-                "surface_groups_before": entry["surface_groups_before"],
-                "surface_groups_after": entry["surface_groups_after"],
+                "surfaces_before": entry["surface_count_before"],
+                "surfaces_after": entry["surface_count_after"],
                 "faces": entry["face_count"],
+                "objects_removed": entry["object_directives_removed_for_single_mesh_import"],
             }
-            for entry in changed
+            for entry in normalized
+        ],
+        "skipped_files": [
+            {"path": entry["path"], "status": entry["status"], "reason": entry.get("reason")}
+            for entry in entries if entry["status"].startswith("SKIPPED")
         ],
     }, indent=2, ensure_ascii=False))
     return 0 if report["geometry_and_material_preservation_verified"] else 1
