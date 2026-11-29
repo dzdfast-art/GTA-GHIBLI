@@ -627,6 +627,59 @@ func _run() -> void:
 		_fail("Mission 004 reward settlement or prerequisite completion was not recorded.")
 		return
 
+	var nora_actor := world.get_node_or_null("NoraBlake")	
+	if nora_actor == null:
+		_fail("Nora's in-world actor is missing for Mission 005 activation.")
+		return
+	nora_actor.call("activate")
+	if int(missions.get("mission_stage")) != 13 or str(game.get("_active_waypoint_id")) != "marsa_al_noor":
+		_fail("Nora did not activate Mission 005 and set its first lighthouse GPS target.")
+		return
+	var lighthouse_relay := world.get_node_or_null("LighthouseSignalRelay")
+	var pine_relay := world.get_node_or_null("PineHighlandsSignalRelay")
+	var amber_relay := world.get_node_or_null("AmberValleySignalRelay")
+	if lighthouse_relay == null or pine_relay == null or amber_relay == null:
+		_fail("One or more physical Mission 005 relay stations are missing.")
+		return
+	lighthouse_relay.call("activate")
+	if int(missions.get("mission_stage")) != 14 or str(game.get("_active_waypoint_id")) != "pine_cabin":
+		_fail("The lighthouse relay did not advance Mission 005 to the Pine Highlands GPS target.")
+		return
+	missions.set("mission_005_remaining_seconds", 0.1)
+	game.call("_process", 0.2)
+	if int(missions.get("mission_stage")) != 18 or str(game.get("_active_waypoint_id")) != "nora_blake" or bool(rewards.call("is_settled", "mission_005")):
+		_fail("The live game root did not route an expired signal reserve into a failed, unpaid retry state.")
+		return
+	nora_actor.call("activate")
+	if int(missions.get("mission_stage")) != 13 or not is_equal_approx(float(missions.get("mission_005_remaining_seconds")), 180.0):
+		_fail("The live game root did not restart Mission 005 with a fresh 180-second reserve.")
+		return
+	if bool(objectives.call("is_complete", "mission_005_lighthouse_relay")):
+		_fail("Retrying Mission 005 did not reset the failed attempt's relay objectives.")
+		return
+	lighthouse_relay.call("activate")
+	if int(missions.get("mission_stage")) != 14 or str(game.get("_active_waypoint_id")) != "pine_cabin":
+		_fail("The lighthouse relay did not set Pine Highlands as the next live GPS target.")
+		return
+	pine_relay.call("activate")
+	if int(missions.get("mission_stage")) != 15 or str(game.get("_active_waypoint_id")) != "amber_farm":
+		_fail("The Pine Highlands relay did not set Amber Valley as the next live GPS target.")
+		return
+	amber_relay.call("activate")
+	if int(missions.get("mission_stage")) != 16 or str(game.get("_active_waypoint_id")) != "nora_blake":
+		_fail("The Amber Valley relay did not set Nora as the final GPS target.")
+		return
+	nora_actor.call("activate")
+	if int(missions.get("mission_stage")) != 17 or int(missions.call("get_wallet")) != 1550:
+		_fail("Returning to Nora did not complete Mission 005 with the one-time $350 reward.")
+		return
+	if not bool(objectives.call("is_complete", "mission_005_nora_start")) or not bool(objectives.call("is_complete", "mission_005_lighthouse_relay")) or not bool(objectives.call("is_complete", "mission_005_pine_relay")) or not bool(objectives.call("is_complete", "mission_005_amber_relay")) or not bool(objectives.call("is_complete", "mission_005_return_to_nora")):
+		_fail("Mission 005 objective progress was not fully recorded after the retry and relay route.")
+		return
+	if not bool(rewards.call("is_settled", "mission_005")) or int(rewards.call("get_reward", "mission_005").get("cash", 0)) != 350 or bool(prerequisites.call("is_available", "mission_005")):
+		_fail("Mission 005 reward settlement or prerequisite completion was not recorded.")
+		return
+
 	var autosave_manager: RefCounted = load("res://scripts/world/save_slot_manager.gd").new()
 	var autosave_record: Dictionary = autosave_manager.call("load_slot", "autosave")
 	var autosave_payload: Dictionary = autosave_record.get("payload", {})
@@ -634,8 +687,8 @@ func _run() -> void:
 	var autosave_shop: Dictionary = autosave_payload.get("shop", {})
 	var autosave_inventory: Dictionary = autosave_shop.get("inventory", {})
 	var autosave_stock: Dictionary = autosave_shop.get("stock", {})
-	if int(autosave_payload.get("schema_version", 0)) != 1 or int(autosave_missions.get("stage", -1)) != 12 or int(autosave_missions.get("wallet", -1)) != 1200:
-		_fail("The game root did not persist Mission 003 stage and wallet in its versioned live-game autosave slot.")
+	if int(autosave_payload.get("schema_version", 0)) != 1 or int(autosave_missions.get("stage", -1)) != 17 or int(autosave_missions.get("wallet", -1)) != 1550:
+		_fail("The game root did not persist Mission 005 stage and wallet in its versioned live-game autosave slot.")
 		return
 	if int(autosave_inventory.get("bottled_water", 0)) != 0 or int(autosave_stock.get("bottled_water", {}).get("quantity", -1)) != 7 or int(autosave_inventory.get("fruit_basket", 0)) != 0 or int(autosave_stock.get("fruit_basket", {}).get("quantity", -1)) != 4:
 		_fail("The game root did not persist both mission deliveries, consumed inventory and remaining market stock.")
@@ -664,11 +717,11 @@ func _run() -> void:
 	var restored_manager: Node = load("res://scripts/systems/mission_manager.gd").new()
 	root.add_child(restored_manager)
 	await process_frame
-	if int(restored_manager.get("mission_stage")) != 12:
-		_fail("Mission 004 progress was not restored by a new manager instance.")
+	if int(restored_manager.get("mission_stage")) != 17:
+		_fail("Mission 005 completion was not restored by a new manager instance.")
 		return
-	if int(restored_manager.call("get_wallet")) != 1200:
-		_fail("The wallet balance after Mission 004 was not restored by a new manager instance.")
+	if int(restored_manager.call("get_wallet")) != 1550:
+		_fail("The wallet balance after Mission 005 was not restored by a new manager instance.")
 		return
 
 	print("PASS: fresh Web project main scene starts.")
@@ -693,8 +746,9 @@ func _run() -> void:
 	print("PASS: the player enters Harbor Market, trades goods, completes Mission 003 and protects its delivery item.")
 	print("PASS: Mission 004 requires a real shop purchase, a reachable GPS route and arrival in the driven sedan.")
 	print("PASS: Sapphire Coast Cafe delivery consumes the fruit basket, pays $200 once and records all mission objectives.")
-	print("PASS: all four mission reward ledgers and prerequisite states are integrated.")
-	print("PASS: Mission 004 stage and $1,200 wallet restore through a new manager instance.")
+	print("PASS: the first four mission reward ledgers and prerequisite states are integrated.")
+	print("PASS: Mission 005 live relay interactions, GPS target changes, timeout, retry, objective reset and one-time reward are integrated in the game root.")
+	print("PASS: Mission 005 stage and $1,550 wallet restore through a new manager instance.")
 	print("PASS: game-root wallet changes persist the mission stage and balance in a durable autosave slot.")
 	print("PASS: application-pause notification immediately flushes the latest player position.")
 	print("NOTE: this is foundation regression coverage, not full-game acceptance.")
