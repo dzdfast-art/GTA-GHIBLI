@@ -154,6 +154,23 @@ jobs:
       - name: Test PR1 joystick and camera in four directions and four screen sizes
         run: godot --headless --path . --script res://tests/pr1_full_controls_coverage_test.gd
 
+      - name: Prove PR1 controls test catches an injected camera regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          set +e
+          PR1_NEGATIVE_CONTROL=camera_yaw_offset_8deg godot --headless --path . --script res://tests/pr1_full_controls_coverage_test.gd > build/pr1-negative-control.log 2>&1
+          result=$?
+          set -e
+          if [ "$result" -eq 0 ]; then
+            echo "FAIL: negative control unexpectedly passed."
+            exit 1
+          fi
+          grep -Fq "NEGATIVE_CONTROL_INJECTED=camera_yaw_offset_8deg" build/pr1-negative-control.log
+          grep -Fq "Camera rotated while joystick up moved the player." build/pr1-negative-control.log
+          echo "PASS: the directional controls regression test rejected the deliberate 8-degree camera fault."
+
       - name: Export x86_64 diagnostic APK
         run: |
           mkdir -p build
