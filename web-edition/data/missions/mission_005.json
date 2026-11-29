@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "mission_005",
+  "title": "نداء المنارة",
+  "status": "implemented_first_playable_pass",
+  "story_status": "provisional_original_story",
+  "prerequisites": [
+    "mission_004"
+  ],
+  "starting_condition": "Complete Mission 004, then speak to Nora Blake near the Marsa Al-Noor lighthouse.",
+  "timer_seconds": 180,
+  "stages": [
+    {
+      "id": "start_at_nora",
+      "interaction": "nora",
+      "objective": "Accept Nora's 180-second coastal relay recovery request."
+    },
+    {
+      "id": "activate_harbor_relay",
+      "interaction": "relay_harbor",
+      "point_of_interest": "harbor_signal_relay",
+      "objective": "Activate the Harbor City signal relay."
+    },
+    {
+      "id": "activate_coast_relay",
+      "interaction": "relay_coast",
+      "point_of_interest": "sapphire_signal_relay",
+      "objective": "Activate the Sapphire Coast signal relay in the required order."
+    },
+    {
+      "id": "activate_pine_relay",
+      "interaction": "relay_pine",
+      "point_of_interest": "pine_signal_relay",
+      "objective": "Activate the Pine Highlands signal relay in the required order."
+    },
+    {
+      "id": "return_to_nora",
+      "interaction": "nora",
+      "objective": "Return to Nora at the lighthouse before the timer expires."
+    },
+    {
+      "id": "complete",
+      "objective": "Receive the $350 reward and continue exploring."
+    }
+  ],
+  "failure": {
+    "condition": "The 180-second timer expires before the player returns to Nora.",
+    "retry": "Speak to Nora again to restart all three relays with a fresh 180-second timer.",
+    "reward_on_failure": 0
+  },
+  "reward": {
+    "currency": 350,
+    "respect": 2
+  },
+  "notes": [
+    "This is an original provisional story proposal, not a final approved campaign outline.",
+    "The three physical relay towers are procedural Godot geometry created in web-edition/scripts/world/world_builder.gd; no external model or texture is imported.",
+    "The mission enforces Harbor City → Sapphire Coast → Pine Highlands → Nora order and exposes the active relay as a reachable road-GPS waypoint.",
+    "The timer and retry flag are included in the versioned live-game autosave and the legacy ConfigFile save.",
+    "Dialogue remains text-only. No Arabic voice performance is claimed."
+  ]
+}

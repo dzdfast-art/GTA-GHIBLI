@@ -26,6 +26,7 @@ func build_world() -> void:
 	_create_market_noticeboard()
 	_create_market_interior()
 	_create_sapphire_cafe_delivery_counter()
+	_create_signal_relays()
 	_create_starting_vehicle()
 
 
@@ -92,6 +93,30 @@ func get_points_of_interest() -> Array[Dictionary]:
 			"category": "mission",
 			"position": Vector3(-113.0, 0.0, -4.0),
 			"road_access_x": -128.0
+		},
+		{
+			"id": "harbor_signal_relay",
+			"name": "Harbor City Signal Relay",
+			"region": "Harbor City",
+			"category": "mission",
+			"position": Vector3(-96.0, 0.0, 24.0),
+			"road_access_x": -96.0
+		},
+		{
+			"id": "sapphire_signal_relay",
+			"name": "Sapphire Coast Signal Relay",
+			"region": "Sapphire Coast",
+			"category": "mission",
+			"position": Vector3(-32.0, 0.0, -24.0),
+			"road_access_x": -32.0
+		},
+		{
+			"id": "pine_signal_relay",
+			"name": "Pine Highlands Signal Relay",
+			"region": "Pine Highlands",
+			"category": "mission",
+			"position": Vector3(32.0, 0.0, 24.0),
+			"road_access_x": 32.0
 		}
 	]
 
@@ -476,6 +501,100 @@ func _create_person(node_name: String, label: String, action_id: String, world_p
 	title.modulate = Color(1.0, 0.96, 0.84)
 	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	actor.add_child(title)
+
+
+func _create_signal_relays() -> void:
+	var relay_specs: Array[Dictionary] = [
+		{"node_name": "HarborSignalRelay", "action_id": "relay_harbor", "display_name": "Harbor City signal relay", "position": Vector3(-96.0, 0.0, 24.0), "label": "HARBOR CITY", "color": Color(0.24, 0.62, 0.57)},
+		{"node_name": "SapphireSignalRelay", "action_id": "relay_coast", "display_name": "Sapphire Coast signal relay", "position": Vector3(-32.0, 0.0, -24.0), "label": "SAPPHIRE COAST", "color": Color(0.28, 0.48, 0.78)},
+		{"node_name": "PineSignalRelay", "action_id": "relay_pine", "display_name": "Pine Highlands signal relay", "position": Vector3(32.0, 0.0, 24.0), "label": "PINE HIGHLANDS", "color": Color(0.36, 0.64, 0.35)}
+	]
+	for spec in relay_specs:
+		var actor := INTERACTABLE_SCRIPT.new() as Node3D
+		actor.name = str(spec["node_name"])
+		actor.set("action_id", str(spec["action_id"]))
+		actor.set("display_name", str(spec["display_name"]))
+		actor.set("interaction_text", "E — Activate relay")
+		actor.position = spec["position"]
+		add_child(actor)
+
+		var relay_color: Color = spec["color"]
+		var base_body := StaticBody3D.new()
+		base_body.name = "RelayBaseCollision"
+		base_body.position.y = 0.28
+		actor.add_child(base_body)
+		var base_shape := CollisionShape3D.new()
+		var base_box := BoxShape3D.new()
+		base_box.size = Vector3(1.4, 0.56, 1.4)
+		base_shape.shape = base_box
+		base_body.add_child(base_shape)
+
+		var base := MeshInstance3D.new()
+		var base_mesh := BoxMesh.new()
+		base_mesh.size = Vector3(1.4, 0.56, 1.4)
+		base.mesh = base_mesh
+		base.position.y = 0.28
+		base.material_override = _make_material(Color(0.28, 0.31, 0.32))
+		actor.add_child(base)
+
+		var mast := MeshInstance3D.new()
+		var mast_mesh := CylinderMesh.new()
+		mast_mesh.top_radius = 0.10
+		mast_mesh.bottom_radius = 0.16
+		mast_mesh.height = 3.4
+		mast.mesh = mast_mesh
+		mast.position.y = 2.25
+		mast.material_override = _make_material(Color(0.54, 0.58, 0.58))
+		actor.add_child(mast)
+
+		var crossbar := MeshInstance3D.new()
+		var crossbar_mesh := BoxMesh.new()
+		crossbar_mesh.size = Vector3(1.8, 0.12, 0.14)
+		crossbar.mesh = crossbar_mesh
+		crossbar.position.y = 3.0
+		crossbar.material_override = _make_material(Color(0.42, 0.47, 0.48))
+		actor.add_child(crossbar)
+
+		var dish := MeshInstance3D.new()
+		var dish_mesh := CylinderMesh.new()
+		dish_mesh.top_radius = 0.62
+		dish_mesh.bottom_radius = 0.62
+		dish_mesh.height = 0.12
+		dish.mesh = dish_mesh
+		dish.position = Vector3(0.0, 2.55, -0.42)
+		dish.rotation.x = PI * 0.5
+		dish.material_override = _make_material(relay_color.darkened(0.28))
+		actor.add_child(dish)
+
+		var beacon := MeshInstance3D.new()
+		var beacon_mesh := SphereMesh.new()
+		beacon_mesh.radius = 0.18
+		beacon_mesh.height = 0.36
+		beacon.mesh = beacon_mesh
+		beacon.position.y = 4.12
+		var beacon_material := _make_material(relay_color)
+		beacon_material.emission_enabled = true
+		beacon_material.emission = relay_color
+		beacon_material.emission_energy_multiplier = 1.4
+		beacon.material_override = beacon_material
+		actor.add_child(beacon)
+
+		var control_panel := MeshInstance3D.new()
+		var panel_mesh := BoxMesh.new()
+		panel_mesh.size = Vector3(0.48, 0.72, 0.20)
+		control_panel.mesh = panel_mesh
+		control_panel.position = Vector3(0.48, 1.05, 0.0)
+		control_panel.material_override = _make_material(Color(0.17, 0.20, 0.21))
+		actor.add_child(control_panel)
+
+		var title := Label3D.new()
+		title.text = str(spec["label"]) + "\nSIGNAL RELAY"
+		title.position.y = 4.65
+		title.font_size = 23
+		title.outline_size = 4
+		title.modulate = Color(0.96, 0.94, 0.82)
+		title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		actor.add_child(title)
 
 
 func _create_market_noticeboard() -> void:
