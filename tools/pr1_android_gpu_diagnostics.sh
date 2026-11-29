@@ -125,6 +125,19 @@ fi
 
 adb shell screencap -p /sdcard/pr1-gpu-diagnostic.png > "$OUT_DIR/screencap-command.txt" 2>&1 || true
 adb pull /sdcard/pr1-gpu-diagnostic.png "$OUT_DIR/game-screen.png" >> "$OUT_DIR/screencap-command.txt" 2>&1 || true
+
+if bash -n tools/pr1_android_touch_regression.sh; then
+  if ! bash tools/pr1_android_touch_regression.sh "$OUT_DIR"; then
+    echo "ANDROID_TOUCH_RESULT=FAIL" | tee -a "$OUT_DIR/run-summary.txt"
+    failures=$((failures + 1))
+  fi
+else
+  echo "ANDROID_TOUCH_RESULT=SCRIPT_SYNTAX_FAIL" | tee -a "$OUT_DIR/run-summary.txt"
+  failures=$((failures + 1))
+fi
+
+adb shell screencap -p /sdcard/pr1-gpu-final.png > "$OUT_DIR/screencap-final-command.txt" 2>&1 || true
+adb pull /sdcard/pr1-gpu-final.png "$OUT_DIR/game-screen-final.png" >> "$OUT_DIR/screencap-final-command.txt" 2>&1 || true
 adb logcat -d -v threadtime > "$OUT_DIR/logcat.txt" 2>&1 || true
 
 grep -niE 'OpenGL API|OpenGL ES|Vulkan|renderer|vendor|SwiftShader|ANGLE|Mesa' "$OUT_DIR/logcat.txt" "$OUT_DIR/surfaceflinger.txt" > "$OUT_DIR/graphics-identification.txt" || true
