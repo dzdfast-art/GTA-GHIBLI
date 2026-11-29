@@ -580,3 +580,75 @@ Next: build Mission 004 as an original vehicle-and-GPS delivery across a second 
 The browser process-restart test uses one persistent Chromium profile; it does not prove private-browsing, quota-exhaustion, enterprise-policy, fresh-profile or Firefox/Safari behavior. The four missions remain provisional and text-only; Mission 004 has no fail/retry timer or cinematic branch. Human visual review and full-game acceptance remain incomplete.
 
 Next: create Mission 005 with a distinct gameplay loop rather than another shop delivery, including activation, objectives, fail/retry, one-time reward, live save/reload and a real world location. Continue expanding original world assets and roads without reusing the legacy project.
+
+
+---
+
+## Authoritative Web development update — 2026-11-29 — PR #123 Mission 005 signal relay route
+
+### Repository and review state
+- Repository: `dzdfast-art/GTA-GHIBLI`.
+- Current `main`: `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`. No main-branch edit, merge, PR approval, close, retarget, repository setting change or public deployment was performed in this run.
+- The original clean-start branch `web/standalone-from-empty-2026-11-22` remains at `9cdcec813aa874532e9c4c5d3113f967a9a0a26a`. PR #35 was already merged on 2026-11-22; it was not merged in this run.
+- Current new review: [PR #123](https://github.com/dzdfast-art/GTA-GHIBLI/pull/123), Draft/open/unmerged, branch `feature/web-mission-005-signal-route-20261129`, stacked on PR #118's head `7b5e63037997ec750080815480d7df7008614bc8`. Functional implementation head tested below: `518b31ae2cd084dc14af1a39af4b95bf115ee953`.
+- PR #122, which removes the legacy public Web preview/Pages workflow, is still Draft/open. It has not been merged; therefore its protection change is not yet active on `main`. The repository was not deployed by this run.
+- PR #123 changes ten files: Web mission/gameplay scripts, Web tests, Mission 005 JSON, Web CI JSON validation, Web master spec/status, Web README and original asset register. No legacy B1–B16 files, Android/APK code or old game assets were used.
+
+### What changed
+- Added **Mission 005 — إشارات الطريق**, a distinct exploration and infrastructure-repair loop rather than another shop delivery.
+- Nora starts the mission with a saved 180-second reserve. The player must activate three collision-backed physical relay cabinets in strict order: Marsa Al-Noor lighthouse, Pine Highlands and Amber Valley, then return to Nora.
+- Each cabinet is an original procedural 3D interactable with a collision shape, visible status lamp and floating label. Each cabinet is within 3.6 world units of its existing GPS marker; all three marker destinations are reachable on the current road graph.
+- The mission state machine rejects out-of-order relay activations. Timeout enters failed stage 18, records the last checkpoint, pays no reward and routes the player to Nora. Nora restarts the sequence with a fresh 180-second reserve.
+- Retry resets Mission 005 objective progress without erasing earlier mission progress. Successful completion settles $350 and two respect points once only.
+- Mission stage, remaining timer, failed checkpoint, objective progress, prerequisite state and reward ledger are included in the live-game save flow.
+- Added `web-edition/data/missions/mission_005.json`; Web CI validates it as JSON.
+- Updated `docs/WEB_EDITION_MASTER_SPEC.md`, `web-edition/README.md` and `docs/OWNERSHIP_AND_ASSET_REGISTER.md` to describe the new first playable pass and its original procedural props.
+
+### Exact validation evidence on implementation head `518b31ae2cd084dc14af1a39af4b95bf115ee953`
+- Web CI [run 46252582170 — PASS](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46252582170).
+- Security Audit [run 46252585791 — PASS](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46252585791); Gitleaks found no leaked secrets.
+- **63 GDScript regression tests passed** with runtime-error detection. The game-root integration regression specifically verified: Mission 005 activation and GPS target changes; timeout after the first relay; no reward on failure; Nora retry; objective reset; ordered lighthouse → Pine → Amber relay activation; return to Nora; one-time $350 reward; and restoration of Mission 005 stage and the $1,550 game-root wallet in a new mission-manager instance.
+- The world-foundation regression verified all three relay nodes, cabinet collision shapes, status lamps, proximity to existing GPS markers and road-route reachability.
+- Godot 4.7 import, JSON and research-helper validation, WebAssembly export and required HTML/JavaScript/WASM/PCK checks passed.
+- Chromium localhost smoke passed: WebGL 2 canvas initialized at 1280×720, WASD/right-mouse/map-key input arrived, and no browser runtime errors or external network requests were observed.
+- The live-game save probe restored player, mission, vehicle, inventory, NPC and world state after same-origin page reload and after Chromium process close/relaunch with the same persistent profile.
+- The IndexedDB-unavailable simulation kept the session-only save readable in the active page and made no durable-storage claim.
+- Web CI removed the temporary export and ZIP after measurement. [Run 46252582170 has no retained Actions artifacts](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46252582170).
+
+### Exact measurements from Web CI run 46252582170
+| Measurement | Bytes | Decimal MB | MiB |
+|---|---:|---:|---:|
+| Tracked Web source files | 144 files | — | — |
+| Tracked source bytes | 361,345 | 0.361 | 0.344 |
+| Deduplicated unique source content | 361,345 | 0.361 | 0.344 |
+| Uncompressed Web export | 40,035,456 | 40.035 | 38.181 |
+| Compressed Web ZIP | 10,321,161 | 10.321 | 9.843 |
+
+- Web export files: **8**.
+- ZIP reproducibility: **TESTED** — the two archives built in the same CI run had identical hashes.
+- ZIP SHA-256: `afb6b2d7bba32ea1b12256773651649815d82ce891ad3cf8b25f96bf33d459ae`.
+- The temporary export and ZIP were deleted after measurement; no Web artifact was retained.
+- The long-term 4 GB genuine unique-content target is **NOT REACHED**. The export includes Godot's Web runtime and current game pack; it is not all authored art or audio.
+
+### System status after Mission 005
+| System | Status | Evidence / limit |
+|---|---|---|
+| Godot 4.7 import, WebAssembly export and required-file validation | **TESTED** | Web CI #46252582170 |
+| Chromium WebGL 2, keyboard/mouse and localhost runtime | **TESTED** | 1280×720 smoke; no runtime errors/external requests |
+| Missions 001–004 | **TESTED — first playable passes** | Original provisional mission slices; full campaign not complete |
+| Mission 005 timed relay route | **TESTED — first playable pass** | Three physical relays, ordered objectives, timeout, failure, retry, GPS updates, one-time reward and game-root integration |
+| Mission 005 persistence | **TESTED — selected mission state** | Stage, timer, failed checkpoint, objectives and reward ledger included in versioned live save; manager restoration verified |
+| World map and road GPS | **PARTIALLY IMPLEMENTED** | Eight existing POIs and connected prototype street grid; not a complete city road network |
+| Four regions, terrain, buildings and interiors | **PARTIALLY IMPLEMENTED** | Connected blockout; relay props are original procedural objects; final terrain, building art and interior coverage remain incomplete |
+| Leo/Claire/Mia/Nora presentation | **PARTIALLY IMPLEMENTED** | Placeholder models; final rigs, facial animation and acting absent |
+| Vehicles | **PARTIALLY IMPLEMENTED** | One playable sedan and tested vehicle services; additional classes and final handling/audio incomplete |
+| Pedestrian, traffic and police simulation | **PARTIALLY IMPLEMENTED** | Individual services and regression tests exist; complete live simulation is not established |
+| Arabic voice acting and regional environmental audio | **PLANNED / NOT IMPLEMENTED** | Dialogue remains text-only; no recorded voice performance is claimed |
+| Full campaign, cinematics and final story | **PLANNED** | Five provisional first-pass mission slices; not the complete campaign |
+| Firefox/Safari and private-browsing/quota-exhaustion behavior | **NOT VERIFIED** | Chromium only; controlled IndexedDB-unavailable simulation is not full private-mode acceptance |
+| 4 GB unique Web content | **NOT REACHED** | Exact measurements above; no filler or duplicated files counted |
+
+### Remaining limits and next technical increment
+Mission 005 is a first playable pass, not a finished story chapter: it uses procedural relay props, text-only dialogue, no cutscene and no Arabic voice acting. Its timer/failure/retry behavior is covered by Godot regression and game-root tests; human visual review of all three relay placements and full player-session acceptance remain unverified. The four regions, character art, building interiors, traffic simulation, other vehicle classes, combat depth, audio and the wider campaign remain incomplete.
+
+Next: expand the physical relay stations into a reusable world-interaction/repair system with visible per-station powered state after save/reload, then add the next campaign chapter only after its world location, objectives, fail/success conditions and persistence are testable. Continue using original local assets and keep the Web export ephemeral.
