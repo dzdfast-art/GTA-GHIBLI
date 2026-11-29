@@ -43,7 +43,6 @@ func _run_mobile_controls_test() -> void:
 
 		var test_viewport := SubViewport.new()
 		test_viewport.size = screen_size
-		test_viewport.content_scale_size = screen_size
 		test_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		viewport_container.add_child(test_viewport)
 
