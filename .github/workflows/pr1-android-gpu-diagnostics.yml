@@ -159,20 +159,56 @@ jobs:
           mkdir -p build
           godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-x86_64-debug.apk
 
-      - name: Verify APK archive and x86_64 ABI
+      - name: Export ARM64 verification APK
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-arm64-debug.apk
+
+      - name: Verify both APKs, signatures, ABIs, package IDs, and SHA-256
         shell: bash
         run: |
           set -euo pipefail
-          APK="build/GTA-GHIBLI-x86_64-debug.apk"
-          test -s "$APK"
-          unzip -t "$APK"
-          unzip -Z1 "$APK" | tee build/apk-contents.txt
-          grep -q '^lib/x86_64/' build/apk-contents.txt
-          if grep -Eq '^lib/(arm64-v8a|armeabi-v7a|x86)/' build/apk-contents.txt; then
-            echo "Unexpected non-x86_64 native library found."
+          X86_APK="build/GTA-GHIBLI-x86_64-debug.apk"
+          ARM_APK="build/GTA-GHIBLI-arm64-debug.apk"
+          test -s "$X86_APK"
+          test -s "$ARM_APK"
+          unzip -t "$X86_APK"
+          unzip -t "$ARM_APK"
+
+          unzip -Z1 "$X86_APK" | tee build/apk-contents-x86_64.txt
+          grep -q '^lib/x86_64/' build/apk-contents-x86_64.txt
+          if grep -Eq '^lib/(arm64-v8a|armeabi-v7a|x86)/' build/apk-contents-x86_64.txt; then
+            echo "Unexpected non-x86_64 native library in x86_64 APK."
             exit 1
           fi
-          sha256sum "$APK" | tee build/apk-sha256.txt
+
+          unzip -Z1 "$ARM_APK" | tee build/apk-contents-arm64.txt
+          grep -q '^lib/arm64-v8a/' build/apk-contents-arm64.txt
+          if grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/' build/apk-contents-arm64.txt; then
+            echo "Unexpected non-ARM64 native library in ARM64 APK."
+            exit 1
+          fi
+
+          for apk in "$X86_APK" "$ARM_APK"; do
+            "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk" | tee "build/$(basename "$apk").badging.txt"
+            "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk" | grep -Fq "package: name='org.gtaghibli.game'"
+          done
+
+          sha256sum "$X86_APK" | tee build/GTA-GHIBLI-x86_64-debug.apk.sha256
+          sha256sum "$ARM_APK" | tee build/GTA-GHIBLI-arm64-debug.apk.sha256
+          sha256sum -c build/GTA-GHIBLI-x86_64-debug.apk.sha256
+          sha256sum -c build/GTA-GHIBLI-arm64-debug.apk.sha256
+
+          {
+            echo "SOURCE_COMMIT=$GITHUB_SHA"
+            echo "PR1_MERGE_BASE=115d18820bdd0b464488564b7a04518d78fc6523"
+            echo "X86_64_BYTES=$(stat -c%s "$X86_APK")"
+            echo "ARM64_BYTES=$(stat -c%s "$ARM_APK")"
+            cat build/GTA-GHIBLI-x86_64-debug.apk.sha256
+            cat build/GTA-GHIBLI-arm64-debug.apk.sha256
+          } | tee build/apk-verification-manifest.txt
 
       - name: Enable KVM access for Android emulator
         run: |
@@ -201,9 +237,14 @@ jobs:
           path: |
             build/pr1-gpu-evidence/**
             build/godot-import.log
-            build/apk-contents.txt
-            build/apk-sha256.txt
+            build/apk-contents-x86_64.txt
+            build/apk-contents-arm64.txt
+            build/GTA-GHIBLI-x86_64-debug.apk
+            build/GTA-GHIBLI-arm64-debug.apk
+            build/GTA-GHIBLI-x86_64-debug.apk.sha256
+            build/GTA-GHIBLI-arm64-debug.apk.sha256
+            build/apk-verification-manifest.txt
+            build/*.badging.txt
             build/obj-surface-normalization-report.json
-            build/pr1-normalized-obj-source-files.zip
           if-no-files-found: warn
           retention-days: 30
