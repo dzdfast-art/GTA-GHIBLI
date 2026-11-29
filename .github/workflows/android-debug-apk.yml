@@ -212,31 +212,58 @@ jobs:
           cat > build/run-emulator-smoke.sh <<'SMOKE'
           #!/usr/bin/env bash
           set -euo pipefail
+          # GTA GHIBLI uses a landscape 1280x720 game viewport. Lock the
+          # emulator to landscape before Android creates the Godot activity,
+          # avoiding an orientation-driven activity recreation during startup.
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 1
+          adb shell cmd window user-rotation lock 1 || true
+          sleep 3
           adb logcat -c
           adb install -r build/GTA-GHIBLI-qa-x86_64.apk
-          adb shell monkey -p org.gtaghibli.game -c android.intent.category.LAUNCHER 1
-          sleep 45
-          if ! app_pid="$(adb shell pidof org.gtaghibli.game | tr -d '[:space:]')"; then
-            echo "The GTA GHIBLI process check failed after launch."
-            adb logcat -d -v threadtime > build/emulator-logcat.txt || true
-            exit 1
-          fi
+          adb shell am force-stop org.gtaghibli.game || true
+          adb shell am start -W -n org.gtaghibli.game/com.godot.game.GodotAppLauncher | tee build/emulator-launch.txt
+
+          app_pid=""
+          for attempt in $(seq 1 30); do
+            app_pid="$(adb shell pidof org.gtaghibli.game 2>/dev/null | tr -d '[:space:]' || true)"
+            if [[ -n "$app_pid" ]]; then
+              break
+            fi
+            sleep 3
+          done
+
           if [[ -z "$app_pid" ]]; then
-            echo "The GTA GHIBLI process is not alive after launch."
+            echo "GTA GHIBLI did not keep a process alive after the Android launch."
+            adb shell dumpsys activity activities > build/emulator-activities.txt || true
             adb logcat -d -v threadtime > build/emulator-logcat.txt || true
             exit 1
           fi
+
+          # Require the game process to remain alive for a further 45 seconds.
+          sleep 45
+          app_pid_after="$(adb shell pidof org.gtaghibli.game 2>/dev/null | tr -d '[:space:]' || true)"
+          adb shell dumpsys activity activities > build/emulator-activities.txt || true
+          adb logcat -d -v threadtime > build/emulator-logcat.txt
+          if [[ -z "$app_pid_after" ]]; then
+            echo "GTA GHIBLI exited during the 45-second stability window."
+            grep -Ein 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate|Unable to create DisplayServer|Failed to initialize|_start_success' build/emulator-logcat.txt || true
+            exit 1
+          fi
+
           adb shell screencap -p /sdcard/emulator-shot.png
           adb pull /sdcard/emulator-shot.png build/emulator-shot.png
-          adb logcat -d -v threadtime > build/emulator-logcat.txt
-          printf 'API_LEVEL=35\\nABI=x86_64\\nPACKAGE=org.gtaghibli.game\\nPID=%s\\n' "$app_pid" > build/emulator-device.txt
-          if grep -Eiq 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate' build/emulator-logcat.txt; then
-            echo "Godot script/parser error or Android fatal exception detected."
-            grep -Ein 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate' build/emulator-logcat.txt || true
+          printf 'API_LEVEL=35\\nABI=x86_64\\nPACKAGE=org.gtaghibli.game\\nPID_BEFORE=%s\\nPID_AFTER=%s\\nORIENTATION=landscape\\n' "$app_pid" "$app_pid_after" > build/emulator-device.txt
+
+          if grep -Eiq 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate|Unable to create DisplayServer|Failed to initialize|Condition "!_start_success" is true' build/emulator-logcat.txt; then
+            echo "A Godot startup/runtime error or Android fatal exception was detected."
+            grep -Ein 'SCRIPT ERROR:|Parser Error:|FATAL EXCEPTION|Unable to instantiate|Unable to create DisplayServer|Failed to initialize|_start_success' build/emulator-logcat.txt || true
             exit 1
           fi
           test -s build/emulator-shot.png
           test -s build/emulator-logcat.txt
+          test -s build/emulator-activities.txt
+          echo "PASS: GTA GHIBLI installed, launched, and stayed alive for 45 seconds."
           adb shell pidof org.gtaghibli.game
           SMOKE
           chmod +x build/run-emulator-smoke.sh
