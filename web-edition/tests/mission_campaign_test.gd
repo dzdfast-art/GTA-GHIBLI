@@ -126,9 +126,55 @@ func _run() -> void:
 		_fail("Mission 004 did not complete with its expected $200 reward.")
 		return
 	manager.call("handle_interaction", "sapphire_cafe_delivery")
-	manager.call("handle_interaction", "nora")
 	if int(manager.call("get_wallet")) != 1213:
 		_fail("A repeated Mission 004 interaction duplicated its reward.")
+		return
+
+	manager.call("handle_interaction", "nora")
+	if int(manager.get("mission_stage")) != 13 or not is_equal_approx(float(manager.get("mission_005_remaining_seconds")), 180.0):
+		_fail("Nora did not start Mission 005 with its three-minute signal reserve.")
+		return
+	manager.call("handle_interaction", "signal_pine")
+	if int(manager.get("mission_stage")) != 13:
+		_fail("Mission 005 accepted the Pine relay before the lighthouse relay.")
+		return
+	if not bool(manager.call("advance_mission_005_timer", 5.0)) or not is_equal_approx(float(manager.get("mission_005_remaining_seconds")), 175.0):
+		_fail("Mission 005 did not decrement and report its visible time limit.")
+		return
+	manager.call("handle_interaction", "signal_lighthouse")
+	if int(manager.get("mission_stage")) != 14:
+		_fail("The lighthouse relay did not advance Mission 005.")
+		return
+	if not bool(manager.call("advance_mission_005_timer", 176.0)):
+		_fail("Mission 005 did not report the timer expiration.")
+		return
+	if int(manager.get("mission_stage")) != 18 or int(manager.get("mission_005_failed_from_stage")) != 14 or int(manager.call("get_wallet")) != 1213:
+		_fail("Mission 005 failure did not preserve the last checkpoint without paying a reward.")
+		return
+	if not str(manager.call("get_objective")).contains("فشلت"):
+		_fail("Mission 005 did not expose a clear failed/retry objective.")
+		return
+	manager.call("handle_interaction", "nora")
+	if int(manager.get("mission_stage")) != 13 or not is_equal_approx(float(manager.get("mission_005_remaining_seconds")), 180.0):
+		_fail("Nora did not restart Mission 005 with a fresh timer.")
+		return
+	manager.call("handle_interaction", "signal_pine")
+	if int(manager.get("mission_stage")) != 13:
+		_fail("Mission 005 retry allowed a relay to be activated out of order.")
+		return
+	manager.call("handle_interaction", "signal_lighthouse")
+	manager.call("handle_interaction", "signal_pine")
+	manager.call("handle_interaction", "signal_amber")
+	if int(manager.get("mission_stage")) != 16:
+		_fail("Mission 005 did not require all three relay stations before returning to Nora.")
+		return
+	manager.call("handle_interaction", "nora")
+	if int(manager.get("mission_stage")) != 17 or int(manager.call("get_wallet")) != 1563:
+		_fail("Mission 005 did not complete with its one-time $350 reward.")
+		return
+	manager.call("handle_interaction", "nora")
+	if int(manager.call("get_wallet")) != 1563:
+		_fail("A repeated Mission 005 interaction duplicated its reward.")
 		return
 
 	var expected_steps: Array[String] = [
@@ -145,7 +191,14 @@ func _run() -> void:
 		"mission_004:enter_market",
 		"mission_004:buy_fruit_basket",
 		"mission_004:arrive_by_vehicle",
-		"mission_004:deliver_basket"
+		"mission_004:deliver_basket",
+		"mission_005:start_at_nora",
+		"mission_005:activate_lighthouse",
+		"mission_005:start_at_nora",
+		"mission_005:activate_lighthouse",
+		"mission_005:activate_pine",
+		"mission_005:activate_amber",
+		"mission_005:return_to_nora"
 	]
 	if completed_steps != expected_steps:
 		_fail("Mission step completion signals were incomplete or out of order: " + str(completed_steps))
@@ -154,15 +207,15 @@ func _run() -> void:
 	var restored: Node = manager_script.new()
 	root.add_child(restored)
 	await process_frame
-	if int(restored.get("mission_stage")) != 12 or int(restored.call("get_wallet")) != 1213:
-		_fail("The complete four-mission campaign did not restore from the local save.")
+	if int(restored.get("mission_stage")) != 17 or int(restored.call("get_wallet")) != 1563:
+		_fail("The complete five-mission campaign did not restore from the local save.")
 		return
 
 	manager.call("reset_progress")
 	restored.queue_free()
 	manager.queue_free()
 	await process_frame
-	print("PASS: the original four-mission campaign enforces stage order, market purchase, vehicle-arrival checkpoint, delivery, save/reload and one-time rewards.")
+	print("PASS: the original five-mission campaign enforces market transactions, vehicle delivery, three ordered signal relays, timed failure/retry, save/reload and one-time rewards.")
 	quit(0)
 
 
