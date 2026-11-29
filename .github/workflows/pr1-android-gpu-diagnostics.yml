@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 50
     continue-on-error: ${{ matrix.gpu == 'host' }}
     concurrency:
-      group: pr1-android-gpu-diagnostics-${{ github.ref }}-${{ matrix.gpu }}
+      group: pr1-android-gpu-diagnostics-${{ github.run_id }}-${{ matrix.gpu }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
