@@ -33,15 +33,19 @@ PY
 read -r JOY_X JOY_Y JOY_DX JOY_DY CAM_X CAM_Y CAM_DX CAM_DY < <(python3 - "$SCREEN_W" "$SCREEN_H" <<'PY'
 import sys
 w, h = map(int, sys.argv[1:])
-sx, sy = w / 1280.0, h / 720.0
-joy_x = round(110 * sx)
-joy_y = round(h - 110 * sy)
-joy_dx = max(24, round(55 * sx))
-joy_dy = max(24, round(55 * sy))
-cam_x = round(w * 0.82)
-cam_y = round(h * 0.50)
-cam_dx = max(24, round(55 * sx))
-cam_dy = max(24, round(55 * sy))
+# Godot preserves the 1280x720 aspect ratio. Center the actual viewport
+# inside the emulator screenshot rather than touching the side letterbox bars.
+scale = min(w / 1280.0, h / 720.0)
+viewport_w, viewport_h = 1280.0 * scale, 720.0 * scale
+offset_x, offset_y = (w - viewport_w) / 2.0, (h - viewport_h) / 2.0
+joy_x = round(offset_x + 110 * scale)
+joy_y = round(offset_y + viewport_h - 110 * scale)
+joy_dx = max(24, round(55 * scale))
+joy_dy = max(24, round(55 * scale))
+cam_x = round(offset_x + 0.82 * viewport_w)
+cam_y = round(offset_y + 0.50 * viewport_h)
+cam_dx = max(24, round(55 * scale))
+cam_dy = max(24, round(55 * scale))
 print(joy_x, joy_y, joy_dx, joy_dy, cam_x, cam_y, cam_dx, cam_dy)
 PY
 )
