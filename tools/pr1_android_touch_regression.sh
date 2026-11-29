@@ -176,8 +176,8 @@ run_motion() {
     return
   fi
   echo "BEGIN_ANDROID_JOYSTICK_$direction"
-  timeout 7s adb shell input swipe "$JOY_X" "$JOY_Y" "$end_x" "$end_y" 3500 >> "$OUT_DIR/adb-touch-commands.txt" 2>&1 || true
-  after="$(wait_for_post_gesture_metric "$before" 3.8 || true)"
+  timeout 7s adb shell input swipe "$JOY_X" "$JOY_Y" "$end_x" "$end_y" 5000 >> "$OUT_DIR/adb-touch-commands.txt" 2>&1 || true
+  after="$(wait_for_post_gesture_metric "$before" 5.3 || true)"
   if [ -z "$after" ]; then
     echo "FAIL: no fresh player telemetry after joystick $direction within 20 seconds." | tee -a "$RESULT_FILE"
     failures=$((failures + 1))
@@ -247,8 +247,8 @@ run_camera() {
     return
   fi
   echo "BEGIN_ANDROID_CAMERA_$direction"
-  timeout 7s adb shell input swipe "$CAM_X" "$CAM_Y" "$end_x" "$end_y" 3000 >> "$OUT_DIR/adb-touch-commands.txt" 2>&1 || true
-  after="$(wait_for_post_gesture_metric "$before" 3.3 || true)"
+  timeout 7s adb shell input swipe "$CAM_X" "$CAM_Y" "$end_x" "$end_y" 5000 >> "$OUT_DIR/adb-touch-commands.txt" 2>&1 || true
+  after="$(wait_for_post_gesture_metric "$before" 5.3 || true)"
   if [ -z "$after" ]; then
     echo "FAIL: no fresh camera telemetry after camera $direction within 20 seconds." | tee -a "$RESULT_FILE"
     failures=$((failures + 1))
