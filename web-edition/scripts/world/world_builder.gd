@@ -26,6 +26,7 @@ func build_world() -> void:
 	_create_market_noticeboard()
 	_create_market_interior()
 	_create_sapphire_cafe_delivery_counter()
+	_create_signal_relay_panels()
 	_create_starting_vehicle()
 
 
@@ -666,6 +667,85 @@ func _create_sapphire_cafe_delivery_counter() -> void:
 	delivery.set("interaction_text", "E — Deliver fruit basket")
 	delivery.position = Vector3(-50.0, 0.0, -16.5)
 	add_child(delivery)
+
+
+func _create_signal_relay_panels() -> void:
+	_create_signal_relay_panel(
+		"LighthouseSignalRelay",
+		"signal_lighthouse",
+		"MARSA SIGNAL",
+		Vector3(-81.0, 0.0, 17.0),
+		Color(0.28, 0.72, 0.82)
+	)
+	_create_signal_relay_panel(
+		"PineHighlandsSignalRelay",
+		"signal_pine",
+		"PINE RELAY",
+		Vector3(16.0, 0.0, -18.0),
+		Color(0.42, 0.76, 0.43)
+	)
+	_create_signal_relay_panel(
+		"AmberValleySignalRelay",
+		"signal_amber",
+		"AMBER RELAY",
+		Vector3(115.0, 0.0, -18.0),
+		Color(0.91, 0.65, 0.28)
+	)
+
+
+func _create_signal_relay_panel(
+	node_name: String,
+	action_id: String,
+	label_text: String,
+	world_position: Vector3,
+	accent_color: Color
+) -> void:
+	var relay := INTERACTABLE_SCRIPT.new() as Node3D
+	relay.name = node_name
+	relay.set("action_id", action_id)
+	relay.set("display_name", label_text)
+	relay.set("interaction_text", "E — Activate signal relay")
+	relay.position = world_position
+	add_child(relay)
+
+	var cabinet := StaticBody3D.new()
+	cabinet.name = "RelayCabinet"
+	cabinet.position.y = 0.55
+	relay.add_child(cabinet)
+
+	var cabinet_mesh := MeshInstance3D.new()
+	cabinet_mesh.name = "CabinetMesh"
+	var cabinet_box := BoxMesh.new()
+	cabinet_box.size = Vector3(0.72, 1.1, 0.42)
+	cabinet_mesh.mesh = cabinet_box
+	cabinet_mesh.material_override = _make_material(Color(0.16, 0.19, 0.21))
+	cabinet.add_child(cabinet_mesh)
+
+	var cabinet_collision := CollisionShape3D.new()
+	cabinet_collision.name = "CabinetCollision"
+	var cabinet_shape := BoxShape3D.new()
+	cabinet_shape.size = cabinet_box.size
+	cabinet_collision.shape = cabinet_shape
+	cabinet.add_child(cabinet_collision)
+
+	var status_lamp := MeshInstance3D.new()
+	status_lamp.name = "SignalStatusLamp"
+	var lamp_mesh := SphereMesh.new()
+	lamp_mesh.radius = 0.13
+	lamp_mesh.height = 0.26
+	status_lamp.mesh = lamp_mesh
+	status_lamp.position = Vector3(0.0, 1.27, -0.23)
+	status_lamp.material_override = _make_material(accent_color)
+	relay.add_child(status_lamp)
+
+	var label := Label3D.new()
+	label.text = label_text
+	label.position = Vector3(0.0, 1.72, 0.0)
+	label.font_size = 20
+	label.outline_size = 4
+	label.modulate = accent_color.lightened(0.15)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	relay.add_child(label)
 
 
 func _create_market_wall(
