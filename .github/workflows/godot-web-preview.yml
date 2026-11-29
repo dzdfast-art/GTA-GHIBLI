@@ -34,8 +34,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: gta-ghibli-web-${{ github.ref }}
@@ -162,43 +160,6 @@ jobs:
           })().catch(error => { console.error(error); process.exit(1); });
           NODE
 
-      - name: Upload browser test evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: GTA-GHIBLI-Web-Browser-Evidence
-          path: build/test-evidence/**
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload downloadable Web preview artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: GTA-GHIBLI-Web-Preview
-          path: build/web/**
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload GitHub Pages artifact
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: build/web
-
-  deploy-pages:
-    name: Publish browser preview to GitHub Pages
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build-web
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    permissions:
-      pages: write
-      id-token: write
-    steps:
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Deploy browser preview
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Remove temporary Web build and browser evidence
+        if: always()
+        run: rm -rf build
