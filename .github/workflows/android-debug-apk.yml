@@ -216,10 +216,14 @@ jobs:
           adb install -r build/GTA-GHIBLI-qa-x86_64.apk
           adb shell monkey -p org.gtaghibli.game -c android.intent.category.LAUNCHER 1
           sleep 45
-          app_pid="$(adb shell pidof org.gtaghibli.game | tr -d '[:space:]')"
+          if ! app_pid="$(adb shell pidof org.gtaghibli.game | tr -d '[:space:]')"; then
+            echo "The GTA GHIBLI process check failed after launch."
+            adb logcat -d -v threadtime > build/emulator-logcat.txt || true
+            exit 1
+          fi
           if [[ -z "$app_pid" ]]; then
             echo "The GTA GHIBLI process is not alive after launch."
-            adb logcat -d -v threadtime > build/emulator-logcat.txt
+            adb logcat -d -v threadtime > build/emulator-logcat.txt || true
             exit 1
           fi
           adb shell screencap -p /sdcard/emulator-shot.png
