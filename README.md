@@ -60,6 +60,10 @@ GitHub Actions run [43513899542](https://github.com/dzdfast-art/GTA-GHIBLI/actio
 
 Headless CI does not prove visual quality, real touchscreen behavior, audio playback or performance on a physical phone.
 
+## Browser test build
+
+A separate Godot 4.7 HTML5/WebAssembly export is available for browser-based prototype testing. It does not replace or modify the Android presets. See [Web test build](docs/WEB_TEST_BUILD.md) for the export workflow, Pages setup and known limitations.
+
 ## Android test build
 
 The repository includes an automated ARM64 debug APK export workflow. See [Android debug test build](docs/ANDROID_TEST_BUILD.md) for build status, artifact download steps and testing limitations. A successful CI build is not a substitute for testing on a physical Android device.
