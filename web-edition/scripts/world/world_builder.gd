@@ -27,6 +27,7 @@ func build_world() -> void:
 	_create_market_interior()
 	_create_sapphire_cafe_delivery_counter()
 	_create_signal_relay_panels()
+	_create_vehicle_service_garage()
 	_create_starting_vehicle()
 
 
@@ -87,6 +88,14 @@ func get_points_of_interest() -> Array[Dictionary]:
 			"position": Vector3(113.0, 0.0, -18.0)
 		},
 		{
+			"id": "harbor_service_garage",
+			"name": "Harbor Auto Service",
+			"region": "Harbor City",
+			"category": "service",
+			"position": get_vehicle_service_bay_position(),
+			"road_access_x": -96.0
+		},
+		{
 			"id": "claire_bennett",
 			"name": "Claire Bennett",
 			"region": "Harbor City",
@@ -95,6 +104,10 @@ func get_points_of_interest() -> Array[Dictionary]:
 			"road_access_x": -128.0
 		}
 	]
+
+
+func get_vehicle_service_bay_position() -> Vector3:
+	return Vector3(-88.0, 0.0, 26.0)
 
 
 func get_repair_station_definitions() -> Array[Dictionary]:
@@ -834,6 +847,89 @@ func _create_market_wall(
 	shape.size = size
 	collision.shape = shape
 	wall.add_child(collision)
+
+
+func _create_vehicle_service_garage() -> void:
+	var garage := Node3D.new()
+	garage.name = "HarborVehicleServiceGarage"
+	garage.position = get_vehicle_service_bay_position()
+	add_child(garage)
+
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "ServiceBayFloor"
+	floor_body.position.y = -0.15
+	garage.add_child(floor_body)
+	var floor_mesh := MeshInstance3D.new()
+	var floor_box := BoxMesh.new()
+	floor_box.size = Vector3(10.0, 0.3, 8.0)
+	floor_mesh.mesh = floor_box
+	floor_mesh.material_override = _make_material(Color(0.28, 0.31, 0.34))
+	floor_body.add_child(floor_mesh)
+	var floor_collision := CollisionShape3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = floor_box.size
+	floor_collision.shape = floor_shape
+	floor_body.add_child(floor_collision)
+
+	var roof := MeshInstance3D.new()
+	var roof_box := BoxMesh.new()
+	roof_box.size = Vector3(10.0, 0.28, 8.0)
+	roof.mesh = roof_box
+	roof.position = Vector3(0.0, 4.5, 0.0)
+	roof.material_override = _make_material(Color(0.18, 0.23, 0.27))
+	garage.add_child(roof)
+
+	for x in [-4.35, 4.35]:
+		for z in [-3.25, 3.25]:
+			var column := MeshInstance3D.new()
+			var column_box := BoxMesh.new()
+			column_box.size = Vector3(0.32, 4.5, 0.32)
+			column.mesh = column_box
+			column.position = Vector3(x, 2.25, z)
+			column.material_override = _make_material(Color(0.36, 0.40, 0.43))
+			garage.add_child(column)
+
+	var service_pad := MeshInstance3D.new()
+	var pad_box := BoxMesh.new()
+	pad_box.size = Vector3(3.8, 0.08, 6.2)
+	service_pad.mesh = pad_box
+	service_pad.position = Vector3(0.0, 0.08, 0.0)
+	service_pad.material_override = _make_material(Color(0.52, 0.55, 0.58))
+	garage.add_child(service_pad)
+
+	var sign := Label3D.new()
+	sign.text = "HARBOR AUTO SERVICE"
+	sign.position = Vector3(0.0, 3.85, -3.7)
+	sign.font_size = 28
+	sign.outline_size = 5
+	sign.modulate = Color(1.0, 0.86, 0.57)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	garage.add_child(sign)
+
+	var terminal := INTERACTABLE_SCRIPT.new() as Node3D
+	terminal.name = "ServiceTerminal"
+	terminal.set("action_id", "harbor_vehicle_service")
+	terminal.set("display_name", "Harbor Auto Service")
+	terminal.set("interaction_text", "E — Repair parked vehicle")
+	terminal.position = Vector3(2.2, 0.0, -0.2)
+	garage.add_child(terminal)
+
+	var terminal_body := MeshInstance3D.new()
+	var terminal_box := BoxMesh.new()
+	terminal_box.size = Vector3(0.75, 1.15, 0.55)
+	terminal_body.mesh = terminal_box
+	terminal_body.position = Vector3(0.0, 0.58, 0.0)
+	terminal_body.material_override = _make_material(Color(0.12, 0.36, 0.40))
+	terminal.add_child(terminal_body)
+
+	var terminal_label := Label3D.new()
+	terminal_label.text = "SERVICE"
+	terminal_label.position = Vector3(0.0, 1.35, 0.0)
+	terminal_label.font_size = 18
+	terminal_label.outline_size = 3
+	terminal_label.modulate = Color(0.88, 0.96, 0.94)
+	terminal_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	terminal.add_child(terminal_label)
 
 
 func _create_starting_vehicle() -> void:
