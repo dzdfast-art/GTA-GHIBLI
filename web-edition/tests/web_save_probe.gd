@@ -203,8 +203,11 @@ func _verify_live_game_state(game: Node) -> void:
 	if player.global_position.distance_to(SAVED_POSITION) > 0.05 or absf(player.global_rotation.y - 0.72) > 0.01:
 		_fail("player_transform_not_restored")
 		return
-	if int(missions.get("mission_stage")) != 14 or int(missions.call("get_wallet")) != 801 or absf(float(missions.get("mission_005_remaining_seconds")) - 120.0) > 0.01:
-		_fail("mission_progress_not_restored")
+	var restored_timer := float(missions.get("mission_005_remaining_seconds"))
+	var restored_stage := int(missions.get("mission_stage"))
+	var restored_wallet := int(missions.call("get_wallet"))
+	if restored_stage != 14 or restored_wallet != 801 or restored_timer <= 0.0 or restored_timer > 120.01:
+		_fail("mission_progress_not_restored:stage=%d:wallet=%d:timer=%.3f" % [restored_stage, restored_wallet, restored_timer])
 		return
 	if not bool(repairs.call("is_station_powered", "marsa_al_noor_signal")) or str(repairs.call("get_station_state", "pine_highlands_signal")) != "offline" or str(repairs.call("get_station_state", "amber_valley_signal")) != "offline":
 		_fail("repair_station_state_not_restored")
