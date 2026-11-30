@@ -12,7 +12,7 @@ func _run() -> void:
 	root.add_child(game)
 
 	var system_ids: Array[String] = game.call("get_runtime_system_ids")
-	if system_ids.size() != 53:
+	if system_ids.size() != 54:
 		_fail("The game root did not initialize the complete runtime systems registry.")
 		return
 	if game.call("get_runtime_system", "wanted_level") == null or game.call("get_runtime_system", "police_pursuit") == null:
@@ -34,8 +34,8 @@ func _run() -> void:
 		return
 
 	var markers: Array = game.call("get_runtime_system", "map_marker_manager").call("get_markers")
-	if markers.size() != 8:
-		_fail("The original points of interest, Claire waypoint and Harbor Market noticeboard were not registered in the runtime marker manager.")
+	if markers.size() != 9:
+		_fail("The nine original points of interest, including Harbor Auto Service, were not registered in the runtime marker manager.")
 		return
 	if str(game.call("get_runtime_system", "region_registry").call("find_region", Vector2(-114.0, 0.0))) != "harbor_city":
 		_fail("The active world region was not registered with the runtime region service.")
