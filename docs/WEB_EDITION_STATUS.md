@@ -3,6 +3,31 @@
 Updated: 2026-11-28 — Mission 004 documentation and Chromium process-restart save cleanup verified  
 Current game root: `web-edition/` — Godot 4.7, single-threaded WebAssembly, Compatibility renderer / WebGL 2
 
+## Verified increment — PR #124 — repair-station state and persistent relay lamps — 2026-11-30
+
+- Repository `dzdfast-art/GTA-GHIBLI` remains public. Current `main` is `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`; this increment did not write to or merge `main`.
+- PR #35 was already closed and merged on 2026-11-22. The old clean-start branch `web/standalone-from-empty-2026-11-22` remains at `9cdcec813aa874532e9c4c5d3113f967a9a0a26a`; it is not the active review head.
+- PR #124: https://github.com/dzdfast-art/GTA-GHIBLI/pull/124 — Draft/open/unmerged. Branch `feature/web-repair-station-persistence-20261129`, head `7494f1ae41795c2ba0c421056a9d5bcf42be947e`, stacked on PR #123 head `d079178cbae201aac20fb4b331008369105ee546`.
+- Web CI [run 46397816564](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46397816564): **PASS** on the exact head above. Security audit [run 46397816538](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46397816538): **PASS**. The Web CI artifact list is empty.
+- Godot 4.7 import, JSON/research-helper validation, all **64 GDScript regression tests**, WebAssembly export, HTML/JavaScript/WASM/PCK verification and Chromium/WebGL2 smoke all passed. Chromium initialized 1280×720 WebGL 2, received WASD/right-mouse/map input, and reported no runtime errors or external network requests.
+- The reusable `world_repair_registry` stores three stable relay IDs with validated `offline`, `powered` and `damaged` states. The three physical Mission 005 relay cabinets display state lamps/labels; state is included in the live-game autosave, restored on page reload and restored after Chromium process restart with the same persistent profile. Mission 005 retry resets the relays; completion retains the powered state.
+- The browser save probe also verifies selected player, mission, vehicle, inventory, NPC and world state. With IndexedDB removed before Godot startup, the WebGL2 game still starts, saves are readable only within the active page session, and the HUD makes no durable-storage claim. This is a controlled API-unavailable simulation, not full private-mode or quota-exhaustion coverage.
+- The save-reload assertion was corrected to account for the live Mission 005 countdown. The prior test required exactly 120.00 seconds after reload, despite the timer continuing while the game runs. The revised check requires the restored timer to remain positive and no greater than the 120-second saved value, while independently checking mission stage and wallet. The diagnostic helper now surfaces a game-reported failure code instead of hiding it behind a 90-second timeout.
+- Exact measurements from successful Web CI run 46397816564:
+
+| Measurement | Bytes | Decimal MB | MiB |
+|---|---:|---:|---:|
+| Tracked `web-edition/` source | 377,548 | 0.378 | 0.360 |
+| Deduplicated unique source content | 377,548 | 0.378 | 0.360 |
+| Uncompressed Web export | 40,041,284 | 40.041 | 38.186 |
+| Compressed Web ZIP | 10,326,557 | 10.327 | 9.848 |
+
+- Tracked Web source files: **146**; unique content blobs: **146**; exported files: **8**.
+- ZIP SHA-256: `717658effe550d44190679eab32beed7ac9fc2e4ce085a6a5bef2b37e71f7197`.
+- Export and ZIP were created only on the ephemeral Actions runner, measured and deleted. No Web build artifact was uploaded. The 4 GB real-content target remains **NOT REACHED**; the export includes the Godot runtime and is not 40 MB of unique authored assets.
+- Status: repair registry and relay-state serialization **TESTED**; Mission 005 remains an early provisional mission; full campaign, detailed environment, final character rigs, complete traffic/police simulation, combat integration, original audio and expressive Arabic voice acting remain incomplete. Chromium is the only browser acceptance runner; Firefox/Safari remain **NOT VERIFIED**.
+
+---
 ## Historical verified increment — PR #114 — 2026-11-26
 
 - PR #114: https://github.com/dzdfast-art/GTA-GHIBLI/pull/114 — Draft/open/unmerged; branch `fix/web-indexeddb-blocked-session-only-20261126`, stacked on PR #111 branch `feature/web-save-persistence-warning-20261125`.
