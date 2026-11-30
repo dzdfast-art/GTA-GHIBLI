@@ -142,6 +142,10 @@ func _write_live_game_state(game: Node) -> void:
 	game.call("_sync_world_repair_station_visuals")
 
 	var vehicle := vehicles[0] as Node3D
+	var impact_result: Dictionary = vehicle.call("apply_impact", 10.0)
+	if not bool(impact_result.get("valid", false)) or absf(float(impact_result.get("damage", 0.0)) - 15.0) > 0.01:
+		_fail("vehicle_damage_probe_setup_failed")
+		return
 	vehicle.global_position = SAVED_POSITION
 	vehicle.global_rotation = Vector3(0.0, 0.4, 0.0)
 	if vehicle is CharacterBody3D:
@@ -172,6 +176,12 @@ func _write_live_game_state(game: Node) -> void:
 		return
 	if int(saved_inventory.get("bottled_water", 0)) != 2 or int(saved_stock.get("bottled_water", {}).get("quantity", -1)) != 6:
 		_fail("saved_shop_payload_verification_failed")
+		return
+	var saved_vehicles: Dictionary = payload.get("vehicles", {})
+	var saved_vehicle: Dictionary = saved_vehicles.get("harbor_sedan", {})
+	var saved_damage: Dictionary = saved_vehicle.get("damage", {})
+	if absf(float(saved_damage.get("durability", -1.0)) - 85.0) > 0.01:
+		_fail("saved_vehicle_damage_payload_verification_failed")
 		return
 	_publish("written")
 
@@ -248,6 +258,10 @@ func _verify_live_game_state(game: Node) -> void:
 		return
 	if vehicle.global_position.distance_to(SAVED_POSITION) > 0.05:
 		_fail("vehicle_transform_not_restored")
+		return
+	var restored_damage: Dictionary = vehicle.call("get_damage_snapshot")
+	if absf(float(restored_damage.get("durability", -1.0)) - 85.0) > 0.01:
+		_fail("vehicle_damage_not_restored")
 		return
 	if player.call("get_driven_vehicle") != vehicle or player.collision_layer != 0 or player.collision_mask != 0:
 		_fail("active_vehicle_state_not_restored")
