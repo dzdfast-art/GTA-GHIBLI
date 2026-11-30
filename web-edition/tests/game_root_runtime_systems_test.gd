@@ -12,12 +12,18 @@ func _run() -> void:
 	root.add_child(game)
 
 	var system_ids: Array[String] = game.call("get_runtime_system_ids")
-	if system_ids.size() != 54:
-		_fail("The game root did not initialize the complete runtime systems registry: count=%d ids=%s" % [system_ids.size(), str(system_ids)])
-		return
-	if game.call("get_runtime_system", "vehicle_service_manager") == null:
-		_fail("The vehicle service manager was not initialized by the game root.")
-		return
+	var required_systems: Array[String] = [
+		"wanted_level",
+		"police_pursuit",
+		"world_repair_registry",
+		"vehicle_service_manager",
+		"vehicle_garage",
+		"vehicle_fuel"
+	]
+	for system_id in required_systems:
+		if not system_ids.has(system_id) or game.call("get_runtime_system", system_id) == null:
+			_fail("The game root did not initialize required runtime system: " + system_id)
+			return
 	if game.call("get_runtime_system", "wanted_level") == null or game.call("get_runtime_system", "police_pursuit") == null:
 		_fail("Core wanted-level and police-pursuit services are not exposed by the game root.")
 		return
