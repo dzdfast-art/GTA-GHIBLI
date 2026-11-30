@@ -394,3 +394,17 @@ Acceptance:
 - Chromium page reload and browser-process restart probes verify that a powered relay survives persistent-profile restoration.
 
 These remain procedural props, not final authored art or audio. Browser persistence verification is pending until the updated CI probes complete.
+
+---
+
+## Implementation snapshot — persistent regional signal relay state (PR #124 candidate)
+
+- The independent Web project now registers three world repair/relay stations with stable IDs: `marsa_al_noor_signal`, `pine_highlands_signal` and `amber_valley_signal`.
+- The reusable registry validates station IDs and the state vocabulary `offline`, `powered` and `damaged`; it supports deterministic snapshots, validated restoration and reset operations.
+- Each physical Mission 005 cabinet has collision-backed interaction, a visible status lamp and a text label. The game root synchronizes visuals from the registry rather than treating the lamp as the authoritative state.
+- Relay state is part of the live autosave payload. Loading a save restores the registry first and then reapplies the visual state; older saves without a relay snapshot use a mission-stage-derived fallback.
+- Mission 005 failure/retry resets the three stations; successful completion retains their powered state.
+- PR #124 head `7494f1ae41795c2ba0c421056a9d5bcf42be947e` passed Godot 4.7 import, 64 GDScript tests, WebAssembly export, Chromium/WebGL2 smoke, page-reload persistence, same-profile Chromium process restart, and controlled IndexedDB-unavailable behavior. Web CI: [46397816564](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46397816564); security audit: [46397816538](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46397816538).
+- The live countdown for Mission 005 continues while gameplay runs. Browser restoration checks therefore validate a positive remaining timer no greater than the saved 120-second value rather than requiring an exact frozen 120.00-second reading.
+- This is a persistent relay-state system, not yet a general vehicle-repair service. The world registry and relay lamps do not imply that car damage, vehicle repair, workshop services or repair costs are integrated.
+- The current tests remain selected-state coverage, not complete serialization of all future entities or full-game acceptance.
