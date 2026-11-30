@@ -121,6 +121,9 @@ func _run_mobile_controls_test() -> void:
 	var joystick := controls.get_node("HUD/MovementJoystick") as Control
 	var camera_pivot := player.get_node("CameraPivot") as Node3D
 	var player_camera := player.get_node("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+	if camera_pivot.process_physics_priority >= player.process_physics_priority:
+		_fail("The camera pivot must lock its world basis before the player physics step.")
+		return
 	if joystick.size.x < 100.0 or joystick.size.y < 100.0:
 		_fail("The main test joystick did not receive a usable layout size.")
 		return
@@ -140,6 +143,7 @@ func _run_mobile_controls_test() -> void:
 		var start_position: Vector3 = player.global_position
 		for frame_index in range(24):
 			await physics_frame
+		await process_frame
 
 		var movement := player.global_position - start_position
 		movement.y = 0.0
@@ -229,6 +233,7 @@ func _run_mobile_controls_test() -> void:
 			concurrent_drag.relative = Vector2(2.0, 0.0)
 			camera_pivot.call("_unhandled_input", concurrent_drag)
 		await physics_frame
+	await process_frame
 	var simultaneous_movement := player.global_position - simultaneous_start
 	simultaneous_movement.y = 0.0
 	if simultaneous_movement.length() < 0.12:
@@ -252,7 +257,8 @@ func _run_mobile_controls_test() -> void:
 	# Turning the character body must not drag the camera's world-space yaw.
 	var camera_world_yaw: float = camera_pivot.global_rotation.y
 	player.rotation.y += deg_to_rad(90.0)
-	camera_pivot.call("_process", 0.016)
+	await physics_frame
+	await process_frame
 	if not is_equal_approx(wrapf(camera_pivot.global_rotation.y - camera_world_yaw, -PI, PI), 0.0):
 		_fail("Rotating the player body changed the camera world yaw.")
 		return
