@@ -121,8 +121,11 @@ func _run_mobile_controls_test() -> void:
 	var joystick := controls.get_node("HUD/MovementJoystick") as Control
 	var camera_pivot := player.get_node("CameraPivot") as Node3D
 	var player_camera := player.get_node("CameraPivot/SpringArm3D/Camera3D") as Camera3D
-	if camera_pivot.process_physics_priority >= player.process_physics_priority:
-		_fail("The camera pivot must lock its world basis before the player physics step.")
+	if not camera_pivot.is_set_as_top_level():
+		_fail("The camera pivot must be top-level so player yaw cannot rotate its world basis.")
+		return
+	if camera_pivot.process_physics_priority <= player.process_physics_priority:
+		_fail("The top-level camera pivot must follow the player after its physics step.")
 		return
 	if joystick.size.x < 100.0 or joystick.size.y < 100.0:
 		_fail("The main test joystick did not receive a usable layout size.")
