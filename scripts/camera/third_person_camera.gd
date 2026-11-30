@@ -16,6 +16,9 @@ var _camera_pitch: float = 0.0
 
 
 func _ready() -> void:
+	# The player reads the camera basis during physics. Lock the world-space
+	# camera before the parent CharacterBody3D handles each physics tick.
+	process_physics_priority = -1
 	add_to_group("third_person_cameras")
 	_camera_yaw = wrapf(global_rotation.y + initial_yaw_offset, -PI, PI)
 	_camera_pitch = global_rotation.x
@@ -25,6 +28,12 @@ func _ready() -> void:
 	var followed_body: Node = get_parent()
 	if followed_body is CollisionObject3D:
 		spring_arm.add_excluded_object(followed_body.get_rid())
+
+
+func _physics_process(_delta: float) -> void:
+	# Keep the basis used by player movement stable even when several physics
+	# ticks run between rendered frames on a slow software-rendered emulator.
+	_apply_camera_rotation()
 
 
 func _process(_delta: float) -> void:
