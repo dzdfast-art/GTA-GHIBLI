@@ -34,7 +34,7 @@ func _run() -> void:
 		return
 
 	var health: Dictionary = game.call("get_runtime_health_report")
-	if int(health.get("total", 0)) != 59 or int(health.get("passed", 0)) != 59 or not bool(health.get("healthy", false)):
+	if int(health.get("total", 0)) != 60 or int(health.get("passed", 0)) != 60 or not bool(health.get("healthy", false)):
 		_fail("Runtime integration health checks did not pass: " + str(health))
 		return
 	var acceptance: Dictionary = game.call("get_web_acceptance_status")
