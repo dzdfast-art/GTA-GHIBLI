@@ -13,7 +13,10 @@ func _run() -> void:
 
 	var system_ids: Array[String] = game.call("get_runtime_system_ids")
 	if system_ids.size() != 54:
-		_fail("The game root did not initialize the complete runtime systems registry.")
+		_fail("The game root did not initialize the complete runtime systems registry: count=%d ids=%s" % [system_ids.size(), str(system_ids)])
+		return
+	if game.call("get_runtime_system", "vehicle_service_manager") == null:
+		_fail("The vehicle service manager was not initialized by the game root.")
 		return
 	if game.call("get_runtime_system", "wanted_level") == null or game.call("get_runtime_system", "police_pursuit") == null:
 		_fail("Core wanted-level and police-pursuit services are not exposed by the game root.")
