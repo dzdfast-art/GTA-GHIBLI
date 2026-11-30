@@ -97,6 +97,14 @@ func get_points_of_interest() -> Array[Dictionary]:
 	]
 
 
+func get_repair_station_definitions() -> Array[Dictionary]:
+	return [
+		{"id": "marsa_al_noor_signal", "display_name": "Marsa Al-Noor Signal Relay", "position": Vector3(-81.0, 0.0, 17.0)},
+		{"id": "pine_highlands_signal", "display_name": "Pine Highlands Signal Relay", "position": Vector3(16.0, 0.0, -18.0)},
+		{"id": "amber_valley_signal", "display_name": "Amber Valley Signal Relay", "position": Vector3(115.0, 0.0, -18.0)}
+	]
+
+
 func get_road_graph() -> Dictionary:
 	var points: Array[Dictionary] = get_points_of_interest()
 	var road_x_values: Array[float] = [-128.0, -96.0, -64.0, -32.0, 0.0, 32.0, 64.0, 96.0, 128.0]
@@ -672,6 +680,7 @@ func _create_sapphire_cafe_delivery_counter() -> void:
 func _create_signal_relay_panels() -> void:
 	_create_signal_relay_panel(
 		"LighthouseSignalRelay",
+		"marsa_al_noor_signal",
 		"signal_lighthouse",
 		"MARSA SIGNAL",
 		Vector3(-81.0, 0.0, 17.0),
@@ -679,6 +688,7 @@ func _create_signal_relay_panels() -> void:
 	)
 	_create_signal_relay_panel(
 		"PineHighlandsSignalRelay",
+		"pine_highlands_signal",
 		"signal_pine",
 		"PINE RELAY",
 		Vector3(16.0, 0.0, -18.0),
@@ -686,6 +696,7 @@ func _create_signal_relay_panels() -> void:
 	)
 	_create_signal_relay_panel(
 		"AmberValleySignalRelay",
+		"amber_valley_signal",
 		"signal_amber",
 		"AMBER RELAY",
 		Vector3(115.0, 0.0, -18.0),
@@ -695,6 +706,7 @@ func _create_signal_relay_panels() -> void:
 
 func _create_signal_relay_panel(
 	node_name: String,
+	station_id: String,
 	action_id: String,
 	label_text: String,
 	world_position: Vector3,
@@ -702,6 +714,8 @@ func _create_signal_relay_panel(
 ) -> void:
 	var relay := INTERACTABLE_SCRIPT.new() as Node3D
 	relay.name = node_name
+	relay.set_meta("repair_station_id", station_id)
+	relay.add_to_group("repair_stations")
 	relay.set("action_id", action_id)
 	relay.set("display_name", label_text)
 	relay.set("interaction_text", "E — Activate signal relay")
@@ -746,6 +760,53 @@ func _create_signal_relay_panel(
 	label.modulate = accent_color.lightened(0.15)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	relay.add_child(label)
+
+	var status_label := Label3D.new()
+	status_label.name = "StationStatusLabel"
+	status_label.text = "OFFLINE"
+	status_label.position = Vector3(0.0, 1.42, 0.18)
+	status_label.font_size = 14
+	status_label.outline_size = 3
+	status_label.modulate = Color(0.55, 0.62, 0.66)
+	status_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	relay.add_child(status_label)
+	set_repair_station_state(station_id, "offline")
+
+
+func set_repair_station_state(station_id: String, state: String) -> bool:
+	var state_colors := {
+		"offline": Color(0.35, 0.42, 0.46),
+		"powered": Color(0.20, 0.92, 0.48),
+		"damaged": Color(0.94, 0.27, 0.20)
+	}
+	if not state_colors.has(state):
+		return false
+	for relay in get_tree().get_nodes_in_group("repair_stations"):
+		if str(relay.get_meta("repair_station_id", "")) != station_id:
+			continue
+		var lamp := relay.get_node_or_null("SignalStatusLamp") as MeshInstance3D
+		var status_label := relay.get_node_or_null("StationStatusLabel") as Label3D
+		if lamp == null or status_label == null:
+			return false
+		var color: Color = state_colors[state]
+		var material := _make_material(color)
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = 0.8
+		lamp.material_override = material
+		status_label.text = state.to_upper()
+		status_label.modulate = color.lightened(0.12)
+		relay.set("interaction_text", "E — Activate signal relay" if state == "offline" else "Signal relay " + state.to_upper())
+		return true
+	return false
+
+
+func get_repair_station_visual_state(station_id: String) -> String:
+	for relay in get_tree().get_nodes_in_group("repair_stations"):
+		if str(relay.get_meta("repair_station_id", "")) == station_id:
+			var status_label := relay.get_node_or_null("StationStatusLabel") as Label3D
+			return status_label.text if status_label != null else ""
+	return ""
 
 
 func _create_market_wall(

@@ -101,13 +101,16 @@ func _write_live_game_state(game: Node) -> void:
 	var wanted: RefCounted = game.call("get_runtime_system", "wanted_level")
 	var objectives: RefCounted = game.call("get_runtime_system", "mission_objectives")
 	var rewards: RefCounted = game.call("get_runtime_system", "mission_rewards")
+	var repairs: RefCounted = game.call("get_runtime_system", "world_repair_registry")
 	var shop: RefCounted = game.call("get_runtime_system", "shop_inventory")
 	var vehicles: Array = get_tree().get_nodes_in_group("drivable_vehicles")
 	if vehicles.size() != 1:
 		_fail("starter_vehicle_missing")
 		return
 
-	missions.set("mission_stage", 1)
+	missions.set("mission_stage", 14)
+	missions.set("mission_005_remaining_seconds", 120.0)
+	missions.set("mission_005_failed_from_stage", 0)
 	missions.set("wallet", 825)
 	var shop_purchase: Dictionary = shop.call("purchase", "bottled_water", 825, 2)
 	if not bool(shop_purchase.get("ok", false)) or not bool(missions.call("set_wallet_balance", int(shop_purchase.get("wallet", 0)), "browser_probe")):
@@ -133,6 +136,10 @@ func _write_live_game_state(game: Node) -> void:
 	wanted.call("add_crime", 2)
 	objectives.call("add_progress", "mission_001_claire_contact", 1)
 	rewards.set("settled", {"mission_001": {"cash": 250, "respect": 1}})
+	if not bool(repairs.call("set_station_state", "marsa_al_noor_signal", "powered")):
+		_fail("repair_station_probe_setup_failed")
+		return
+	game.call("_sync_world_repair_station_visuals")
 
 	var vehicle := vehicles[0] as Node3D
 	vehicle.global_position = SAVED_POSITION
@@ -155,8 +162,13 @@ func _write_live_game_state(game: Node) -> void:
 	var saved_shop: Dictionary = payload.get("shop", {})
 	var saved_inventory: Dictionary = saved_shop.get("inventory", {})
 	var saved_stock: Dictionary = saved_shop.get("stock", {})
-	if int(payload.get("schema_version", 0)) != 1 or int(payload.get("missions", {}).get("wallet", 0)) != 801:
+	var saved_missions: Dictionary = payload.get("missions", {})
+	var saved_repairs: Dictionary = payload.get("world_repairs", {})
+	if int(payload.get("schema_version", 0)) != 1 or int(saved_missions.get("stage", 0)) != 14 or int(saved_missions.get("wallet", 0)) != 801:
 		_fail("saved_payload_verification_failed")
+		return
+	if absf(float(saved_missions.get("mission_005_remaining_seconds", 0.0)) - 120.0) > 0.01 or str(saved_repairs.get("marsa_al_noor_signal", "")) != "powered" or str(saved_repairs.get("pine_highlands_signal", "")) != "offline" or str(saved_repairs.get("amber_valley_signal", "")) != "offline":
+		_fail("saved_repair_station_payload_verification_failed")
 		return
 	if int(saved_inventory.get("bottled_water", 0)) != 2 or int(saved_stock.get("bottled_water", {}).get("quantity", -1)) != 6:
 		_fail("saved_shop_payload_verification_failed")
@@ -179,6 +191,7 @@ func _verify_live_game_state(game: Node) -> void:
 	var wanted: RefCounted = game.call("get_runtime_system", "wanted_level")
 	var objectives: RefCounted = game.call("get_runtime_system", "mission_objectives")
 	var rewards: RefCounted = game.call("get_runtime_system", "mission_rewards")
+	var repairs: RefCounted = game.call("get_runtime_system", "world_repair_registry")
 	var settings: RefCounted = game.call("get_runtime_system", "settings_profile")
 	var shop: RefCounted = game.call("get_runtime_system", "shop_inventory")
 	var vehicles: Array = get_tree().get_nodes_in_group("drivable_vehicles")
@@ -190,8 +203,18 @@ func _verify_live_game_state(game: Node) -> void:
 	if player.global_position.distance_to(SAVED_POSITION) > 0.05 or absf(player.global_rotation.y - 0.72) > 0.01:
 		_fail("player_transform_not_restored")
 		return
-	if int(missions.get("mission_stage")) != 1 or int(missions.call("get_wallet")) != 801:
-		_fail("mission_progress_not_restored")
+	var restored_timer := float(missions.get("mission_005_remaining_seconds"))
+	var restored_stage := int(missions.get("mission_stage"))
+	var restored_wallet := int(missions.call("get_wallet"))
+	if restored_stage != 14 or restored_wallet != 801 or restored_timer <= 0.0 or restored_timer > 120.01:
+		_fail("mission_progress_not_restored:stage=%d:wallet=%d:timer=%.3f" % [restored_stage, restored_wallet, restored_timer])
+		return
+	if not bool(repairs.call("is_station_powered", "marsa_al_noor_signal")) or str(repairs.call("get_station_state", "pine_highlands_signal")) != "offline" or str(repairs.call("get_station_state", "amber_valley_signal")) != "offline":
+		_fail("repair_station_state_not_restored")
+		return
+	var restored_world := game.get_node_or_null("World")
+	if restored_world == null or str(restored_world.call("get_repair_station_visual_state", "marsa_al_noor_signal")) != "POWERED":
+		_fail("repair_station_visual_not_restored")
 		return
 	if absf(float(vitals.get("health")) - 73.5) > 0.001 or absf(float(vitals.get("stamina")) - 41.25) > 0.001:
 		_fail("player_vitals_not_restored")

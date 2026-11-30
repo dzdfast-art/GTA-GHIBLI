@@ -7,6 +7,7 @@ signal dialogue_changed(speaker: String, line: String)
 signal wallet_changed(amount: int)
 signal mission_step_completed(mission_id: String, objective_id: String)
 signal mission_completed(mission_id: String)
+signal mission_failed(mission_id: String)
 signal progress_reset
 
 const SAVE_PATH := "user://gta_ghibli_web_save.cfg"
@@ -78,6 +79,7 @@ func advance_mission_005_timer(delta: float) -> bool:
 	if mission_005_remaining_seconds <= 0.0:
 		mission_005_failed_from_stage = mission_stage
 		mission_stage = 18
+		mission_failed.emit("mission_005")
 		objective_changed.emit(get_objective())
 		notification_requested.emit("نفدت طاقة محطات الإشارة — عُد إلى Nora لإعادة المحاولة.")
 		_save_game()

@@ -16,6 +16,8 @@ func _run() -> void:
 	manager.call("reset_progress")
 
 	var completed_steps: Array[String] = []
+	var failed_missions: Array[String] = []
+	manager.mission_failed.connect(func(mission_id: String) -> void: failed_missions.append(mission_id))
 	manager.mission_step_completed.connect(
 		func(mission_id: String, objective_id: String) -> void:
 			completed_steps.append("%s:%s" % [mission_id, objective_id])
@@ -150,6 +152,9 @@ func _run() -> void:
 		return
 	if int(manager.get("mission_stage")) != 18 or int(manager.get("mission_005_failed_from_stage")) != 14 or int(manager.call("get_wallet")) != 1213:
 		_fail("Mission 005 failure did not preserve the last checkpoint without paying a reward.")
+		return
+	if failed_missions != ["mission_005"]:
+		_fail("Mission 005 timeout did not emit exactly one typed failure event.")
 		return
 	if not str(manager.call("get_objective")).contains("فشلت"):
 		_fail("Mission 005 did not expose a clear failed/retry objective.")

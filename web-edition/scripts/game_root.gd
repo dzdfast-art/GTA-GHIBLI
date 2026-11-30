@@ -19,6 +19,7 @@ const RUNTIME_SYSTEM_SCRIPTS := {
 	"shop_inventory": preload("res://scripts/world/shop_inventory.gd"),
 	"mission_objectives": preload("res://scripts/world/mission_objectives.gd"),
 	"world_event_manager": preload("res://scripts/world/world_event_manager.gd"),
+	"world_repair_registry": preload("res://scripts/world/world_repair_registry.gd"),
 	"save_slot_manager": preload("res://scripts/world/save_slot_manager.gd"),
 	"checkpoint_system": preload("res://scripts/world/checkpoint_system.gd"),
 	"wanted_level": preload("res://scripts/world/wanted_level.gd"),
@@ -100,6 +101,7 @@ func _ready() -> void:
 	_world.call("build_world")
 	_points_of_interest = _world.call("get_points_of_interest")
 	_register_world_runtime_data()
+	_register_world_repair_stations()
 	_route_planner = ROUTE_PLANNER_SCRIPT.new()
 	_route_progress = ROUTE_PROGRESS_SCRIPT.new()
 	if not bool(_route_planner.call("configure", _world.call("get_road_graph"))):
@@ -118,7 +120,9 @@ func _ready() -> void:
 	_hud.call("set_location", _world.call("get_region_name_at", _player.global_position))
 	_hud.call("update_minimap", _player.global_position, _player.global_rotation.y, _active_waypoint_position, false)
 	_sync_runtime_hud_state()
-	_restore_game_state()
+	var restored_game_state := _restore_game_state()
+	if not restored_game_state:
+		_restore_world_repairs_from_mission_stage(int(_missions.get("mission_stage")))
 	_synchronize_campaign_runtime_from_manager()
 	_update_mission_waypoint()
 	_sync_runtime_hud_state()
@@ -164,11 +168,24 @@ func _notification(what: int) -> void:
 	_save_game_state(true)
 
 
+func _register_world_repair_stations() -> void:
+	var registry: RefCounted = get_runtime_system("world_repair_registry")
+	var definitions: Array[Dictionary] = _world.call("get_repair_station_definitions")
+	for definition in definitions:
+		var station_id := str(definition.get("id", ""))
+		var display_name := str(definition.get("display_name", ""))
+		var position: Vector3 = definition.get("position", Vector3.ZERO)
+		if not bool(registry.call("register_station", station_id, display_name, position)):
+			push_error("Could not register world repair station: %s" % station_id)
+	_sync_world_repair_station_visuals()
+
+
 func _connect_gameplay_signals() -> void:
 	_missions.objective_changed.connect(_hud.set_objective)
 	_missions.objective_changed.connect(_on_mission_objective_changed)
 	_missions.mission_step_completed.connect(_on_mission_step_completed)
 	_missions.mission_completed.connect(_on_mission_completed)
+	_missions.mission_failed.connect(_on_mission_failed)
 	_missions.progress_reset.connect(_on_mission_progress_reset)
 	_missions.connect("notification_requested", Callable(_hud, "show_notification"))
 	_missions.dialogue_changed.connect(_hud.show_dialogue)
@@ -670,6 +687,17 @@ func _on_mission_step_completed(mission_id: String, step_id: String) -> void:
 				"deliver_basket":
 					objective_id = "mission_004_deliver_basket"
 		"mission_005":
+			var repair_registry: RefCounted = get_runtime_system("world_repair_registry")
+			match step_id:
+				"start_at_nora":
+					repair_registry.call("reset_all", "offline")
+				"activate_lighthouse":
+					repair_registry.call("set_station_state", "marsa_al_noor_signal", "powered")
+				"activate_pine":
+					repair_registry.call("set_station_state", "pine_highlands_signal", "powered")
+				"activate_amber":
+					repair_registry.call("set_station_state", "amber_valley_signal", "powered")
+			_sync_world_repair_station_visuals()
 			if step_id == "start_at_nora":
 				var objective_service: RefCounted = get_runtime_system("mission_objectives")
 				var objective_records: Dictionary = objective_service.get("objectives")
@@ -695,6 +723,14 @@ func _on_mission_step_completed(mission_id: String, step_id: String) -> void:
 	if not bool(objectives.call("add_progress", objective_id, 1)):
 		push_warning("Could not record mission objective progress: %s" % objective_id)
 		return
+	_save_game_state(true)
+
+
+func _on_mission_failed(mission_id: String) -> void:
+	if mission_id != "mission_005":
+		return
+	get_runtime_system("world_repair_registry").call("reset_all", "offline")
+	_sync_world_repair_station_visuals()
 	_save_game_state(true)
 
 
@@ -732,6 +768,8 @@ func _on_mission_progress_reset() -> void:
 	get_runtime_system("mission_rewards").set("settled", {})
 	get_runtime_system("mission_prerequisites").set("completed", {})
 	get_runtime_system("shop_inventory").call("reset")
+	get_runtime_system("world_repair_registry").call("reset_all", "offline")
+	_sync_world_repair_station_visuals()
 
 
 func _synchronize_campaign_runtime_from_manager() -> void:
@@ -1032,6 +1070,7 @@ func _capture_game_state() -> Dictionary:
 			"minute_of_day": int(clock.get("minute_of_day")),
 			"weather": str(clock.get("weather"))
 		},
+		"world_repairs": get_runtime_system("world_repair_registry").call("snapshot"),
 		"weapons": weapon_state,
 		"mission_objectives": mission_objectives,
 		"mission_rewards": mission_rewards,
@@ -1080,6 +1119,7 @@ func _restore_game_state() -> bool:
 		_missions.set("wallet", maxi(0, int(payload.get("wallet", 350))))
 		_missions.set("mission_005_remaining_seconds", 180.0 if legacy_stage in [13, 14, 15, 16] else 0.0)
 		_missions.set("mission_005_failed_from_stage", 0)
+		_restore_world_repairs_from_mission_stage(legacy_stage)
 		_hud.call("set_objective", _missions.call("get_objective"))
 		_hud.call("set_wallet", _missions.call("get_wallet"))
 		_sync_runtime_hud_state()
@@ -1109,6 +1149,16 @@ func _restore_game_state() -> bool:
 		if restored_stage in [13, 14, 15, 16] and restored_timer <= 0.0:
 			_missions.set("mission_005_failed_from_stage", restored_stage)
 			_missions.set("mission_stage", 18)
+
+	var saved_repairs: Variant = payload.get("world_repairs", null)
+	var repair_registry: RefCounted = get_runtime_system("world_repair_registry")
+	if saved_repairs is Dictionary:
+		if not bool(repair_registry.call("restore", saved_repairs)):
+			push_warning("The saved world repair station state was invalid; mission-stage recovery was used.")
+			_restore_world_repairs_from_mission_stage(int(_missions.get("mission_stage")))
+	else:
+		_restore_world_repairs_from_mission_stage(int(_missions.get("mission_stage")))
+	_sync_world_repair_station_visuals()
 
 	var vitals: RefCounted = get_runtime_system("player_vitals")
 	var vitals_state: Variant = payload.get("vitals", {})
@@ -1313,6 +1363,29 @@ func _restore_game_state() -> bool:
 	_autosave_elapsed = 0.0
 	_is_restoring_game_state = false
 	return true
+
+
+func _restore_world_repairs_from_mission_stage(stage: int) -> void:
+	var registry: RefCounted = get_runtime_system("world_repair_registry")
+	registry.call("reset_all", "offline")
+	if stage >= 14 and stage <= 17:
+		registry.call("set_station_state", "marsa_al_noor_signal", "powered")
+	if stage >= 15 and stage <= 17:
+		registry.call("set_station_state", "pine_highlands_signal", "powered")
+	if stage >= 16 and stage <= 17:
+		registry.call("set_station_state", "amber_valley_signal", "powered")
+	_sync_world_repair_station_visuals()
+
+
+func _sync_world_repair_station_visuals() -> void:
+	if _world == null:
+		return
+	var registry: RefCounted = get_runtime_system("world_repair_registry")
+	for station_id_value in registry.call("get_station_ids"):
+		var station_id := str(station_id_value)
+		var state := str(registry.call("get_station_state", station_id))
+		if not bool(_world.call("set_repair_station_state", station_id, state)):
+			push_warning("Could not update the visual state for repair station: %s" % station_id)
 
 
 func _vector3_to_array(value: Vector3) -> Array[float]:

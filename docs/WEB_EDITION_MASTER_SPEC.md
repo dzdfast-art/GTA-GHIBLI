@@ -377,3 +377,34 @@ The opening campaign must remain original and provisional until the maintainer a
 - If the 180-second reserve expires during stages 13–16, Mission 005 enters failed stage 18, records the stage at which the reserve expired for progress restoration, pays no reward and directs the player back to Nora. Speaking to Nora restarts stage 13 with a fresh 180-second reserve and resets Mission 005 objective progress; prior campaign progress is retained.
 - Mission 005 timer, failed checkpoint, mission stage, wallet, objective progress, prerequisite and one-time reward ledger are part of the versioned `user://` live-game save. Browser reload/process restart must restore an active timer and failed/retry state without resetting the other campaign missions.
 - `web-edition/data/missions/mission_005.json` is the machine-readable first-pass mission record. The narrative remains a provisional original proposal; dialogue is text-only, with no cinematic presentation or Arabic voice performance claimed.
+
+
+## World repair stations and persistent physical state — 2026-11-29
+
+The first reusable world-repair service is part of the Web Edition runtime. It registers stable station IDs, validates the states offline, powered and damaged, exposes deterministic snapshots, rejects unknown IDs or invalid states during restore, and resets all registered stations safely. Mission 005 drives the three original signal cabinets through this service.
+
+Acceptance:
+- The Marsa Al-Noor, Pine Highlands and Amber Valley relay cabinets have stable IDs independent of their scene node names.
+- Each cabinet has a collision-backed body, a visible status lamp and a separate status label.
+- Ordered activation changes the corresponding registry state and visible lamp to POWERED.
+- Mission timeout emits an explicit failure event and returns the three stations to OFFLINE; retry begins with all three OFFLINE.
+- Mission completion retains all three POWERED states.
+- The live-game autosave stores the station-state snapshot and restores registry data and visible props after reload.
+- Legacy autosaves without a station snapshot derive a safe state from the saved Mission 005 stage.
+- Chromium page reload and browser-process restart probes verify that a powered relay survives persistent-profile restoration.
+
+These remain procedural props, not final authored art or audio. Browser persistence verification is pending until the updated CI probes complete.
+
+---
+
+## Implementation snapshot — persistent regional signal relay state (PR #124 candidate)
+
+- The independent Web project now registers three world repair/relay stations with stable IDs: `marsa_al_noor_signal`, `pine_highlands_signal` and `amber_valley_signal`.
+- The reusable registry validates station IDs and the state vocabulary `offline`, `powered` and `damaged`; it supports deterministic snapshots, validated restoration and reset operations.
+- Each physical Mission 005 cabinet has collision-backed interaction, a visible status lamp and a text label. The game root synchronizes visuals from the registry rather than treating the lamp as the authoritative state.
+- Relay state is part of the live autosave payload. Loading a save restores the registry first and then reapplies the visual state; older saves without a relay snapshot use a mission-stage-derived fallback.
+- Mission 005 failure/retry resets the three stations; successful completion retains their powered state.
+- PR #124 head `7494f1ae41795c2ba0c421056a9d5bcf42be947e` passed Godot 4.7 import, 64 GDScript tests, WebAssembly export, Chromium/WebGL2 smoke, page-reload persistence, same-profile Chromium process restart, and controlled IndexedDB-unavailable behavior. Web CI: [46397816564](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46397816564); security audit: [46397816538](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46397816538).
+- The live countdown for Mission 005 continues while gameplay runs. Browser restoration checks therefore validate a positive remaining timer no greater than the saved 120-second value rather than requiring an exact frozen 120.00-second reading.
+- This is a persistent relay-state system, not yet a general vehicle-repair service. The world registry and relay lamps do not imply that car damage, vehicle repair, workshop services or repair costs are integrated.
+- The current tests remain selected-state coverage, not complete serialization of all future entities or full-game acceptance.

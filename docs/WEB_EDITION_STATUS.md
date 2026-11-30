@@ -3,6 +3,31 @@
 Updated: 2026-11-28 — Mission 004 documentation and Chromium process-restart save cleanup verified  
 Current game root: `web-edition/` — Godot 4.7, single-threaded WebAssembly, Compatibility renderer / WebGL 2
 
+## Verified increment — PR #124 — repair-station state and persistent relay lamps — 2026-11-30
+
+- Repository `dzdfast-art/GTA-GHIBLI` remains public. Current `main` is `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`; this increment did not write to or merge `main`.
+- PR #35 was already closed and merged on 2026-11-22. The old clean-start branch `web/standalone-from-empty-2026-11-22` remains at `9cdcec813aa874532e9c4c5d3113f967a9a0a26a`; it is not the active review head.
+- PR #124: https://github.com/dzdfast-art/GTA-GHIBLI/pull/124 — Draft/open/unmerged. Branch `feature/web-repair-station-persistence-20261129`, head `7494f1ae41795c2ba0c421056a9d5bcf42be947e`, stacked on PR #123 head `d079178cbae201aac20fb4b331008369105ee546`.
+- Web CI [run 46397816564](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46397816564): **PASS** on the exact head above. Security audit [run 46397816538](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46397816538): **PASS**. The Web CI artifact list is empty.
+- Godot 4.7 import, JSON/research-helper validation, all **64 GDScript regression tests**, WebAssembly export, HTML/JavaScript/WASM/PCK verification and Chromium/WebGL2 smoke all passed. Chromium initialized 1280×720 WebGL 2, received WASD/right-mouse/map input, and reported no runtime errors or external network requests.
+- The reusable `world_repair_registry` stores three stable relay IDs with validated `offline`, `powered` and `damaged` states. The three physical Mission 005 relay cabinets display state lamps/labels; state is included in the live-game autosave, restored on page reload and restored after Chromium process restart with the same persistent profile. Mission 005 retry resets the relays; completion retains the powered state.
+- The browser save probe also verifies selected player, mission, vehicle, inventory, NPC and world state. With IndexedDB removed before Godot startup, the WebGL2 game still starts, saves are readable only within the active page session, and the HUD makes no durable-storage claim. This is a controlled API-unavailable simulation, not full private-mode or quota-exhaustion coverage.
+- The save-reload assertion was corrected to account for the live Mission 005 countdown. The prior test required exactly 120.00 seconds after reload, despite the timer continuing while the game runs. The revised check requires the restored timer to remain positive and no greater than the 120-second saved value, while independently checking mission stage and wallet. The diagnostic helper now surfaces a game-reported failure code instead of hiding it behind a 90-second timeout.
+- Exact measurements from successful Web CI run 46397816564:
+
+| Measurement | Bytes | Decimal MB | MiB |
+|---|---:|---:|---:|
+| Tracked `web-edition/` source | 377,548 | 0.378 | 0.360 |
+| Deduplicated unique source content | 377,548 | 0.378 | 0.360 |
+| Uncompressed Web export | 40,041,284 | 40.041 | 38.186 |
+| Compressed Web ZIP | 10,326,557 | 10.327 | 9.848 |
+
+- Tracked Web source files: **146**; unique content blobs: **146**; exported files: **8**.
+- ZIP SHA-256: `717658effe550d44190679eab32beed7ac9fc2e4ce085a6a5bef2b37e71f7197`.
+- Export and ZIP were created only on the ephemeral Actions runner, measured and deleted. No Web build artifact was uploaded. The 4 GB real-content target remains **NOT REACHED**; the export includes the Godot runtime and is not 40 MB of unique authored assets.
+- Status: repair registry and relay-state serialization **TESTED**; Mission 005 remains an early provisional mission; full campaign, detailed environment, final character rigs, complete traffic/police simulation, combat integration, original audio and expressive Arabic voice acting remain incomplete. Chromium is the only browser acceptance runner; Firefox/Safari remain **NOT VERIFIED**.
+
+---
 ## Historical verified increment — PR #114 — 2026-11-26
 
 - PR #114: https://github.com/dzdfast-art/GTA-GHIBLI/pull/114 — Draft/open/unmerged; branch `fix/web-indexeddb-blocked-session-only-20261126`, stacked on PR #111 branch `feature/web-save-persistence-warning-20261125`.
@@ -652,3 +677,40 @@ Next: create Mission 005 with a distinct gameplay loop rather than another shop 
 Mission 005 is a first playable pass, not a finished story chapter: it uses procedural relay props, text-only dialogue, no cutscene and no Arabic voice acting. Its timer/failure/retry behavior is covered by Godot regression and game-root tests; human visual review of all three relay placements and full player-session acceptance remain unverified. The four regions, character art, building interiors, traffic simulation, other vehicle classes, combat depth, audio and the wider campaign remain incomplete.
 
 Next: expand the physical relay stations into a reusable world-interaction/repair system with visible per-station powered state after save/reload, then add the next campaign chapter only after its world location, objectives, fail/success conditions and persistence are testable. Continue using original local assets and keep the Web export ephemeral.
+
+
+---
+
+## Authoritative Web update — 2026-11-29 — reusable repair-station persistence (PR #124; CI verification pending)
+
+### Repository state
+- Main before this change: e302ff023955d6019fbdb7df68ecbeb56eee7c9b. No direct main edit or merge was made.
+- PR #35 was already merged on 2026-11-22; this run did not merge it. The clean-start branch is historical, not the current stacked development head.
+- Base implementation: PR #123 Mission 005 head d079178cbae201aac20fb4b331008369105ee546, Draft/open/unmerged.
+- New candidate: PR #124, branch feature/web-repair-station-persistence-20261129, stacked directly on PR #123. It remains Draft/open/unmerged.
+- All game code and tests are in web-edition/**. Only Web-specific browser CI probes and Web documentation/provenance files are changed outside that directory.
+
+### Change summary
+- Added GhibliWorldRepairRegistry with stable station IDs, validated offline/powered/damaged states, deterministic snapshots, strict restore validation and reset support.
+- Registered the three physical Mission 005 relay cabinets and added visible state labels and state-colored emissive lamps.
+- Mission 005 ordered activation powers each cabinet. Timeout emits a typed failure signal and resets all three stations to OFFLINE; retry resets them; completion retains POWERED.
+- Added world_repairs to the live-game autosave. Older saves without that field derive a safe state from Mission 005 stage.
+- Added a dedicated registry test, live game-root assertions, mission-failure signal assertion, and browser save-probe coverage for page reload and process restart.
+
+### Validation at this snapshot
+- The first push CI run 46255826946 failed in game_root_runtime_systems_test.gd because the test still expected 52 runtime services and 58 health checks after adding the new registry. Godot import and JSON validation passed; the failure was a stale test expectation, not a GDScript parse failure.
+- Corrected expectations are included in the current PR head; the next CI run must pass before this increment is considered tested.
+- Security Audit run 46255871338 passed. Web CI run 46255871351 is in progress.
+- Browser probes remain bound to 127.0.0.1 and assert no external requests or browser runtime errors. Web export remains temporary and is deleted after measurement; no Web artifact is uploaded.
+
+### System status
+| System | Status | Limit |
+|---|---|---|
+| Reusable repair registry | IMPLEMENTED — CI pending | Three registered signal stations only |
+| Relay lamp and label state | IMPLEMENTED — CI pending | Procedural meshes/materials, not final art |
+| Mission 005 failure/retry/completion state transitions | IMPLEMENTED — CI pending | First three signal stations |
+| Repair-state autosave and legacy fallback | IMPLEMENTED — CI pending | Registered station state only |
+| Chromium reload/process restart verification | IMPLEMENTED — CI pending | Chromium persistent profile; Firefox/Safari/private mode NOT VERIFIED |
+| 4 GB unique Web content | NOT REACHED | No filler or duplicate files counted |
+
+Next: build another original repairable world object or mission chapter only when its location, interaction, state transitions, failure/success behavior and save/reload tests are present. Continue replacing blockout art with original, licensed assets.

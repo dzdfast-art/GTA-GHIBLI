@@ -12,15 +12,20 @@ func _run() -> void:
 	root.add_child(game)
 
 	var system_ids: Array[String] = game.call("get_runtime_system_ids")
-	if system_ids.size() != 52:
+	if system_ids.size() != 53:
 		_fail("The game root did not initialize the complete runtime systems registry.")
 		return
 	if game.call("get_runtime_system", "wanted_level") == null or game.call("get_runtime_system", "police_pursuit") == null:
 		_fail("Core wanted-level and police-pursuit services are not exposed by the game root.")
 		return
 
+	var repair_registry: RefCounted = game.call("get_runtime_system", "world_repair_registry")
+	if repair_registry == null or repair_registry.call("get_station_ids").size() != 3:
+		_fail("The reusable repair registry did not expose its three world stations.")
+		return
+
 	var health: Dictionary = game.call("get_runtime_health_report")
-	if int(health.get("total", 0)) != 58 or int(health.get("passed", 0)) != 58 or not bool(health.get("healthy", false)):
+	if int(health.get("total", 0)) != 59 or int(health.get("passed", 0)) != 59 or not bool(health.get("healthy", false)):
 		_fail("Runtime integration health checks did not pass: " + str(health))
 		return
 	var acceptance: Dictionary = game.call("get_web_acceptance_status")

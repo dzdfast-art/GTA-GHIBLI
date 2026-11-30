@@ -52,12 +52,37 @@ function createServer() {
   });
 }
 
-async function waitForProbeStatus(page, expected) {
-  await page.waitForFunction(
-    status => document.documentElement.getAttribute("data-ghibli-save-probe") === status,
-    expected,
-    { timeout: 90000 }
-  );
+async function waitForProbeStatus(page, expected, runtimeErrors = []) {
+  try {
+    await page.waitForFunction(
+      expectedStatus => {
+        const status = document.documentElement.getAttribute("data-ghibli-save-probe");
+        return status === expectedStatus || status === "failed";
+      },
+      expected,
+      { timeout: 90000 }
+    );
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      status: document.documentElement.getAttribute("data-ghibli-save-probe"),
+      detail: document.documentElement.getAttribute("data-ghibli-save-probe-detail"),
+      persistent: document.documentElement.getAttribute("data-ghibli-userfs-persistent")
+    })).catch(() => ({ status: null, detail: null, persistent: null }));
+    throw new Error(
+      `Timed out waiting for save probe "${expected}". Browser state: ${JSON.stringify(diagnostic)}. Runtime errors: ${JSON.stringify(runtimeErrors)}. ${error.message}`
+    );
+  }
+
+  const diagnostic = await page.evaluate(() => ({
+    status: document.documentElement.getAttribute("data-ghibli-save-probe"),
+    detail: document.documentElement.getAttribute("data-ghibli-save-probe-detail"),
+    persistent: document.documentElement.getAttribute("data-ghibli-userfs-persistent")
+  }));
+  if (diagnostic.status !== expected) {
+    throw new Error(
+      `Save probe "${expected}" failed: ${diagnostic.detail || "no failure detail"}. Browser state: ${JSON.stringify(diagnostic)}`
+    );
+  }
 }
 
 async function main() {
@@ -133,7 +158,7 @@ async function main() {
     console.log("PASS: Chromium IndexedDB is available in the persistent browser context.");
     console.log("PASS: Godot reports user:// persistence before and after the full page reload.");
     console.log("PASS: the actual game scene saved player, mission, vehicle, inventory, NPC and world state to user://.");
-    console.log("PASS: a full page reload restored that live-game state from the same browser origin.");
+    console.log("PASS: a full page reload restored that live-game state and the powered signal-station lamp from the same browser origin.");
     console.log("PASS: the temporary autosave slot was deleted after verification.");
     console.log("PASS: no external network requests or browser runtime errors occurred.");
     console.log("NOTE: this validates Chromium page-reload persistence; blocked/private storage and other browsers remain separate gates.");
