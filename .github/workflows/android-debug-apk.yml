@@ -220,8 +220,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_5
-          force-avd-creation: false
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          force-avd-creation: true
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu auto -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           emulator-boot-timeout: 900
           script: bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-qa-x86_64.apk org.gtaghibli.game build/android-smoke
