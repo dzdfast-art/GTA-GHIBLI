@@ -26,6 +26,7 @@ const RUNTIME_SYSTEM_SCRIPTS := {
 	"police_pursuit": preload("res://scripts/world/police_pursuit.gd"),
 	"traffic_spawn_budget": preload("res://scripts/world/traffic_spawn_budget.gd"),
 	"vehicle_garage": preload("res://scripts/world/vehicle_garage.gd"),
+	"vehicle_service_manager": preload("res://scripts/world/vehicle_service_manager.gd"),
 	"vehicle_fuel": preload("res://scripts/world/vehicle_fuel.gd"),
 	"vehicle_customization": preload("res://scripts/world/vehicle_customization.gd"),
 	"vehicle_interaction": preload("res://scripts/world/vehicle_interaction.gd"),
@@ -201,6 +202,9 @@ func _connect_gameplay_signals() -> void:
 	for actor in get_tree().get_nodes_in_group("interactables"):
 		if actor.has_signal("activated"):
 			actor.connect("activated", Callable(self, "_on_world_interaction"))
+	for vehicle in get_tree().get_nodes_in_group("drivable_vehicles"):
+		if vehicle.has_signal("condition_changed"):
+			vehicle.connect("condition_changed", Callable(self, "_on_vehicle_condition_changed"))
 
 
 func _on_world_interaction(action_id: String) -> void:
@@ -211,6 +215,8 @@ func _on_world_interaction(action_id: String) -> void:
 			_exit_market_interior()
 		"market_shop":
 			_open_market_shop()
+		"harbor_vehicle_service":
+			_service_harbor_vehicle()
 		"claire":
 			if int(_missions.get("mission_stage")) == 7:
 				var shop: RefCounted = get_runtime_system("shop_inventory")
@@ -244,6 +250,54 @@ func _on_world_interaction(action_id: String) -> void:
 			return
 		_:
 			_missions.call("handle_interaction", action_id)
+
+
+func _service_harbor_vehicle() -> void:
+	if _player == null or _missions == null or _hud == null or _world == null:
+		return
+	if _player.call("get_driven_vehicle") != null:
+		_hud.call("show_notification", "اخرج من السيارة قبل طلب خدمة الإصلاح.")
+		return
+	var bay_position: Vector3 = _world.call("get_vehicle_service_bay_position")
+	var nearest_vehicle: Node3D
+	var nearest_distance := 6.0
+	for candidate in get_tree().get_nodes_in_group("drivable_vehicles"):
+		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		var vehicle := candidate as Node3D
+		var distance := Vector2(vehicle.global_position.x - bay_position.x, vehicle.global_position.z - bay_position.z).length()
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_vehicle = vehicle
+	if nearest_vehicle == null:
+		_hud.call("show_notification", "أوقف السيارة داخل موقف Harbor Auto Service أولاً.")
+		return
+
+	var service_manager: RefCounted = get_runtime_system("vehicle_service_manager")
+	var wallet := int(_missions.call("get_wallet"))
+	var result: Dictionary = service_manager.call("repair_vehicle", nearest_vehicle, wallet)
+	if not bool(result.get("ok", false)):
+		match str(result.get("reason", "")):
+			"no_repair_needed":
+				_hud.call("show_notification", "السيارة في حالة ممتازة ولا تحتاج إلى إصلاح.")
+			"insufficient_funds":
+				_hud.call("show_notification", "رصيدك لا يكفي لإصلاح السيارة.")
+			"unsupported_vehicle":
+				_hud.call("show_notification", "هذه المركبة لا تدعم خدمة الورشة بعد.")
+			_:
+				_hud.call("show_notification", "تعذّر إتمام خدمة الإصلاح.")
+		return
+
+	var wallet_after := int(result.get("wallet_after", wallet))
+	if not bool(_missions.call("set_wallet_balance", wallet_after, "harbor_vehicle_service")):
+		nearest_vehicle.call("restore_damage", result.get("previous_damage", {}))
+		_hud.call("show_notification", "فشلت معاملة الإصلاح؛ أُعيدت حالة السيارة دون خصم المال.")
+		return
+	_save_game_state(true)
+	_hud.call(
+		"show_notification",
+		"تم إصلاح السيارة واستعادة %.0f نقطة سلامة مقابل $%d." % [float(result.get("restored", 0.0)), int(result.get("cost", 0))]
+	)
 
 
 func _is_player_inside_market() -> bool:
@@ -1027,11 +1081,14 @@ func _capture_game_state() -> Dictionary:
 		var vehicle_velocity := Vector3.ZERO
 		if vehicle is CharacterBody3D:
 			vehicle_velocity = (vehicle as CharacterBody3D).velocity
-		vehicles[vehicle_id] = {
+		var vehicle_record: Dictionary = {
 			"position": _vector3_to_array(vehicle.global_position),
 			"rotation": _vector3_to_array(vehicle.global_rotation),
 			"velocity": _vector3_to_array(vehicle_velocity)
 		}
+		if vehicle.has_method("get_damage_snapshot"):
+			vehicle_record["damage"] = vehicle.call("get_damage_snapshot")
+		vehicles[vehicle_id] = vehicle_record
 		if vehicle == active_vehicle:
 			active_vehicle_id = vehicle_id
 
@@ -1346,6 +1403,9 @@ func _restore_game_state() -> bool:
 				vehicle.global_rotation = _vector3_from_array(saved_vehicle.get("rotation", []), vehicle.global_rotation)
 				if vehicle is CharacterBody3D:
 					(vehicle as CharacterBody3D).velocity = _vector3_from_array(saved_vehicle.get("velocity", []), Vector3.ZERO)
+				if saved_vehicle.has("damage") and vehicle.has_method("restore_damage"):
+					if not bool(vehicle.call("restore_damage", saved_vehicle.get("damage"))):
+						push_warning("The saved damage state for vehicle '%s' was invalid; default condition was retained." % vehicle_id)
 
 	var active_vehicle_id := str(payload.get("active_vehicle_id", ""))
 	if not active_vehicle_id.is_empty():
@@ -1403,6 +1463,11 @@ func _vector3_from_array(value: Variant, fallback: Vector3) -> Vector3:
 
 func _is_safe_world_position(value: Vector3) -> bool:
 	return absf(value.x) <= 256.0 and absf(value.y) <= 100.0 and absf(value.z) <= 128.0
+
+
+func _on_vehicle_condition_changed(_snapshot: Dictionary) -> void:
+	if not _is_restoring_game_state:
+		_save_game_state(true)
 
 
 func _on_vehicle_state_changed(is_driving: bool, vehicle_name: String) -> void:
