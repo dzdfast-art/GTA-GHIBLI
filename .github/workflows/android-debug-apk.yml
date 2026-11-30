@@ -213,6 +213,22 @@ jobs:
       - name: Prepare emulator smoke output directory
         run: mkdir -p build/android-smoke
 
+      - name: Enable KVM or permit TCG software emulation
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+            sudo udevadm control --reload-rules || true
+            sudo udevadm trigger --name-match=kvm || true
+          fi
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM is available; Android Emulator can use hardware acceleration."
+          else
+            echo "KVM is unavailable; enabling Android Emulator TCG software emulation."
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          fi
+
       - name: Run Android emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -223,7 +239,7 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu auto -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
           script: bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-qa-x86_64.apk org.gtaghibli.game build/android-smoke
 
       - name: Upload emulator screenshot and logcat evidence
