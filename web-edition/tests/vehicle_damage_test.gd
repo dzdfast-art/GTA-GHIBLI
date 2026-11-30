@@ -30,7 +30,26 @@ func _run() -> void:
 	if bool(model.call("apply_impact", -1.0).get("valid", true)):
 		_fail("Negative impact speed was accepted.")
 		return
-	print("PASS: collision threshold, damage scaling, repair and disabled state.")
+	var saved_damage: Dictionary = model.call("snapshot")
+	var restored_model = script.new()
+	if not bool(restored_model.call("restore", saved_damage)) or absf(float(restored_model.get("durability")) - float(model.get("durability"))) > 0.01:
+		_fail("Vehicle damage snapshot did not restore the exact durability state.")
+		return
+	if bool(restored_model.call("restore", {"durability": -1.0, "max_durability": 100.0, "impact_threshold": 4.0, "damage_per_speed": 2.5})):
+		_fail("An invalid vehicle damage snapshot was accepted.")
+		return
+	var car_script = load("res://scripts/vehicles/car_controller.gd")
+	var car = car_script.new()
+	var car_impact: Dictionary = car.call("apply_impact", 10.0)
+	if absf(float(car_impact.get("damage", 0.0)) - 15.0) > 0.01 or absf(float(car.call("get_condition_ratio")) - 0.85) > 0.001:
+		_fail("The live sedan did not apply its collision damage model.")
+		return
+	var car_snapshot: Dictionary = car.call("get_damage_snapshot")
+	var restored_car = car_script.new()
+	if not bool(restored_car.call("restore_damage", car_snapshot)) or absf(float(restored_car.call("get_condition_ratio")) - 0.85) > 0.001:
+		_fail("The live sedan damage state did not survive snapshot restoration.")
+		return
+	print("PASS: collision damage, disabled state, validated snapshots and live sedan condition.")
 	quit(0)
 
 func _fail(message: String) -> void:
