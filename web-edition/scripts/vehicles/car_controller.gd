@@ -34,6 +34,10 @@ func get_save_id() -> String:
 	return "harbor_sedan"
 
 
+func get_service_footprint_half_extents() -> Vector2:
+	return Vector2(1.0, 1.9)
+
+
 func get_damage_snapshot() -> Dictionary:
 	return _damage_model.call("snapshot")
 

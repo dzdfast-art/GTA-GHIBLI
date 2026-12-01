@@ -46,7 +46,13 @@ func _run() -> void:
 		_fail("An underfunded repair changed vehicle condition or wallet balance.")
 		return
 
-	missions.call("set_wallet_balance", 350, "vehicle_service_outside_test")
+	missions.call("set_wallet_balance", 350, "vehicle_service_edge_test")
+	car.global_position = bay_position + Vector3(4.5, 0.0, 0.0)
+	game.call("_service_harbor_vehicle")
+	if absf(float(car.call("get_condition_ratio")) - 0.85) > 0.001 or int(missions.call("get_wallet")) != 350:
+		_fail("The garage repaired a vehicle whose full footprint extended beyond the marked service bay.")
+		return
+
 	car.global_position = Vector3(0.0, 0.0, 0.0)
 	game.call("_service_harbor_vehicle")
 	if absf(float(car.call("get_condition_ratio")) - 0.85) > 0.001 or int(missions.call("get_wallet")) != 350:
@@ -60,7 +66,7 @@ func _run() -> void:
 		_fail("The service terminal repaired a vehicle while the player was still driving.")
 		return
 
-	print("PASS: the live garage repairs only a parked nearby vehicle, charges once, rejects insufficient funds and requires the player to exit.")
+	print("PASS: the live garage requires the full vehicle footprint inside the marked bay, charges once, rejects insufficient funds and requires the player to exit.")
 	game.queue_free()
 	await process_frame
 	quit(0)

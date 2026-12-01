@@ -260,17 +260,19 @@ func _service_harbor_vehicle() -> void:
 		return
 	var bay_position: Vector3 = _world.call("get_vehicle_service_bay_position")
 	var nearest_vehicle: Node3D
-	var nearest_distance := 6.0
+	var nearest_distance := INF
 	for candidate in get_tree().get_nodes_in_group("drivable_vehicles"):
 		if not candidate is Node3D or not is_instance_valid(candidate):
 			continue
 		var vehicle := candidate as Node3D
+		if not bool(_world.call("is_vehicle_inside_service_bay", vehicle)):
+			continue
 		var distance := Vector2(vehicle.global_position.x - bay_position.x, vehicle.global_position.z - bay_position.z).length()
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest_vehicle = vehicle
 	if nearest_vehicle == null:
-		_hud.call("show_notification", "أوقف السيارة داخل موقف Harbor Auto Service أولاً.")
+		_hud.call("show_notification", "أوقف السيارة بالكامل داخل موقف Harbor Auto Service أولاً.")
 		return
 
 	var service_manager: RefCounted = get_runtime_system("vehicle_service_manager")

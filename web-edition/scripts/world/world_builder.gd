@@ -3,6 +3,8 @@ class_name GhibliWorldBuilder
 
 const INTERACTABLE_SCRIPT = preload("res://scripts/world/interactable.gd")
 const CAR_SCRIPT = preload("res://scripts/vehicles/car_controller.gd")
+const VEHICLE_SERVICE_BAY_HALF_EXTENTS := Vector2(5.0, 4.0)
+const VEHICLE_SERVICE_BAY_EDGE_CLEARANCE := 0.1
 
 const REGION_NAMES := [
 	"Harbor City",
@@ -108,6 +110,33 @@ func get_points_of_interest() -> Array[Dictionary]:
 
 func get_vehicle_service_bay_position() -> Vector3:
 	return Vector3(-88.0, 0.0, 26.0)
+
+
+func is_vehicle_inside_service_bay(vehicle: Node3D) -> bool:
+	if vehicle == null or not is_instance_valid(vehicle) or not vehicle.has_method("get_service_footprint_half_extents"):
+		return false
+	var footprint_value: Variant = vehicle.call("get_service_footprint_half_extents")
+	if not footprint_value is Vector2:
+		return false
+	var footprint: Vector2 = footprint_value
+	if not is_finite(footprint.x) or not is_finite(footprint.y) or footprint.x <= 0.0 or footprint.y <= 0.0:
+		return false
+
+	var relative_transform: Transform3D = global_transform.affine_inverse() * vehicle.global_transform
+	var relative_basis: Basis = relative_transform.basis.orthonormalized()
+	var projected_half_width := footprint.x * absf(relative_basis.x.x) + footprint.y * absf(relative_basis.z.x)
+	var projected_half_depth := footprint.x * absf(relative_basis.x.z) + footprint.y * absf(relative_basis.z.z)
+	var available_half_width := VEHICLE_SERVICE_BAY_HALF_EXTENTS.x - projected_half_width - VEHICLE_SERVICE_BAY_EDGE_CLEARANCE
+	var available_half_depth := VEHICLE_SERVICE_BAY_HALF_EXTENTS.y - projected_half_depth - VEHICLE_SERVICE_BAY_EDGE_CLEARANCE
+	var offset := relative_transform.origin - get_vehicle_service_bay_position()
+	if absf(offset.y) > 0.75:
+		return false
+	return (
+		available_half_width >= 0.0
+		and available_half_depth >= 0.0
+		and absf(offset.x) <= available_half_width
+		and absf(offset.z) <= available_half_depth
+	)
 
 
 func get_repair_station_definitions() -> Array[Dictionary]:
@@ -861,7 +890,7 @@ func _create_vehicle_service_garage() -> void:
 	garage.add_child(floor_body)
 	var floor_mesh := MeshInstance3D.new()
 	var floor_box := BoxMesh.new()
-	floor_box.size = Vector3(10.0, 0.3, 8.0)
+	floor_box.size = Vector3(VEHICLE_SERVICE_BAY_HALF_EXTENTS.x * 2.0, 0.3, VEHICLE_SERVICE_BAY_HALF_EXTENTS.y * 2.0)
 	floor_mesh.mesh = floor_box
 	floor_mesh.material_override = _make_material(Color(0.28, 0.31, 0.34))
 	floor_body.add_child(floor_mesh)
