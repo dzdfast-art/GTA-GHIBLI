@@ -33,25 +33,36 @@ adb install -r "$APK_PATH" 2>&1 | tee "$OUTPUT_DIR/install.txt"
 adb shell am force-stop "$PACKAGE_NAME" || true
 adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1 2>&1 | tee "$OUTPUT_DIR/launch.txt"
 
-get_app_pid() {
-  local raw_pid
-  raw_pid="$(adb shell pidof "$PACKAGE_NAME" 2>/dev/null || true)"
-  printf '%s' "$raw_pid" | tr -d '\r' | awk '{print $1}'
+get_app_pids() {
+  local raw_pids
+  raw_pids="$(adb shell pidof "$PACKAGE_NAME" 2>/dev/null || true)"
+  printf '%s\n' "$raw_pids" | tr -d '\r' | tr ' ' '\n' | awk '/^[0-9]+$/ {print}' | sort -n -u
 }
 
-app_pid=""
+get_app_pid() {
+  get_app_pids | head -n 1
+}
+
+app_pids_initial=""
 for attempt in $(seq 1 60); do
-  app_pid="$(get_app_pid)"
-  if [[ -n "$app_pid" ]]; then
+  app_pids_initial="$(get_app_pids)"
+  if [[ -n "$app_pids_initial" ]]; then
     break
   fi
   sleep 1
 done
-if [[ -z "$app_pid" ]]; then
+if [[ -z "$app_pids_initial" ]]; then
   adb logcat -d > "$OUTPUT_DIR/logcat-no-process.txt" || true
   echo "FAIL: GTA GHIBLI process did not stay alive after launch." >&2
   exit 1
 fi
+app_pid="$(printf '%s\n' "$app_pids_initial" | head -n 1)"
+if [[ ! "$app_pid" =~ ^[0-9]+$ ]]; then
+  adb logcat -d > "$OUTPUT_DIR/logcat-invalid-pid.txt" || true
+  echo "FAIL: Android returned an invalid GTA GHIBLI PID." >&2
+  exit 1
+fi
+printf '%s\n' "$app_pids_initial" > "$OUTPUT_DIR/initial-pids.txt"
 
 # Wait for Android's delayed first-run immersive-mode confirmation and dismiss it.
 dialog_found="false"
@@ -93,13 +104,28 @@ if [[ "$dialog_found" == "true" ]]; then
   fi
 fi
 
-sleep 20
+# Poll the entire process set throughout observation. The original main PID
+# must remain alive; additional package processes are recorded, not mistaken
+# for a restart merely because pidof returns more than one PID.
+for attempt in $(seq 1 20); do
+  current_pids="$(get_app_pids)"
+  if [[ -z "$current_pids" ]] || ! grep -qx "$app_pid" <<< "$current_pids"; then
+    printf '%s\n' "$current_pids" > "$OUTPUT_DIR/pids-at-failure.txt"
+    adb logcat -d > "$OUTPUT_DIR/logcat-process-exit.txt" || true
+    echo "FAIL: GTA GHIBLI main process PID $app_pid disappeared during observation." >&2
+    exit 1
+  fi
+  sleep 1
+done
+app_pids_final="$(get_app_pids)"
 app_pid_after_wait="$(get_app_pid)"
-if [[ -z "$app_pid_after_wait" ]]; then
+if [[ -z "$app_pid_after_wait" ]] || [[ ! "$app_pid_after_wait" =~ ^[0-9]+$ ]] || ! grep -qx "$app_pid" <<< "$app_pids_final"; then
+  printf '%s\n' "$app_pids_final" > "$OUTPUT_DIR/final-pids.txt"
   adb logcat -d > "$OUTPUT_DIR/logcat-process-exit.txt" || true
-  echo "FAIL: GTA GHIBLI exited during the 20-second runtime observation." >&2
+  echo "FAIL: GTA GHIBLI main process changed or exited during runtime observation." >&2
   exit 1
 fi
+printf '%s\n' "$app_pids_final" > "$OUTPUT_DIR/final-pids.txt"
 
 adb shell dumpsys activity activities > "$OUTPUT_DIR/activities.txt"
 if ! grep -E 'mResumedActivity|topResumedActivity' "$OUTPUT_DIR/activities.txt" | grep -Fq "$PACKAGE_NAME"; then
