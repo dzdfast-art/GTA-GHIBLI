@@ -56,7 +56,7 @@ if [[ -z "$app_pids_initial" ]]; then
   echo "FAIL: GTA GHIBLI process did not stay alive after launch." >&2
   exit 1
 fi
-app_pid="$(printf '%s\n' "$app_pids_initial" | head -n 1)"
+app_pid="$(printf '%s\n' "$app_pids_initial" | sed -n '1p')"
 if [[ ! "$app_pid" =~ ^[0-9]+$ ]]; then
   adb logcat -d > "$OUTPUT_DIR/logcat-invalid-pid.txt" || true
   echo "FAIL: Android returned an invalid GTA GHIBLI PID." >&2
