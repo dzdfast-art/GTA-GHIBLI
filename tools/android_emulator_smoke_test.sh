@@ -104,6 +104,31 @@ if [[ "$dialog_found" == "true" ]]; then
   fi
 fi
 
+# Require proof that the main gameplay scene reached its first rendered frame.
+# A live PID or colorful screenshot alone can be the Godot splash screen or an ANR dialog.
+main_ready="false"
+for attempt in $(seq 1 180); do
+  adb logcat -d --pid="$app_pid" > "$OUTPUT_DIR/app-logcat-readiness.txt" || true
+  if grep -Fq "GTA_GHIBLI_MAIN_READY" "$OUTPUT_DIR/app-logcat-readiness.txt"; then
+    main_ready="true"
+    break
+  fi
+  current_pids="$(get_app_pids)"
+  if [[ -z "$current_pids" ]] || ! grep -qx "$app_pid" <<< "$current_pids"; then
+    adb logcat -d > "$OUTPUT_DIR/logcat-before-game-ready.txt" || true
+    echo "FAIL: GTA GHIBLI process exited before gameplay readiness." >&2
+    exit 1
+  fi
+  sleep 1
+done
+if [[ "$main_ready" != "true" ]]; then
+  adb logcat -d > "$OUTPUT_DIR/logcat-game-not-ready.txt" || true
+  adb shell uiautomator dump /sdcard/gta-ghibli-not-ready.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/gta-ghibli-not-ready.xml "$OUTPUT_DIR/window-not-ready.xml" >/dev/null 2>&1 || true
+  echo "FAIL: GTA_GHIBLI_MAIN_READY was not observed within 180 seconds." >&2
+  exit 1
+fi
+
 # Poll the entire process set throughout observation. The original main PID
 # must remain alive; additional package processes are recorded, not mistaken
 # for a restart merely because pidof returns more than one PID.
@@ -130,6 +155,13 @@ printf '%s\n' "$app_pids_final" > "$OUTPUT_DIR/final-pids.txt"
 adb shell dumpsys activity activities > "$OUTPUT_DIR/activities.txt"
 if ! grep -E 'mResumedActivity|topResumedActivity' "$OUTPUT_DIR/activities.txt" | grep -Fq "$PACKAGE_NAME"; then
   echo "FAIL: GTA GHIBLI is not the resumed foreground activity." >&2
+  exit 1
+fi
+adb shell uiautomator dump /sdcard/gta-ghibli-runtime-window.xml >/dev/null 2>&1 || true
+adb pull /sdcard/gta-ghibli-runtime-window.xml "$OUTPUT_DIR/runtime-window.xml" >/dev/null 2>&1 || true
+if [[ -s "$OUTPUT_DIR/runtime-window.xml" ]] && grep -Eiq 'not responding|close app|wait for app|process .* isn.t responding' "$OUTPUT_DIR/runtime-window.xml"; then
+  adb logcat -d > "$OUTPUT_DIR/logcat-anr-dialog.txt" || true
+  echo "FAIL: Android ANR dialog is visible instead of the game." >&2
   exit 1
 fi
 
