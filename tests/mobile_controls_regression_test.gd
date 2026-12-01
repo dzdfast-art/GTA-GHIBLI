@@ -310,6 +310,17 @@ func _run_mobile_controls_test() -> void:
 		_fail("Focus loss left the joystick movement or touch captured.")
 		return
 
+	# Mobile HUD focus loss must release button actions as well as joystick movement.
+	controls.call("_press_action", &"attack")
+	controls.call("_press_action", &"jump")
+	if not Input.is_action_pressed(&"attack") or not Input.is_action_pressed(&"jump"):
+		_fail("The mobile action buttons did not activate before focus-loss test.")
+		return
+	controls.call("_notification", NOTIFICATION_APPLICATION_FOCUS_OUT)
+	if Input.is_action_pressed(&"attack") or Input.is_action_pressed(&"jump"):
+		_fail("Application focus loss left a mobile action button pressed.")
+		return
+
 	# Transition while steering must release all old-mode actions.
 	controls.call("set_bicycle_mode", true)
 	var bike_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
@@ -317,8 +328,10 @@ func _run_mobile_controls_test() -> void:
 	if not Input.is_action_pressed(&"bike_steer_left"):
 		_fail("Bicycle analog steering did not activate.")
 		return
+	controls.call("_press_action", &"bike_pedal")
+	controls.call("_press_action", &"bike_brake")
 	controls.call("set_vehicle_mode", true)
-	if Input.is_action_pressed(&"bike_steer_left") or Input.is_action_pressed(&"ui_left") or Input.is_action_pressed(&"ui_up"):
+	if Input.is_action_pressed(&"bike_steer_left") or Input.is_action_pressed(&"bike_pedal") or Input.is_action_pressed(&"bike_brake") or Input.is_action_pressed(&"ui_left") or Input.is_action_pressed(&"ui_up"):
 		_fail("Bicycle-to-car transition left a steering or movement action pressed.")
 		return
 	controls.call("set_vehicle_mode", false)
