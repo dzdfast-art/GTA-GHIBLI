@@ -714,3 +714,61 @@ Next: expand the physical relay stations into a reusable world-interaction/repai
 | 4 GB unique Web content | NOT REACHED | No filler or duplicate files counted |
 
 Next: build another original repairable world object or mission chapter only when its location, interaction, state transitions, failure/success behavior and save/reload tests are present. Continue replacing blockout art with original, licensed assets.
+
+
+---
+
+## Authoritative Web update — 2026-12-01 — vehicle damage and Harbor Auto Service (PR #125; verified)
+
+### Repository and branch state
+- Main remained at `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`; this run did not write to main.
+- PR #125: https://github.com/dzdfast-art/GTA-GHIBLI/pull/125 — Draft/open/unmerged. Branch `feature/web-harbor-vehicle-service-20261130`, verified head `a05308750dd1876bd6095b9ddedd9a1714450e94`, stacked on PR #124 head `f9bc57098628fa55ce727e3b69866520c99d9b56`.
+- PR #35 was already merged on 2026-11-22 before this run; this run did not merge it. The original clean-start branch is now a historical branch at `9cdcec813aa874532e9c4c5d3113f967a9a0a26a`.
+- Gameplay changes remain under `web-edition/**`; the only non-game change in this increment is the Web CI test-isolation step.
+
+### Change summary
+- Connected the validated vehicle damage model to the actual starter sedan. Collision impacts reduce durability; zero durability disables propulsion; damage snapshots are validated and restored.
+- Included the sedan damage snapshot in the live-game autosave beside its transform and active-vehicle state.
+- Added the original procedural Harbor Auto Service bay, road-connected POI and in-world service terminal.
+- Repair now requires the player to be on foot and the entire sedan footprint to fit inside the marked bay with 0.1 m edge clearance. The bay test uses the sedan's declared 1.0 m half-width and 1.9 m half-length, including rotated-footprint projection.
+- Repair costs $2 per missing durability point. Insufficient funds do not mutate the vehicle, a fully repaired car is not charged again, and a failed wallet settlement restores the previous damage snapshot.
+- Added live-world coverage for successful repair, repeated service, insufficient funds, a vehicle near but outside the bay edge, a vehicle outside the bay and service rejection while the player is driving.
+- Isolated each headless GDScript test's `HOME` and XDG data/config/cache roots. This prevents one test's `user://` autosave from changing another test's initial world state; the Mission/vehicle tests now run independently rather than depending on test order.
+- No new external model, texture, audio or third-party asset was introduced. The garage is generated from original Godot primitive meshes/materials and remains listed in the asset register.
+
+### Validation on the exact head SHA above
+- Godot 4.7 stable import: **PASS**.
+- Project/mission/cast JSON and research helper validation: **PASS**.
+- GDScript regression suite: **66 tests PASS**, with runtime-error detection enabled.
+- Web export: **PASS**; index.html, JavaScript, WebAssembly and PCK were present; CI-only save-probe content was excluded from the normal game PCK.
+- Chromium 140.0.7339.16 on localhost: **PASS**; WebGL 2 canvas initialized at 1280×720; WASD, right-mouse drag and M input events were delivered; no external requests or browser runtime errors.
+- Live-game persistence: **PASS** for same-origin page reload and separate Chromium process restart using the same persistent profile. The selected player, mission, vehicle condition/transform, inventory, NPC and world state were restored.
+- IndexedDB-unavailable test: **PASS**; the game remained playable in the active page session, Godot reported non-persistent `user://`, and the HUD made no durable-save claim.
+- Temporary autosave cleanup: **PASS**; primary, backup, temporary and recovery paths were verified absent after the browser tests.
+- Web CI PR run [46615612761](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615612761): **PASS**. Push run [46615604535](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615604535): **PASS**. Security Audit [46615612707](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615612707): **PASS**.
+- The Web CI run uploaded **no Web artifact**. The temporary export and ZIP were removed by the cleanup step. The separate security workflow retained its SARIF diagnostic report; it is not a game build or Web download.
+
+### Exact content measurements
+- Tracked `web-edition/` source: **149 files**, **401,742 bytes** total.
+- Unique tracked file contents: **149**, **401,742 bytes** (**0.383 MiB**). No duplicate file contents were excluded.
+- Temporary Web export: **8 files**, **40,051,840 bytes** (**40.052 MB / 38.196 MiB**).
+- Deterministic compressed Web ZIP: **10,336,879 bytes** (**10.337 MB / 9.858 MiB**).
+- ZIP SHA-256: `d45219718061534860f8dc5eeaedccaccd71de51684515e0293447446afe26e4`.
+- Reproducibility check: **PASS**; two archives created in the same CI run had identical hashes.
+- The long-term 4 GB unique-content goal remains **NOT REACHED**. These measurements include only tracked Web source and the temporary Web export; they do not count APKs, Git internals, caches or public artifacts.
+
+### System status after PR #125
+| System | Status | Evidence / limit |
+|---|---|---|
+| Sedan collision damage and disabled state | **TESTED** | Impact threshold, damage scaling, repair, validated snapshots and live sedan condition |
+| Harbor Auto Service interaction | **TESTED** | On-foot use, full vehicle-footprint bay bounds, $2/durability settlement, insufficient funds, no-charge repeat and out-of-bay rejection |
+| Vehicle condition save/restore | **TESTED — selected state** | Browser page reload and same-profile process restart restore sedan damage and transform |
+| Vehicle classes | **PARTIALLY IMPLEMENTED** | One starter sedan; future classes still require complete physics, handling, collision, controls, entry/exit, camera and sound |
+| Four-region world, roads and interiors | **PARTIALLY IMPLEMENTED** | Small connected prototype grid and eight POIs; final terrain, bridges, streaming, complete road network and most interiors remain open |
+| Chromium WebGL 2 delivery | **TESTED** | Localhost only; Firefox/Safari remain **NOT VERIFIED** |
+| 4 GB unique Web content | **NOT REACHED** | Exact measurements above; no filler or duplicate files counted |
+
+### Remaining limits and next technical increment
+The workshop is a first service pass for the starter sedan, not a general multi-vehicle service network. The world still uses blockout geometry and a small road graph; final authored buildings/interiors, terrain transitions, streaming, finished character rigs, full campaign, complete traffic/police behavior, combat depth, additional vehicle classes, original audio and expressive Arabic voice acting remain incomplete. Human visual review and Firefox/Safari acceptance remain **NOT VERIFIED**.
+
+Next: expand the actual Harbor City street/building footprint and a collision-backed enterable interior using original geometry, then connect that location to the road graph and map. Do not add another vehicle class until its handling, collision, entry/exit, camera and audio contracts have measurable regression coverage.
