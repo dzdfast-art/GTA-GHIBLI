@@ -722,7 +722,7 @@ Next: build another original repairable world object or mission chapter only whe
 
 ### Repository and branch state
 - Main remained at `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`; this run did not write to main.
-- PR #125: https://github.com/dzdfast-art/GTA-GHIBLI/pull/125 — Draft/open/unmerged. Branch `feature/web-harbor-vehicle-service-20261130`, verified head `11e766fc57fc2de2b3bdd8aa3b7f16a5dcef83b2`, stacked on PR #124 head `f9bc57098628fa55ce727e3b69866520c99d9b56`.
+- PR #125: https://github.com/dzdfast-art/GTA-GHIBLI/pull/125 — Draft/open/unmerged. Branch `feature/web-harbor-vehicle-service-20261130`, verified tested gameplay head `dc1e2817433ac8e41eb35dd017e01662a5ba383d` (the subsequent status-ledger correction changes no game files), stacked on PR #124 head `f9bc57098628fa55ce727e3b69866520c99d9b56`.
 - PR #35 was already merged on 2026-11-22 before this run; this run did not merge it. The original clean-start branch is now a historical branch at `9cdcec813aa874532e9c4c5d3113f967a9a0a26a`.
 - Gameplay changes remain under `web-edition/**`; the only non-game change in this increment is the Web CI test-isolation step.
 
@@ -745,15 +745,15 @@ Next: build another original repairable world object or mission chapter only whe
 - Live-game persistence: **PASS** for same-origin page reload and separate Chromium process restart using the same persistent profile. The selected player, mission, vehicle condition/transform, inventory, NPC and world state were restored.
 - IndexedDB-unavailable test: **PASS**; the game remained playable in the active page session, Godot reported non-persistent `user://`, and the HUD made no durable-save claim.
 - Temporary autosave cleanup: **PASS**; primary, backup, temporary and recovery paths were verified absent after the browser tests.
-- Web CI PR run [46616347844](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616347844): **PASS**. Push run [46616335519](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616335519): **PASS**. Security Audit [46616347770](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616347770): **PASS**.
+- Web CI PR run [46616970601](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616970601): **PASS**. Push run [46616957102](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616957102): **PASS**. Security Audit [46616970619](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616970619): **PASS**.
 - The Web CI run uploaded **no Web artifact**. The temporary export and ZIP were removed by the cleanup step. The separate security workflow retained its SARIF diagnostic report; it is not a game build or Web download.
 
 ### Exact content measurements
 - Tracked `web-edition/` source: **149 files**, **401,811 bytes** total.
 - Unique tracked file contents: **149**, **401,811 bytes** (**0.383 MiB**). No duplicate file contents were excluded.
 - Temporary Web export: **8 files**, **40,051,840 bytes** (**40.052 MB / 38.196 MiB**).
-- Deterministic compressed Web ZIP: **10,336,880 bytes** (**10.337 MB / 9.858 MiB**).
-- ZIP SHA-256: `1d6738e56dedb17dba82340675ed10d051bd4d9c5a56290ffdb24d803d32a2aa`.
+- Deterministic compressed Web ZIP: **10,336,882 bytes** (**10.337 MB / 9.858 MiB**).
+- ZIP SHA-256: `f67ac07c095cfe8910d6b22545c6dc824484cbf972dde94739aa31c4c2a86266`.
 - Reproducibility check: **PASS**; two archives created in the same CI run had identical hashes.
 - The long-term 4 GB unique-content goal remains **NOT REACHED**. These measurements include only tracked Web source and the temporary Web export; they do not count APKs, Git internals, caches or public artifacts.
 
