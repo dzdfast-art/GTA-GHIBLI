@@ -722,7 +722,7 @@ Next: build another original repairable world object or mission chapter only whe
 
 ### Repository and branch state
 - Main remained at `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`; this run did not write to main.
-- PR #125: https://github.com/dzdfast-art/GTA-GHIBLI/pull/125 — Draft/open/unmerged. Branch `feature/web-harbor-vehicle-service-20261130`, verified head `a05308750dd1876bd6095b9ddedd9a1714450e94`, stacked on PR #124 head `f9bc57098628fa55ce727e3b69866520c99d9b56`.
+- PR #125: https://github.com/dzdfast-art/GTA-GHIBLI/pull/125 — Draft/open/unmerged. Branch `feature/web-harbor-vehicle-service-20261130`, verified head `11e766fc57fc2de2b3bdd8aa3b7f16a5dcef83b2`, stacked on PR #124 head `f9bc57098628fa55ce727e3b69866520c99d9b56`.
 - PR #35 was already merged on 2026-11-22 before this run; this run did not merge it. The original clean-start branch is now a historical branch at `9cdcec813aa874532e9c4c5d3113f967a9a0a26a`.
 - Gameplay changes remain under `web-edition/**`; the only non-game change in this increment is the Web CI test-isolation step.
 
@@ -730,7 +730,7 @@ Next: build another original repairable world object or mission chapter only whe
 - Connected the validated vehicle damage model to the actual starter sedan. Collision impacts reduce durability; zero durability disables propulsion; damage snapshots are validated and restored.
 - Included the sedan damage snapshot in the live-game autosave beside its transform and active-vehicle state.
 - Added the original procedural Harbor Auto Service bay, road-connected POI and in-world service terminal.
-- Repair now requires the player to be on foot and the entire sedan footprint to fit inside the marked bay with 0.1 m edge clearance. The bay test uses the sedan's declared 1.0 m half-width and 1.9 m half-length, including rotated-footprint projection.
+- Repair now requires the player to be on foot and the entire sedan footprint to fit inside the marked bay with 0.1 m edge clearance. The implementation projects the sedan's declared 1.0 m half-width and 1.9 m half-length through its yaw. The current regression checks a vehicle near the bay edge in its default orientation; a dedicated rotated-parking regression remains to be added.
 - Repair costs $2 per missing durability point. Insufficient funds do not mutate the vehicle, a fully repaired car is not charged again, and a failed wallet settlement restores the previous damage snapshot.
 - Added live-world coverage for successful repair, repeated service, insufficient funds, a vehicle near but outside the bay edge, a vehicle outside the bay and service rejection while the player is driving.
 - Isolated each headless GDScript test's `HOME` and XDG data/config/cache roots. This prevents one test's `user://` autosave from changing another test's initial world state; the Mission/vehicle tests now run independently rather than depending on test order.
@@ -745,15 +745,15 @@ Next: build another original repairable world object or mission chapter only whe
 - Live-game persistence: **PASS** for same-origin page reload and separate Chromium process restart using the same persistent profile. The selected player, mission, vehicle condition/transform, inventory, NPC and world state were restored.
 - IndexedDB-unavailable test: **PASS**; the game remained playable in the active page session, Godot reported non-persistent `user://`, and the HUD made no durable-save claim.
 - Temporary autosave cleanup: **PASS**; primary, backup, temporary and recovery paths were verified absent after the browser tests.
-- Web CI PR run [46615612761](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615612761): **PASS**. Push run [46615604535](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615604535): **PASS**. Security Audit [46615612707](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615612707): **PASS**.
+- Web CI PR run [46616347844](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616347844): **PASS**. Push run [46616335519](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616335519): **PASS**. Security Audit [46616347770](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616347770): **PASS**.
 - The Web CI run uploaded **no Web artifact**. The temporary export and ZIP were removed by the cleanup step. The separate security workflow retained its SARIF diagnostic report; it is not a game build or Web download.
 
 ### Exact content measurements
-- Tracked `web-edition/` source: **149 files**, **401,742 bytes** total.
-- Unique tracked file contents: **149**, **401,742 bytes** (**0.383 MiB**). No duplicate file contents were excluded.
+- Tracked `web-edition/` source: **149 files**, **401,811 bytes** total.
+- Unique tracked file contents: **149**, **401,811 bytes** (**0.383 MiB**). No duplicate file contents were excluded.
 - Temporary Web export: **8 files**, **40,051,840 bytes** (**40.052 MB / 38.196 MiB**).
-- Deterministic compressed Web ZIP: **10,336,879 bytes** (**10.337 MB / 9.858 MiB**).
-- ZIP SHA-256: `d45219718061534860f8dc5eeaedccaccd71de51684515e0293447446afe26e4`.
+- Deterministic compressed Web ZIP: **10,336,880 bytes** (**10.337 MB / 9.858 MiB**).
+- ZIP SHA-256: `1d6738e56dedb17dba82340675ed10d051bd4d9c5a56290ffdb24d803d32a2aa`.
 - Reproducibility check: **PASS**; two archives created in the same CI run had identical hashes.
 - The long-term 4 GB unique-content goal remains **NOT REACHED**. These measurements include only tracked Web source and the temporary Web export; they do not count APKs, Git internals, caches or public artifacts.
 
