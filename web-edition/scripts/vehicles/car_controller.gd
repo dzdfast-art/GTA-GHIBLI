@@ -1,12 +1,18 @@
 extends CharacterBody3D
 class_name GhibliCarController
 
+signal condition_changed(snapshot: Dictionary)
+
+const DAMAGE_MODEL_SCRIPT: Script = preload("res://scripts/vehicles/vehicle_damage_model.gd")
+
 @export var max_speed: float = 22.0
 @export var acceleration: float = 12.0
 @export var braking_force: float = 24.0
 @export var steering_rate: float = 1.8
 
 var _is_driven: bool = false
+var _damage_model: RefCounted = DAMAGE_MODEL_SCRIPT.new()
+var _impact_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -28,21 +34,61 @@ func get_save_id() -> String:
 	return "harbor_sedan"
 
 
+func get_service_footprint_half_extents() -> Vector2:
+	return Vector2(1.0, 1.9)
+
+
+func get_damage_snapshot() -> Dictionary:
+	return _damage_model.call("snapshot")
+
+
+func restore_damage(snapshot_value: Variant) -> bool:
+	if not bool(_damage_model.call("restore", snapshot_value)):
+		return false
+	condition_changed.emit(get_damage_snapshot())
+	return true
+
+
+func get_condition_ratio() -> float:
+	return float(_damage_model.call("get_condition_ratio"))
+
+
+func apply_impact(relative_speed: float) -> Dictionary:
+	var result: Dictionary = _damage_model.call("apply_impact", relative_speed)
+	if float(result.get("damage", 0.0)) > 0.0:
+		condition_changed.emit(get_damage_snapshot())
+	return result
+
+
+func repair_to_full() -> float:
+	var maximum := float(_damage_model.get("max_durability"))
+	var restored := float(_damage_model.call("repair", maximum))
+	if restored > 0.0:
+		condition_changed.emit(get_damage_snapshot())
+	return restored
+
+
 func _physics_process(delta: float) -> void:
+	_impact_cooldown = maxf(0.0, _impact_cooldown - delta)
 	if not _is_driven:
 		velocity = Vector3.ZERO
 		return
 
 	var throttle := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
 	var steering := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
-	var brake_pressed := Input.is_action_pressed("vehicle_brake")
+	var disabled := bool(_damage_model.call("is_disabled"))
+	var brake_pressed := Input.is_action_pressed("vehicle_brake") or disabled
+	var condition_ratio := get_condition_ratio()
+	var effective_max_speed := max_speed * lerpf(0.35, 1.0, condition_ratio)
+	if disabled:
+		throttle = 0.0
 	var forward := -global_basis.z
 	var current_speed := velocity.dot(forward)
 
 	if brake_pressed:
 		current_speed = move_toward(current_speed, 0.0, braking_force * delta)
 	else:
-		current_speed = move_toward(current_speed, throttle * max_speed, acceleration * delta)
+		current_speed = move_toward(current_speed, throttle * effective_max_speed, acceleration * delta)
 
 	if absf(current_speed) > 0.25:
 		rotation.y -= steering * steering_rate * delta * signf(current_speed)
@@ -54,7 +100,25 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 	else:
 		velocity.y -= 18.0 * delta
+	var incoming_velocity := velocity
 	move_and_slide()
+	_apply_collision_damage(incoming_velocity)
+
+
+func _apply_collision_damage(incoming_velocity: Vector3) -> void:
+	if _impact_cooldown > 0.0 or get_slide_collision_count() == 0:
+		return
+	var strongest_impact := 0.0
+	for index in range(get_slide_collision_count()):
+		var collision := get_slide_collision(index)
+		var relative_velocity := incoming_velocity - collision.get_collider_velocity()
+		var impact_speed := absf(relative_velocity.dot(collision.get_normal()))
+		strongest_impact = maxf(strongest_impact, impact_speed)
+	if strongest_impact <= float(_damage_model.get("impact_threshold")):
+		return
+	var result: Dictionary = apply_impact(strongest_impact)
+	if float(result.get("damage", 0.0)) > 0.0:
+		_impact_cooldown = 0.65
 
 
 func _create_collision_and_visuals() -> void:

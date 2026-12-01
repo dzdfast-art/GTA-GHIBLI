@@ -408,3 +408,27 @@ These remain procedural props, not final authored art or audio. Browser persiste
 - The live countdown for Mission 005 continues while gameplay runs. Browser restoration checks therefore validate a positive remaining timer no greater than the saved 120-second value rather than requiring an exact frozen 120.00-second reading.
 - This is a persistent relay-state system, not yet a general vehicle-repair service. The world registry and relay lamps do not imply that car damage, vehicle repair, workshop services or repair costs are integrated.
 - The current tests remain selected-state coverage, not complete serialization of all future entities or full-game acceptance.
+
+---
+
+## Vehicle condition, collision damage and Harbor Auto Service — 2026-12-01
+
+The starter sedan now has an integrated vehicle-condition loop rather than a standalone damage calculation. Collision impacts update a validated durability model; severe damage at zero durability disables propulsion; repair restores condition. The vehicle's damage snapshot is included in the live-game save payload alongside its transform and active-vehicle state.
+
+Harbor Auto Service is a physical, road-connected location in Harbor City. Its terminal can be used only while the player is on foot. The sedan must be parked so its **entire collision footprint** fits inside the marked 10 m × 8 m bay, with 0.1 m clearance from the floor boundary. The footprint check accounts for vehicle yaw instead of checking only the vehicle root point. The current sedan declares a 1.0 m half-width and 1.9 m half-length; future vehicle classes must provide their own validated footprint before they can use this service.
+
+Repair costs $2 per missing durability point. Insufficient funds must leave both vehicle condition and wallet unchanged. A fully repaired vehicle must not be charged again. If wallet settlement fails after a repair calculation, the previous vehicle damage snapshot must be restored so the transaction does not leave a free repair.
+
+Acceptance evidence on PR #125 head `a05308750dd1876bd6095b9ddedd9a1714450e94`:
+- Godot 4.7 import and all 66 GDScript regression tests passed.
+- Tests cover collision threshold/scaling, zero-durability disable, repair and snapshot validation; service quote and wallet boundaries; the live garage interaction; a vehicle whose body extends beyond the marked bay; an off-bay vehicle; and rejection while the player is driving.
+- Chromium WebGL 2 smoke passed at 1280×720 with keyboard/mouse input and no external requests/runtime errors.
+- The live save probe restored selected vehicle condition and transform after page reload and after Chromium process close/relaunch with the same persistent profile.
+- With IndexedDB unavailable, the game remained usable for the active page session and the HUD reported non-persistent storage rather than claiming a durable save.
+- Web CI [46615612761](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615612761) and Security Audit [46615612707](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615612707) passed.
+
+Current status:
+- Sedan damage model and Harbor Auto Service: **IMPLEMENTED — TESTED**.
+- Vehicle condition persistence: **TESTED for the selected sedan state in Chromium**; this is not yet complete serialization of every future vehicle/entity.
+- Additional vehicle classes and a general workshop network: **PLANNED**.
+- The garage geometry and vehicle are still procedural/blockout assets, not final art. No vehicle audio or final handling claim is made.

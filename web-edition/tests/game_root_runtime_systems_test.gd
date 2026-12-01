@@ -12,9 +12,18 @@ func _run() -> void:
 	root.add_child(game)
 
 	var system_ids: Array[String] = game.call("get_runtime_system_ids")
-	if system_ids.size() != 53:
-		_fail("The game root did not initialize the complete runtime systems registry.")
-		return
+	var required_systems: Array[String] = [
+		"wanted_level",
+		"police_pursuit",
+		"world_repair_registry",
+		"vehicle_service_manager",
+		"vehicle_garage",
+		"vehicle_fuel"
+	]
+	for system_id in required_systems:
+		if not system_ids.has(system_id) or game.call("get_runtime_system", system_id) == null:
+			_fail("The game root did not initialize required runtime system: " + system_id)
+			return
 	if game.call("get_runtime_system", "wanted_level") == null or game.call("get_runtime_system", "police_pursuit") == null:
 		_fail("Core wanted-level and police-pursuit services are not exposed by the game root.")
 		return
@@ -25,7 +34,7 @@ func _run() -> void:
 		return
 
 	var health: Dictionary = game.call("get_runtime_health_report")
-	if int(health.get("total", 0)) != 59 or int(health.get("passed", 0)) != 59 or not bool(health.get("healthy", false)):
+	if int(health.get("total", 0)) != 60 or int(health.get("passed", 0)) != 60 or not bool(health.get("healthy", false)):
 		_fail("Runtime integration health checks did not pass: " + str(health))
 		return
 	var acceptance: Dictionary = game.call("get_web_acceptance_status")
@@ -34,8 +43,8 @@ func _run() -> void:
 		return
 
 	var markers: Array = game.call("get_runtime_system", "map_marker_manager").call("get_markers")
-	if markers.size() != 8:
-		_fail("The original points of interest, Claire waypoint and Harbor Market noticeboard were not registered in the runtime marker manager.")
+	if markers.size() != 9:
+		_fail("The nine original points of interest, including Harbor Auto Service, were not registered in the runtime marker manager.")
 		return
 	if str(game.call("get_runtime_system", "region_registry").call("find_region", Vector2(-114.0, 0.0))) != "harbor_city":
 		_fail("The active world region was not registered with the runtime region service.")

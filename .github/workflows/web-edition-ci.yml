@@ -85,9 +85,12 @@ jobs:
           for test_file in "${tests[@]}"; do
             test_name="${test_file##*/}"
             test_log="$(mktemp)"
+            test_data_dir="$(mktemp -d)"
+            mkdir -p "$test_data_dir/home" "$test_data_dir/data" "$test_data_dir/config" "$test_data_dir/cache"
             echo "::group::Running ${test_name}"
+            echo "Using isolated Godot user:// storage for this test."
             test_status=0
-            if timeout 20s godot --headless --quit-after 600 --path web-edition --script "res://tests/${test_name}" >"$test_log" 2>&1; then
+            if env HOME="$test_data_dir/home" XDG_DATA_HOME="$test_data_dir/data" XDG_CONFIG_HOME="$test_data_dir/config" XDG_CACHE_HOME="$test_data_dir/cache" timeout 20s godot --headless --quit-after 600 --path web-edition --script "res://tests/${test_name}" >"$test_log" 2>&1; then
               test_status=0
             else
               test_status=$?
@@ -95,17 +98,20 @@ jobs:
             cat "$test_log"
             if (( test_status != 0 )); then
               rm -f "$test_log"
+              rm -rf "$test_data_dir"
               echo "::endgroup::"
               echo "::error::${test_name} exited with status ${test_status}."
               exit "$test_status"
             fi
             if grep -Eqi 'ERROR:|Parse Error:|Assertion failed|Invalid call[.]' "$test_log"; then
               rm -f "$test_log"
+              rm -rf "$test_data_dir"
               echo "::endgroup::"
               echo "::error::${test_name} logged a GDScript/runtime assertion error."
               exit 1
             fi
             rm -f "$test_log"
+            rm -rf "$test_data_dir"
             echo "::endgroup::"
           done
           echo "Executed ${#tests[@]} GDScript regression tests with runtime-error detection."

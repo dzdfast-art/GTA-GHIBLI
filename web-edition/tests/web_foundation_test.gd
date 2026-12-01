@@ -146,6 +146,26 @@ func _run() -> void:
 			_fail("A registered point of interest has no connected road route: " + str(point["id"]))
 			return
 
+	var service_poi: Dictionary = {}
+	for point in points_of_interest:
+		if str(point.get("id", "")) == "harbor_service_garage":
+			service_poi = point
+			break
+	var service_garage := world.get_node_or_null("HarborVehicleServiceGarage")
+	var service_terminal := world.get_node_or_null("HarborVehicleServiceGarage/ServiceTerminal")
+	if service_poi.is_empty() or service_garage == null or service_terminal == null:
+		_fail("The Harbor Auto Service garage, road-map marker or interaction terminal is missing.")
+		return
+	if str(service_terminal.get("action_id")) != "harbor_vehicle_service":
+		_fail("The Harbor Auto Service terminal is not wired to the vehicle-service action.")
+		return
+	var service_route: Dictionary = route_planner.call(
+		"find_route", player.global_position, service_poi.get("position", Vector3.ZERO), 36.0
+	)
+	if not bool(service_route.get("reachable", false)):
+		_fail("The Harbor Auto Service garage is not reachable through the road graph.")
+		return
+
 	var relay_expectations: Array[Dictionary] = [
 		{"node": "LighthouseSignalRelay", "action": "signal_lighthouse", "poi": "marsa_al_noor"},
 		{"node": "PineHighlandsSignalRelay", "action": "signal_pine", "poi": "pine_cabin"},
@@ -779,6 +799,7 @@ func _run() -> void:
 	print("PASS: Mission 005 live relay interactions, GPS target changes, timeout, retry, objective reset and one-time reward are integrated in the game root.")
 	print("PASS: Mission 005 stage and $1,550 wallet restore through a new manager instance.")
 	print("PASS: the reusable world repair registry persists and restores all three physical relay lamp states.")
+	print("PASS: Harbor Auto Service is a physical service bay with a unique map marker, reachable road route and repair terminal.")
 	print("PASS: game-root wallet changes persist the mission stage and balance in a durable autosave slot.")
 	print("PASS: application-pause notification immediately flushes the latest player position.")
 	print("NOTE: this is foundation regression coverage, not full-game acceptance.")
