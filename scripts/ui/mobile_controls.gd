@@ -25,6 +25,8 @@ func _ready() -> void:
 	add_to_group("mobile_hud")
 	_register_actions()
 	_build_hud()
+	if get_window() != null and not get_window().focus_exited.is_connected(_release_all_actions):
+		get_window().focus_exited.connect(_release_all_actions)
 
 
 func _process(_delta: float) -> void:
@@ -215,18 +217,20 @@ func _set_bottom_left(button: Control, left: float, top: float,
 
 
 func set_vehicle_mode(active: bool) -> void:
+	if _is_car_mode == active and not _is_bicycle_mode:
+		return
+	_release_all_actions()
 	_is_car_mode = active
 	_is_bicycle_mode = false
-	_release_bicycle_actions()
 	_refresh_controls()
 
 
 func set_bicycle_mode(active: bool) -> void:
+	if _is_bicycle_mode == active and _is_car_mode == active:
+		return
+	_release_all_actions()
 	_is_bicycle_mode = active
 	_is_car_mode = active
-	_flick_touch_index = -1
-	if not active:
-		_release_bicycle_actions()
 	_refresh_controls()
 
 
@@ -288,9 +292,13 @@ func _refresh_controls() -> void:
 
 func _on_joystick_vector_changed(value: Vector2) -> void:
 	if _is_bicycle_mode:
+		for action in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
+			_set_action(action, false)
 		_set_action(&"bike_steer_left", value.x < -0.12)
 		_set_action(&"bike_steer_right", value.x > 0.12)
 		return
+	_set_action(&"bike_steer_left", false)
+	_set_action(&"bike_steer_right", false)
 	_set_action(&"ui_left", value.x < -0.12)
 	_set_action(&"ui_right", value.x > 0.12)
 	_set_action(&"ui_up", value.y < -0.12)
@@ -372,10 +380,21 @@ func _button_style(fill_color: Color) -> StyleBoxFlat:
 	return style
 
 
+func _release_all_actions() -> void:
+	_flick_touch_index = -1
+	for action in _active_actions.duplicate():
+		_release_action(action)
+	if is_instance_valid(_joystick):
+		_joystick.call("_reset_stick")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_release_all_actions()
+
+
 func _exit_tree() -> void:
-	for action in _active_actions:
-		Input.action_release(action)
-	_active_actions.clear()
+	_release_all_actions()
 
 
 func set_controls_preferences(scale_value: float, opacity_value: float) -> void:
