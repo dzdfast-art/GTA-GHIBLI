@@ -722,7 +722,7 @@ Next: build another original repairable world object or mission chapter only whe
 
 ### Repository and branch state
 - Main remained at `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`; this run did not write to main.
-- PR #125: https://github.com/dzdfast-art/GTA-GHIBLI/pull/125 — Draft/open/unmerged. Branch `feature/web-harbor-vehicle-service-20261130`, verified tested gameplay head `dc1e2817433ac8e41eb35dd017e01662a5ba383d` (the subsequent status-ledger correction changes no game files), stacked on PR #124 head `f9bc57098628fa55ce727e3b69866520c99d9b56`.
+- PR #125: https://github.com/dzdfast-art/GTA-GHIBLI/pull/125 — Draft/open/unmerged. Branch `feature/web-harbor-vehicle-service-20261130`, latest verified head `064504a628a70576541a0df7fc7ee8f16ad6dd40`, stacked on PR #124 head `f9bc57098628fa55ce727e3b69866520c99d9b56`.
 - PR #35 was already merged on 2026-11-22 before this run; this run did not merge it. The original clean-start branch is now a historical branch at `9cdcec813aa874532e9c4c5d3113f967a9a0a26a`.
 - Gameplay changes remain under `web-edition/**`; the only non-game change in this increment is the Web CI test-isolation step.
 
@@ -730,7 +730,7 @@ Next: build another original repairable world object or mission chapter only whe
 - Connected the validated vehicle damage model to the actual starter sedan. Collision impacts reduce durability; zero durability disables propulsion; damage snapshots are validated and restored.
 - Included the sedan damage snapshot in the live-game autosave beside its transform and active-vehicle state.
 - Added the original procedural Harbor Auto Service bay, road-connected POI and in-world service terminal.
-- Repair now requires the player to be on foot and the entire sedan footprint to fit inside the marked bay with 0.1 m edge clearance. The implementation projects the sedan's declared 1.0 m half-width and 1.9 m half-length through its yaw. The current regression checks a vehicle near the bay edge in its default orientation; a dedicated rotated-parking regression remains to be added.
+- Repair requires the player to be on foot and the entire sedan footprint to fit inside the marked bay with 0.1 m edge clearance. The implementation projects the sedan's declared 1.0 m half-width and 1.9 m half-length through its yaw. PR #126 adds integration regressions for 90-degree parking and 45-degree diagonal boundary acceptance/rejection.
 - Repair costs $2 per missing durability point. Insufficient funds do not mutate the vehicle, a fully repaired car is not charged again, and a failed wallet settlement restores the previous damage snapshot.
 - Added live-world coverage for successful repair, repeated service, insufficient funds, a vehicle near but outside the bay edge, a vehicle outside the bay and service rejection while the player is driving.
 - Isolated each headless GDScript test's `HOME` and XDG data/config/cache roots. This prevents one test's `user://` autosave from changing another test's initial world state; the Mission/vehicle tests now run independently rather than depending on test order.
@@ -745,15 +745,15 @@ Next: build another original repairable world object or mission chapter only whe
 - Live-game persistence: **PASS** for same-origin page reload and separate Chromium process restart using the same persistent profile. The selected player, mission, vehicle condition/transform, inventory, NPC and world state were restored.
 - IndexedDB-unavailable test: **PASS**; the game remained playable in the active page session, Godot reported non-persistent `user://`, and the HUD made no durable-save claim.
 - Temporary autosave cleanup: **PASS**; primary, backup, temporary and recovery paths were verified absent after the browser tests.
-- Web CI PR run [46616970601](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616970601): **PASS**. Push run [46616957102](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616957102): **PASS**. Security Audit [46616970619](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616970619): **PASS**.
+- Web CI PR run [46617613777](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46617613777): **PASS** on head `064504a628a70576541a0df7fc7ee8f16ad6dd40`. Earlier push run [46616957102](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46616957102): **PASS**. Security Audit [46617613771](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46617613771): **PASS**.
 - The Web CI run uploaded **no Web artifact**. The temporary export and ZIP were removed by the cleanup step. The separate security workflow retained its SARIF diagnostic report; it is not a game build or Web download.
 
 ### Exact content measurements
 - Tracked `web-edition/` source: **149 files**, **401,811 bytes** total.
 - Unique tracked file contents: **149**, **401,811 bytes** (**0.383 MiB**). No duplicate file contents were excluded.
 - Temporary Web export: **8 files**, **40,051,840 bytes** (**40.052 MB / 38.196 MiB**).
-- Deterministic compressed Web ZIP: **10,336,882 bytes** (**10.337 MB / 9.858 MiB**).
-- ZIP SHA-256: `f67ac07c095cfe8910d6b22545c6dc824484cbf972dde94739aa31c4c2a86266`.
+- Deterministic compressed Web ZIP: **10,336,881 bytes** (**10.337 MB / 9.858 MiB**).
+- ZIP SHA-256: `078ed784e03de5fd35ac8ce80ce4ca03838195df28805bffa3f0b05b0832d52c`.
 - Reproducibility check: **PASS**; two archives created in the same CI run had identical hashes.
 - The long-term 4 GB unique-content goal remains **NOT REACHED**. These measurements include only tracked Web source and the temporary Web export; they do not count APKs, Git internals, caches or public artifacts.
 
@@ -772,3 +772,49 @@ Next: build another original repairable world object or mission chapter only whe
 The workshop is a first service pass for the starter sedan, not a general multi-vehicle service network. The world still uses blockout geometry and a small road graph; final authored buildings/interiors, terrain transitions, streaming, finished character rigs, full campaign, complete traffic/police behavior, combat depth, additional vehicle classes, original audio and expressive Arabic voice acting remain incomplete. Human visual review and Firefox/Safari acceptance remain **NOT VERIFIED**.
 
 Next: expand the actual Harbor City street/building footprint and a collision-backed enterable interior using original geometry, then connect that location to the road graph and map. Do not add another vehicle class until its handling, collision, entry/exit, camera and audio contracts have measurable regression coverage.
+
+
+---
+
+## Follow-up — yaw-aware Harbor Auto Service parking regression — 2026-12-01 (PR #126; tested)
+
+### Branch and scope
+- PR #126: https://github.com/dzdfast-art/GTA-GHIBLI/pull/126 — Draft/open/unmerged.
+- Branch: `feature/web-service-rotated-parking-20261201`.
+- Code/test head validated by CI: `a18e14a86446c3eccce2a71fdd8c677bed931a52`.
+- Base: PR #125 branch head `064504a628a70576541a0df7fc7ee8f16ad6dd40`; PR #126 is stacked and must not be merged independently.
+- No game-logic change: this increment tests the existing yaw-projected vehicle footprint calculation in the live Harbor Auto Service flow.
+- The asset register's literal `\\n` formatting defect was corrected. No external asset was added.
+
+### Regression behavior
+- A sedan rotated 90 degrees at the bay center is accepted.
+- At 45 degrees, a sedan offset 3.0 m toward the bay side is rejected because its projected footprint crosses the required clearance boundary; the service call leaves both durability and wallet unchanged.
+- At 45 degrees, the nearby 2.8 m offset is accepted; the live terminal repairs the sedan and charges the expected $30.
+- The test then re-damages the vehicle and confirms the existing off-bay and in-vehicle service rejections still work.
+- README now explicitly describes diagonal parking as part of the full-footprint rule.
+
+### Validation on the exact tested code head
+- Godot 4.7 stable import: **PASS**.
+- Project JSON, research registry and Python helper validation: **PASS**.
+- All **66 GDScript regression tests PASS**, with runtime-error detection enabled; the updated live-world `vehicle_service_test.gd` is included.
+- WebAssembly export and HTML/JavaScript/WASM/PCK presence checks: **PASS**; CI-only save probe was excluded from the normal PCK.
+- Chromium WebGL 2 smoke on localhost: **PASS**, 1280×720; WASD, right-mouse drag and map-key events delivered; no external requests or browser runtime errors.
+- Same-origin page reload, Chromium process restart using the same persistent profile, and controlled IndexedDB-unavailable behavior: **PASS**.
+- Web CI push [46619173297](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619173297): **PASS**.
+- Web CI pull request [46619319756](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619319756): **PASS**.
+- Security Audit [46619319853](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619319853): **PASS**.
+- The Web CI artifact list is empty. Temporary export and ZIP were removed by the cleanup step. The security workflow produced only its Gitleaks SARIF diagnostic report, not a game build.
+
+### Exact measurements from PR run 46619319756
+- Tracked Web source: **149 files**, **403,124 bytes**; unique contents: **149**, **403,124 bytes** (**0.384 MiB**).
+- Temporary Web export: **8 files**, **40,051,840 bytes** (**38.196 MiB**).
+- Compressed Web ZIP: **10,336,880 bytes** (**10.337 MB / 9.858 MiB**).
+- ZIP SHA-256: `dbf007455a6a4dfcdf7055fba01d4427048717cce8a498067e38e7b8a2698881`.
+- Reproducibility check within the CI run: **PASS**.
+- The 4 GB unique-content target remains **NOT REACHED**.
+
+### System status and limits
+- Yaw-aware Harbor Auto Service footprint check: **TESTED** for the current starter sedan and the specified 90°/45° cases.
+- General multi-vehicle service support: **PLANNED**; only the starter sedan has a validated service footprint and repair integration.
+- Final authored garage art, additional vehicle classes, vehicle audio, complete world/interior expansion and full-game acceptance remain **NOT VERIFIED / PLANNED** as applicable.
+- This is targeted regression coverage, not manual visual review or full-game acceptance.

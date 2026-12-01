@@ -419,16 +419,35 @@ Harbor Auto Service is a physical, road-connected location in Harbor City. Its t
 
 Repair costs $2 per missing durability point. Insufficient funds must leave both vehicle condition and wallet unchanged. A fully repaired vehicle must not be charged again. If wallet settlement fails after a repair calculation, the previous vehicle damage snapshot must be restored so the transaction does not leave a free repair.
 
-Acceptance evidence on PR #125 head `a05308750dd1876bd6095b9ddedd9a1714450e94`:
+Latest acceptance evidence on PR #125 head `064504a628a70576541a0df7fc7ee8f16ad6dd40`:
 - Godot 4.7 import and all 66 GDScript regression tests passed.
-- Tests cover collision threshold/scaling, zero-durability disable, repair and snapshot validation; service quote and wallet boundaries; the live garage interaction; a vehicle whose body extends beyond the marked bay; an off-bay vehicle; and rejection while the player is driving.
+- Tests cover collision threshold/scaling, zero-durability disable, repair and snapshot validation; service quote and wallet boundaries; the live garage interaction; a vehicle whose body extends beyond the marked bay; an off-bay vehicle; and rejection while the player is driving. PR #126 adds explicit 90-degree and 45-degree yaw/edge regressions.
 - Chromium WebGL 2 smoke passed at 1280×720 with keyboard/mouse input and no external requests/runtime errors.
 - The live save probe restored selected vehicle condition and transform after page reload and after Chromium process close/relaunch with the same persistent profile.
 - With IndexedDB unavailable, the game remained usable for the active page session and the HUD reported non-persistent storage rather than claiming a durable save.
-- Web CI [46615612761](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615612761) and Security Audit [46615612707](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46615612707) passed.
+- Latest Web CI [46617613777](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46617613777) and Security Audit [46617613771](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46617613771) passed on the PR #125 head above.
 
 Current status:
 - Sedan damage model and Harbor Auto Service: **IMPLEMENTED — TESTED**.
 - Vehicle condition persistence: **TESTED for the selected sedan state in Chromium**; this is not yet complete serialization of every future vehicle/entity.
 - Additional vehicle classes and a general workshop network: **PLANNED**.
 - The garage geometry and vehicle are still procedural/blockout assets, not final art. No vehicle audio or final handling claim is made.
+
+
+---
+
+## Harbor Auto Service — rotated parking acceptance (PR #126, 2026-12-01)
+
+The bay acceptance check uses the sedan's projected rectangular footprint, not only its root point or an axis-aligned approximation. The regression suite now verifies:
+- A centered 90° parking orientation is accepted.
+- A 45° sedan at a 3.0 m side offset is rejected because the rotated footprint violates the 0.1 m clearance.
+- A 45° sedan at a 2.8 m side offset is accepted and the live terminal completes the $30 repair.
+- Rejected diagonal parking leaves both durability and wallet unchanged; off-bay and while-driving rejection still work.
+
+This is a regression-only increment; it does not claim a new vehicle class or a general repair network. The test was run on PR #126 code head `a18e14a86446c3eccce2a71fdd8c677bed931a52`:
+- 66 GDScript regression tests, Godot 4.7 import, JSON/helper validation and Web export checks passed.
+- Chromium WebGL 2 at 1280×720, keyboard/mouse events, no external requests and no runtime errors passed.
+- Browser page reload, same-profile process restart and controlled IndexedDB-unavailable tests passed.
+- Web CI push [46619173297](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619173297), PR [46619319756](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619319756), and Security Audit [46619319853](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619319853) passed.
+
+The test does not replace manual visual review, cross-browser validation, or complete vehicle/service acceptance. Firefox and Safari remain unverified.

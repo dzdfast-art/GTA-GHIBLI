@@ -53,6 +53,31 @@ func _run() -> void:
 		_fail("The garage repaired a vehicle whose full footprint extended beyond the marked service bay.")
 		return
 
+	car.global_position = bay_position
+	car.global_rotation = Vector3(0.0, PI / 2.0, 0.0)
+	if not bool(world.call("is_vehicle_inside_service_bay", car)):
+		_fail("The garage rejected the sedan when its long axis was aligned across the service bay.")
+		return
+
+	car.global_position = bay_position + Vector3(3.0, 0.0, 0.0)
+	car.global_rotation = Vector3(0.0, PI / 4.0, 0.0)
+	game.call("_service_harbor_vehicle")
+	if absf(float(car.call("get_condition_ratio")) - 0.85) > 0.001 or int(missions.call("get_wallet")) != 350:
+		_fail("The garage accepted a diagonal sedan whose projected footprint crosses the service-bay side boundary.")
+		return
+
+	car.global_position = bay_position + Vector3(2.8, 0.0, 0.0)
+	if not bool(world.call("is_vehicle_inside_service_bay", car)):
+		_fail("The garage rejected a diagonal sedan whose projected footprint still clears the service-bay edge.")
+		return
+	game.call("_service_harbor_vehicle")
+	if absf(float(car.call("get_condition_ratio")) - 1.0) > 0.001 or int(missions.call("get_wallet")) != 320:
+		_fail("A valid diagonal parking position did not repair the sedan with the expected $30 charge.")
+		return
+
+	car.call("apply_impact", 10.0)
+	missions.call("set_wallet_balance", 350, "vehicle_service_off_bay_test")
+	car.global_rotation = Vector3.ZERO
 	car.global_position = Vector3(0.0, 0.0, 0.0)
 	game.call("_service_harbor_vehicle")
 	if absf(float(car.call("get_condition_ratio")) - 0.85) > 0.001 or int(missions.call("get_wallet")) != 350:
