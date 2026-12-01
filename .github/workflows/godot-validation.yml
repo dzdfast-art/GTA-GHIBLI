@@ -217,4 +217,8 @@ jobs:
           cat mobile-camera-mutation-probe.log
 
       - name: Run main scene smoke test
-        run: godot --headless --path . --quit-after 180
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --quit-after 180 2>&1 | tee main-scene-smoke.log
+          grep -Fq "GTA_GHIBLI_MAIN_READY" main-scene-smoke.log
