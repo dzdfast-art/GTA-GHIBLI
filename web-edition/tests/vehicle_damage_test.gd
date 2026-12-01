@@ -1,7 +1,11 @@
 extends SceneTree
 
+var _owned_nodes: Array[Node] = []
+
+
 func _initialize() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	var script = load("res://scripts/vehicles/vehicle_damage_model.gd")
@@ -39,19 +43,34 @@ func _run() -> void:
 		_fail("An invalid vehicle damage snapshot was accepted.")
 		return
 	var car_script = load("res://scripts/vehicles/car_controller.gd")
-	var car = car_script.new()
+	if car_script == null:
+		_fail("Live sedan controller did not load.")
+		return
+	var car: Node = car_script.new()
+	_owned_nodes.append(car)
 	var car_impact: Dictionary = car.call("apply_impact", 10.0)
 	if absf(float(car_impact.get("damage", 0.0)) - 15.0) > 0.01 or absf(float(car.call("get_condition_ratio")) - 0.85) > 0.001:
 		_fail("The live sedan did not apply its collision damage model.")
 		return
 	var car_snapshot: Dictionary = car.call("get_damage_snapshot")
-	var restored_car = car_script.new()
+	var restored_car: Node = car_script.new()
+	_owned_nodes.append(restored_car)
 	if not bool(restored_car.call("restore_damage", car_snapshot)) or absf(float(restored_car.call("get_condition_ratio")) - 0.85) > 0.001:
 		_fail("The live sedan damage state did not survive snapshot restoration.")
 		return
+	_release_owned_nodes()
 	print("PASS: collision damage, disabled state, validated snapshots and live sedan condition.")
 	quit(0)
 
+
+func _release_owned_nodes() -> void:
+	for node in _owned_nodes:
+		if is_instance_valid(node):
+			node.free()
+	_owned_nodes.clear()
+
+
 func _fail(message: String) -> void:
+	_release_owned_nodes()
 	push_error(message)
 	quit(1)
