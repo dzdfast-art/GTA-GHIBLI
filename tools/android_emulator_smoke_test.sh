@@ -40,7 +40,7 @@ get_app_pids() {
 }
 
 get_app_pid() {
-  get_app_pids | head -n 1
+  get_app_pids | sed -n '1p'
 }
 
 app_pids_initial=""
