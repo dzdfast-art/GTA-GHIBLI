@@ -301,7 +301,7 @@ func _run_mobile_controls_test() -> void:
 		return
 
 	# Focus loss must release every movement action.
-	var focus_touch_release := _press_joystick(joystick, owner_center, Vector2(0.0, -55.0), 93)
+	_press_joystick(joystick, owner_center, Vector2(0.0, -55.0), 93)
 	if not Input.is_action_pressed(&"ui_up"):
 		_fail("The joystick did not activate before focus-loss test.")
 		return
@@ -313,7 +313,7 @@ func _run_mobile_controls_test() -> void:
 	# Transition while steering must release all old-mode actions.
 	controls.call("set_bicycle_mode", true)
 	var bike_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
-	var bike_release := _press_joystick(joystick, bike_center, Vector2(-55.0, 0.0), 94)
+	_press_joystick(joystick, bike_center, Vector2(-55.0, 0.0), 94)
 	if not Input.is_action_pressed(&"bike_steer_left"):
 		_fail("Bicycle analog steering did not activate.")
 		return
