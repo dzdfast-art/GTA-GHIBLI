@@ -23,7 +23,9 @@ Add one row for every externally sourced, commissioned, generated, or contributo
 | `web-edition/scripts/world/world_builder.gd` — Marsa Al-Noor, Pine Highlands and Amber Valley signal relay cabinets, lamps and labels | Procedural 3D interactable props and collision geometry | Original in-repository Godot code using primitive meshes and materials; no external model or texture imported | 2026-11-29 | Original project source; maintainer review required before release | Mission 005 signal-route implementation branch and source script | No |
 | Example: `assets/characters/hero.glb` | 3D model | Project creator / named artist | YYYY-MM-DD | Original / contract / licence name | Commit, source file, contract reference | No |
 
-| `web-edition/scripts/world/world_builder.gd` — Harbor Auto Service canopy, collision floor, service terminal and labels | Procedural 3D service-bay geometry and interactable prop | Original in-repository Godot code using built-in meshes/materials and collision shapes; no external model or texture imported | 2026-11-30 | Original project source; maintainer review required before release | Vehicle-service implementation branch and source script | No |\n\n## Evidence to preserve
+| `web-edition/scripts/world/world_builder.gd` — Harbor Auto Service canopy, collision floor, service terminal and labels | Procedural 3D service-bay geometry and interactable prop | Original in-repository Godot code using built-in meshes/materials and collision shapes; no external model or texture imported | 2026-11-30 | Original project source; maintainer review required before release | Vehicle-service implementation branch and source script | No |
+
+## Evidence to preserve
 
 - Original editable source files (not only exported PNG, GLB, WAV or OGG files).
 - Dated sketches, story drafts, scripts, design documents and reference boards.
