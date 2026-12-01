@@ -1,5 +1,7 @@
 extends SceneTree
 
+var _owned_nodes: Array[Node] = []
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -12,7 +14,8 @@ func _run() -> void:
 		_fail("Vehicle service manager or live car controller did not load.")
 		return
 	var manager = manager_script.new()
-	var car = car_script.new()
+	var car: Node = car_script.new()
+	_owned_nodes.append(car)
 	var impact: Dictionary = car.call("apply_impact", 10.0)
 	if absf(float(impact.get("damage", 0.0)) - 15.0) > 0.01:
 		_fail("Service test could not damage the starter sedan.")
@@ -41,10 +44,19 @@ func _run() -> void:
 	if bool(car.call("restore_damage", {"durability": -1.0, "max_durability": 100.0, "impact_threshold": 4.0, "damage_per_speed": 2.5})):
 		_fail("The car accepted an invalid damage rollback snapshot.")
 		return
+	_release_owned_nodes()
 	print("PASS: service quotes, insufficient funds, full repair, idempotent no-charge retry and invalid-state rejection.")
 	quit(0)
 
 
+func _release_owned_nodes() -> void:
+	for node in _owned_nodes:
+		if is_instance_valid(node):
+			node.free()
+	_owned_nodes.clear()
+
+
 func _fail(message: String) -> void:
+	_release_owned_nodes()
 	push_error(message)
 	quit(1)
