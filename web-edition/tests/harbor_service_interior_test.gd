@@ -72,7 +72,7 @@ func _run() -> void:
 
 	var car := vehicles[0] as Node3D
 	player.call("restore_vehicle_state", car)
-	var vehicle_position := player.global_position
+	var vehicle_position: Vector3 = player.global_position
 	entry.call("activate")
 	if player.call("get_driven_vehicle") != car or player.global_position.distance_to(vehicle_position) > 0.01:
 		_fail("The reception allowed a player who was driving to teleport inside.")
