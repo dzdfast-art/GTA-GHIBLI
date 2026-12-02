@@ -358,7 +358,7 @@ def number(row, key):
     return int(value) if value.isdigit() else None
 
 baseline = next((row for row in rows if row.get("phase") == "pre_launch"), None)
-runtime = [row for row in rows if row.get("phase") not in ("pre_launch",)]
+runtime = [row for row in rows if (row.get("app_pss_kb") or "").strip().isdigit()]
 failures = []
 
 if baseline is None:
