@@ -28,6 +28,8 @@ func _ready() -> void:
 	_camera_pitch = global_rotation.x
 	_update_follow_position()
 	_apply_camera_rotation()
+	if get_window() != null and not get_window().focus_exited.is_connected(_reset_look_capture):
+		get_window().focus_exited.connect(_reset_look_capture)
 
 	var spring_arm: SpringArm3D = $SpringArm3D
 	if _followed_body is CollisionObject3D:
@@ -35,15 +37,9 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	# Run after the player physics step so the camera follows the latest
-	# CharacterBody3D position without inheriting its facing rotation.
+	# Position follows the player's completed physics step. Rotation is only
+	# written when look input changes yaw/pitch, avoiding redundant updates.
 	_update_follow_position()
-	_apply_camera_rotation()
-
-
-func _process(_delta: float) -> void:
-	_update_follow_position()
-	_apply_camera_rotation()
 
 
 func _update_follow_position() -> void:
@@ -53,12 +49,12 @@ func _update_follow_position() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.pressed:
+		if event.index == _active_touch_index and (event.canceled or not event.pressed):
+			_reset_look_capture()
+		elif event.pressed and not event.canceled:
 			var screen_width: float = get_viewport().get_visible_rect().size.x
 			if _active_touch_index == -1 and event.position.x >= screen_width * 0.72:
 				_active_touch_index = event.index
-		elif event.index == _active_touch_index:
-			_active_touch_index = -1
 
 	elif event is InputEventScreenDrag:
 		if event.index == _active_touch_index:
@@ -73,7 +69,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _apply_look(pointer_delta: Vector2) -> void:
-	_camera_yaw -= pointer_delta.x * look_sensitivity
+	_camera_yaw = wrapf(_camera_yaw - pointer_delta.x * look_sensitivity, -PI, PI)
 	_camera_pitch = clampf(
 		_camera_pitch - pointer_delta.y * look_sensitivity,
 		-deg_to_rad(look_down_limit_degrees),
@@ -84,3 +80,13 @@ func _apply_look(pointer_delta: Vector2) -> void:
 
 func _apply_camera_rotation() -> void:
 	global_rotation = Vector3(_camera_pitch, _camera_yaw, 0.0)
+
+
+func _reset_look_capture() -> void:
+	_active_touch_index = -1
+	_mouse_look_active = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_reset_look_capture()

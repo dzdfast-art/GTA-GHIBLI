@@ -92,8 +92,43 @@ func _run_test() -> void:
 	world.add_child(expansion)
 	await process_frame
 
+	if int(expansion.call("get_declared_tile_count")) != EXPECTED_TILES.size():
+		_fail("The terrain manifest must retain all seventy-two regional tiles.")
+		return
+	if int(expansion.call("get_attached_count")) != 0:
+		_fail("Distant terrain was attached before a player entered a district.")
+		return
+
+	var player := Node3D.new()
+	player.name = "StreamingTestPlayer"
+	player.add_to_group("player")
+	player.position = Vector3(-82.0, 0.0, -54.0)
+	world.add_child(player)
+	for attempt in range(300):
+		await process_frame
+		if int(expansion.call("get_attached_count")) > 0:
+			break
+	if int(expansion.call("get_attached_count")) == 0:
+		_fail("Terrain streaming did not load a nearby tile after the player entered a district.")
+		return
+	if int(expansion.call("get_attached_count")) > int(expansion.call("get_streaming_limit")):
+		_fail("Terrain streaming exceeded its active tile budget.")
+		return
+
+	player.position = Vector3(1000.0, 0.0, 1000.0)
+	for attempt in range(300):
+		await process_frame
+		if int(expansion.call("get_attached_count")) == 0 and bool(expansion.call("is_streaming_idle")):
+			break
+	if int(expansion.call("get_attached_count")) != 0:
+		_fail("Distant terrain was not unloaded after the player left the district.")
+		return
+
+	player.remove_from_group("player")
+	player.queue_free()
+	expansion.call("load_all_tiles_for_test")
 	if int(expansion.call("get_attached_count")) != EXPECTED_TILES.size():
-		_fail("Expected all seventy-two regional terrain tiles to attach.")
+		_fail("Expected the explicit full-content test path to attach all seventy-two terrain tiles.")
 		return
 	if int(expansion.call("get_collision_count")) != EXPECTED_TILES.size():
 		_fail("Expected static collision for all seventy-two regional terrain tiles.")
@@ -119,7 +154,7 @@ func _run_test() -> void:
 			_fail("Terrain collision shape is missing or invalid for " + tile_name)
 			return
 
-	print("PASS: seventy-two regional terrain meshes and static collision bodies loaded.")
+	print("PASS: 72 terrain assets remain in the manifest; nearby tiles stream in, distant tiles unload, and all 72 meshes/collisions pass the full-content integration check.")
 	quit(0)
 
 func _fail(message: String) -> void:

@@ -266,6 +266,89 @@ func _run_mobile_controls_test() -> void:
 		_fail("Rotating the player body changed the camera world yaw.")
 		return
 
+	# Invisible rectangular corners must not capture joystick touches.
+	var joystick_rect := joystick.get_global_rect()
+	var corner_touch := InputEventScreenTouch.new()
+	corner_touch.index = 90
+	corner_touch.pressed = true
+	corner_touch.position = joystick_rect.position + Vector2(4.0, 4.0)
+	joystick.call("_input", corner_touch)
+	if int(joystick.get("_finger_index")) != -1:
+		_fail("A press in the joystick's invisible corner started movement.")
+		return
+
+	# A non-owner finger must not release the active joystick owner.
+	var owner_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
+	var owner_release := _press_joystick(joystick, owner_center, Vector2(-55.0, 0.0), 91)
+	var non_owner_release := InputEventScreenTouch.new()
+	non_owner_release.index = 92
+	non_owner_release.pressed = false
+	non_owner_release.position = owner_release
+	joystick.call("_input", non_owner_release)
+	if not Input.is_action_pressed(&"ui_left"):
+		_fail("A non-owner finger released the active joystick touch.")
+		return
+
+	# A canceled owner touch must release movement and clear finger ownership.
+	var canceled_owner := InputEventScreenTouch.new()
+	canceled_owner.index = 91
+	canceled_owner.pressed = true
+	canceled_owner.canceled = true
+	canceled_owner.position = owner_release
+	joystick.call("_input", canceled_owner)
+	if Input.is_action_pressed(&"ui_left") or int(joystick.get("_finger_index")) != -1:
+		_fail("Canceling the owner touch left joystick movement or ownership stuck.")
+		return
+
+	# Focus loss must release every movement action.
+	_press_joystick(joystick, owner_center, Vector2(0.0, -55.0), 93)
+	if not Input.is_action_pressed(&"ui_up"):
+		_fail("The joystick did not activate before focus-loss test.")
+		return
+	joystick.call("_notification", NOTIFICATION_APPLICATION_FOCUS_OUT)
+	if Input.is_action_pressed(&"ui_up") or int(joystick.get("_finger_index")) != -1:
+		_fail("Focus loss left the joystick movement or touch captured.")
+		return
+
+	# Mobile HUD focus loss must release button actions as well as joystick movement.
+	controls.call("_press_action", &"attack")
+	controls.call("_press_action", &"jump")
+	if not Input.is_action_pressed(&"attack") or not Input.is_action_pressed(&"jump"):
+		_fail("The mobile action buttons did not activate before focus-loss test.")
+		return
+	controls.call("_notification", NOTIFICATION_APPLICATION_FOCUS_OUT)
+	if Input.is_action_pressed(&"attack") or Input.is_action_pressed(&"jump"):
+		_fail("Application focus loss left a mobile action button pressed.")
+		return
+
+	# Transition while steering must release all old-mode actions.
+	controls.call("set_bicycle_mode", true)
+	var bike_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
+	_press_joystick(joystick, bike_center, Vector2(-55.0, 0.0), 94)
+	if not Input.is_action_pressed(&"bike_steer_left"):
+		_fail("Bicycle analog steering did not activate.")
+		return
+	controls.call("_press_action", &"bike_pedal")
+	controls.call("_press_action", &"bike_brake")
+	controls.call("set_vehicle_mode", true)
+	if Input.is_action_pressed(&"bike_steer_left") or Input.is_action_pressed(&"bike_pedal") or Input.is_action_pressed(&"bike_brake") or Input.is_action_pressed(&"ui_left") or Input.is_action_pressed(&"ui_up"):
+		_fail("Bicycle-to-car transition left a steering or movement action pressed.")
+		return
+	controls.call("set_vehicle_mode", false)
+	controls.call("set_bicycle_mode", false)
+
+	# Camera cancellation must release the active look finger.
+	var canceled_look := InputEventScreenTouch.new()
+	canceled_look.index = 95
+	canceled_look.pressed = true
+	canceled_look.position = Vector2(viewport_size.x * 0.82, viewport_size.y * 0.5)
+	camera_pivot.call("_unhandled_input", canceled_look)
+	canceled_look.canceled = true
+	camera_pivot.call("_unhandled_input", canceled_look)
+	if int(camera_pivot.get("_active_touch_index")) != -1:
+		_fail("Canceling the camera touch left look ownership captured.")
+		return
+
 	print("PASS: four joystick directions x four SubViewport sizes, actual player movement, camera touch zones, and simultaneous movement/look.")
 	quit(0)
 

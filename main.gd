@@ -51,6 +51,17 @@ func _ready() -> void:
 	_create_nature_ambience()
 	_create_world_weather()
 	_create_side_activity_director()
+	call_deferred("_mark_main_ready")
+
+
+func _mark_main_ready() -> void:
+	# Do not report readiness at the Godot splash screen or before the main
+	# scene has completed at least one rendered frame on a graphical device.
+	await get_tree().process_frame
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+	print("GTA_GHIBLI_MAIN_READY")
+
 
 func _create_world() -> void:
 	var world_environment := WorldEnvironment.new()
