@@ -5,6 +5,7 @@ const INTERACTABLE_SCRIPT = preload("res://scripts/world/interactable.gd")
 const CAR_SCRIPT = preload("res://scripts/vehicles/car_controller.gd")
 const VEHICLE_SERVICE_BAY_HALF_EXTENTS := Vector2(5.0, 4.0)
 const VEHICLE_SERVICE_BAY_EDGE_CLEARANCE := 0.1
+const SERVICE_RECEPTION_CENTER := Vector3(-104.0, 0.0, 26.0)
 
 const REGION_NAMES := [
 	"Harbor City",
@@ -30,6 +31,7 @@ func build_world() -> void:
 	_create_sapphire_cafe_delivery_counter()
 	_create_signal_relay_panels()
 	_create_vehicle_service_garage()
+	_create_vehicle_service_reception()
 	_create_starting_vehicle()
 
 
@@ -110,6 +112,24 @@ func get_points_of_interest() -> Array[Dictionary]:
 
 func get_vehicle_service_bay_position() -> Vector3:
 	return Vector3(-88.0, 0.0, 26.0)
+
+
+func get_service_reception_interior_position() -> Vector3:
+	return to_global(SERVICE_RECEPTION_CENTER + Vector3(2.2, 0.05, 0.0))
+
+
+func get_service_reception_exterior_position() -> Vector3:
+	return to_global(SERVICE_RECEPTION_CENTER + Vector3(5.2, 0.05, 0.0))
+
+
+func is_position_inside_service_reception(position: Vector3) -> bool:
+	var local_position := to_local(position) - SERVICE_RECEPTION_CENTER
+	return (
+		absf(local_position.x) <= 3.7
+		and absf(local_position.z) <= 3.2
+		and local_position.y >= -0.05
+		and local_position.y <= 2.2
+	)
 
 
 func is_vehicle_inside_service_bay(vehicle: Node3D) -> bool:
@@ -935,13 +955,134 @@ func _create_vehicle_service_garage() -> void:
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	garage.add_child(sign)
 
+func _create_vehicle_service_reception() -> void:
+	var reception := Node3D.new()
+	reception.name = "HarborServiceReception"
+	reception.position = SERVICE_RECEPTION_CENTER
+	add_child(reception)
+
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "ReceptionFloor"
+	floor_body.position = Vector3(0.0, -0.15, 0.0)
+	reception.add_child(floor_body)
+	var floor_mesh := MeshInstance3D.new()
+	var floor_box := BoxMesh.new()
+	floor_box.size = Vector3(8.0, 0.3, 7.0)
+	floor_mesh.mesh = floor_box
+	floor_mesh.material_override = _make_material(Color(0.36, 0.38, 0.37))
+	floor_body.add_child(floor_mesh)
+	var floor_collision := CollisionShape3D.new()
+	floor_collision.name = "FloorCollision"
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = floor_box.size
+	floor_collision.shape = floor_shape
+	floor_body.add_child(floor_collision)
+
+	var wall_color := Color(0.58, 0.55, 0.46)
+	_create_market_wall(reception, "WestWall", Vector3(-4.0, 1.8, 0.0), Vector3(0.3, 3.6, 7.0), wall_color)
+	_create_market_wall(reception, "NorthWall", Vector3(0.0, 1.8, -3.5), Vector3(8.0, 3.6, 0.3), wall_color)
+	_create_market_wall(reception, "SouthWall", Vector3(0.0, 1.8, 3.5), Vector3(8.0, 3.6, 0.3), wall_color)
+	_create_market_wall(reception, "EastWallLeft", Vector3(4.0, 1.8, -2.4), Vector3(0.3, 3.6, 2.2), wall_color)
+	_create_market_wall(reception, "EastWallRight", Vector3(4.0, 1.8, 2.4), Vector3(0.3, 3.6, 2.2), wall_color)
+	_create_market_wall(reception, "EntranceLintel", Vector3(4.0, 3.25, 0.0), Vector3(0.3, 0.7, 2.6), Color(0.38, 0.31, 0.23))
+
+	var roof_beams := [
+		{"name": "RoofNorthBeam", "position": Vector3(0.0, 3.62, -3.3), "size": Vector3(8.0, 0.22, 0.4)},
+		{"name": "RoofSouthBeam", "position": Vector3(0.0, 3.62, 3.3), "size": Vector3(8.0, 0.22, 0.4)},
+		{"name": "RoofWestBeam", "position": Vector3(-3.8, 3.62, 0.0), "size": Vector3(0.4, 0.22, 6.6)},
+		{"name": "RoofEastBeam", "position": Vector3(3.8, 3.62, 0.0), "size": Vector3(0.4, 0.22, 6.6)}
+	]
+	for beam_data in roof_beams:
+		var beam := MeshInstance3D.new()
+		beam.name = str(beam_data["name"])
+		var beam_box := BoxMesh.new()
+		beam_box.size = beam_data["size"]
+		beam.mesh = beam_box
+		beam.position = beam_data["position"]
+		beam.material_override = _make_material(Color(0.20, 0.25, 0.28))
+		reception.add_child(beam)
+
+	var reception_desk := StaticBody3D.new()
+	reception_desk.name = "ReceptionDesk"
+	reception_desk.position = Vector3(-2.0, 0.55, -1.45)
+	reception.add_child(reception_desk)
+	var desk_mesh := MeshInstance3D.new()
+	var desk_box := BoxMesh.new()
+	desk_box.size = Vector3(2.6, 1.1, 0.8)
+	desk_mesh.mesh = desk_box
+	desk_mesh.material_override = _make_material(Color(0.30, 0.22, 0.16))
+	reception_desk.add_child(desk_mesh)
+	var desk_collision := CollisionShape3D.new()
+	var desk_shape := BoxShape3D.new()
+	desk_shape.size = desk_box.size
+	desk_collision.shape = desk_shape
+	reception_desk.add_child(desk_collision)
+
+	var parts_rack := MeshInstance3D.new()
+	var rack_box := BoxMesh.new()
+	rack_box.size = Vector3(0.16, 1.8, 2.2)
+	parts_rack.mesh = rack_box
+	parts_rack.position = Vector3(-3.72, 1.2, 1.35)
+	parts_rack.material_override = _make_material(Color(0.26, 0.31, 0.32))
+	reception.add_child(parts_rack)
+
+	var reception_title := Label3D.new()
+	reception_title.text = "HARBOR AUTO SERVICE — RECEPTION"
+	reception_title.position = Vector3(0.0, 2.85, -3.22)
+	reception_title.font_size = 22
+	reception_title.outline_size = 4
+	reception_title.modulate = Color(1.0, 0.86, 0.57)
+	reception_title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	reception.add_child(reception_title)
+
+	var threshold := MeshInstance3D.new()
+	var threshold_box := BoxMesh.new()
+	threshold_box.size = Vector3(2.0, 0.08, 2.6)
+	threshold.mesh = threshold_box
+	threshold.position = Vector3(4.9, 0.02, 0.0)
+	threshold.material_override = _make_material(Color(0.50, 0.47, 0.39))
+	reception.add_child(threshold)
+
+	var awning := MeshInstance3D.new()
+	var awning_box := BoxMesh.new()
+	awning_box.size = Vector3(2.3, 0.18, 3.4)
+	awning.mesh = awning_box
+	awning.position = Vector3(5.0, 3.05, 0.0)
+	awning.material_override = _make_material(Color(0.55, 0.34, 0.22))
+	reception.add_child(awning)
+
+	var walkway := MeshInstance3D.new()
+	walkway.name = "HarborServiceReceptionWalkway"
+	var walkway_box := BoxMesh.new()
+	walkway_box.size = Vector3(7.0, 0.08, 1.8)
+	walkway.mesh = walkway_box
+	walkway.position = SERVICE_RECEPTION_CENTER + Vector3(7.5, 0.06, 0.0)
+	walkway.material_override = _make_material(Color(0.46, 0.45, 0.40))
+	add_child(walkway)
+
+	var entry := INTERACTABLE_SCRIPT.new() as Node3D
+	entry.name = "HarborServiceReceptionEntry"
+	entry.set("action_id", "harbor_service_office_enter")
+	entry.set("display_name", "Harbor Auto Service reception")
+	entry.set("interaction_text", "E — Enter service reception")
+	entry.position = SERVICE_RECEPTION_CENTER + Vector3(5.2, 0.0, 0.0)
+	add_child(entry)
+
+	var exit_actor := INTERACTABLE_SCRIPT.new() as Node3D
+	exit_actor.name = "ServiceReceptionExit"
+	exit_actor.set("action_id", "harbor_service_office_exit")
+	exit_actor.set("display_name", "Leave service reception")
+	exit_actor.set("interaction_text", "E — Leave service reception")
+	exit_actor.position = Vector3(3.1, 0.0, 0.0)
+	reception.add_child(exit_actor)
+
 	var terminal := INTERACTABLE_SCRIPT.new() as Node3D
 	terminal.name = "ServiceTerminal"
 	terminal.set("action_id", "harbor_vehicle_service")
 	terminal.set("display_name", "Harbor Auto Service")
 	terminal.set("interaction_text", "E — Repair parked vehicle")
-	terminal.position = Vector3(2.2, 0.0, -0.2)
-	garage.add_child(terminal)
+	terminal.position = Vector3(-0.8, 0.0, 0.8)
+	reception.add_child(terminal)
 
 	var terminal_body := MeshInstance3D.new()
 	var terminal_box := BoxMesh.new()

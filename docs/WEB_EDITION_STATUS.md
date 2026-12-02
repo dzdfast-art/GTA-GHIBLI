@@ -1,7 +1,20 @@
 # GTA GHIBLI Web Edition — Verified Status Ledger
 
-Updated: 2026-11-28 — Mission 004 documentation and Chromium process-restart save cleanup verified  
+Updated: 2026-12-02 — Harbor Auto Service reception interior implementation candidate  
 Current game root: `web-edition/` — Godot 4.7, single-threaded WebAssembly, Compatibility renderer / WebGL 2
+
+
+## Implementation candidate — Harbor Auto Service walk-in reception — 2026-12-02
+
+- Repository: `dzdfast-art/GTA-GHIBLI`; current `main`: `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`. No write to `main` is part of this increment.
+- Parent PR #126 remains Draft/open/unmerged at `ff514de0ec240c65fc8d6865d09119030d7e7043`. New branch: `feature/web-harbor-service-reception-20261202`, based on that exact head.
+- PR #127 is intended to remain Draft and stacked on PR #126; do not merge it independently of its base chain.
+- Added a separate Harbor Auto Service reception room with a collision-backed floor, segmented collision walls and an actual doorway opening, roof-edge beams, awning, reception desk, parts rack, service terminal and a paved link toward the vehicle bay.
+- Added on-foot entry/exit interactions. Entering and leaving forces an autosave of the player transform. A player driving the sedan is rejected from entering.
+- Moved the repair terminal from the open vehicle-bay canopy into the reception room. The game root now rejects repair requests unless the player is on foot and inside the reception; the existing full vehicle-footprint/yaw check, repair quote and wallet transaction remain unchanged.
+- Regression coverage: new `harbor_service_interior_test.gd` checks room/floor/wall/doorway structure, entry/exit, saved interior-position restoration and driving-entry rejection. The live vehicle-service test now also proves that an exterior player cannot use the reception terminal.
+- Web CI and Security Audit: **PENDING** for the new branch head. Size/hash values must be taken from the successful run on the exact tested code head; no artifact upload or public deployment is intended.
+- Current system classification before CI: reception geometry and transitions **IMPLEMENTED — NOT YET TESTED**; Harbor Auto Service repair rules remain **IMPLEMENTED — TESTED** on the parent PR; final building art, complete interiors elsewhere, manual visual review and Firefox/Safari remain **NOT VERIFIED**.
 
 ## Verified increment — PR #124 — repair-station state and persistent relay lamps — 2026-11-30
 

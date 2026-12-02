@@ -451,3 +451,23 @@ This is a regression-only increment; it does not claim a new vehicle class or a 
 - Web CI push [46619173297](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619173297), PR [46619319756](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619319756), and Security Audit [46619319853](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46619319853) passed.
 
 The test does not replace manual visual review, cross-browser validation, or complete vehicle/service acceptance. Firefox and Safari remain unverified.
+
+
+## Harbor Auto Service walk-in reception interior — 2026-12-02
+
+The Harbor Auto Service vehicle bay remains an exterior, road-connected vehicle parking/service space. The player-facing service terminal is now housed in a separate walk-in reception room beside the bay. The reception is an original procedural Godot blockout, not final architectural art.
+
+Acceptance contract:
+- The reception must have a floor collision shape and wall collision shapes on all enclosed sides. Its east-facing doorway must be a real opening, not a teleport through a solid wall.
+- The room must contain visible original reception/workshop props and a service terminal. The repair terminal must not remain usable from the exterior vehicle bay.
+- An on-foot player can interact with the exterior entry, appear at the interior spawn, use the exit interaction and return outside. Entering or leaving flushes the player transform to the live autosave.
+- A player seated in the starter sedan cannot enter the reception.
+- The repair terminal only works while the player is on foot and inside the reception. The sedan must still be separately parked with its entire yaw-projected collision footprint inside the marked exterior service bay and the existing edge clearance.
+- Rejected exterior requests, off-bay parking, rotated-footprint violations, insufficient funds and requests while driving must leave wallet and vehicle condition unchanged.
+- The reception interior location must survive the existing live-game save/restore path.
+
+Implementation candidate on PR #127 branch `feature/web-harbor-service-reception-20261202`, stacked on PR #126:
+- Procedural floor/wall/doorway collision, roof-edge beams, awning, reception desk, parts rack, walkway, entry/exit interactables and in-room service terminal are implemented in `web-edition/scripts/world/world_builder.gd`.
+- Game-root entry/exit and terminal-location enforcement are implemented in `web-edition/scripts/game_root.gd`.
+- Dedicated structural/transition/save regression coverage is in `web-edition/tests/harbor_service_interior_test.gd`; the existing vehicle-service test additionally rejects exterior terminal use.
+- CI status at authoring time: pending. The room remains a blockout; this does not establish final art, manual visual acceptance, a full workshop simulation or finished interiors across the world.

@@ -15,7 +15,7 @@ func _run() -> void:
 	var player := game.get_node_or_null("Player")
 	var world := game.get_node_or_null("World")
 	var missions := game.get_node_or_null("MissionManager")
-	var terminal := world.get_node_or_null("HarborVehicleServiceGarage/ServiceTerminal") if world != null else null
+	var terminal := world.get_node_or_null("HarborServiceReception/ServiceTerminal") if world != null else null
 	var vehicles: Array = get_nodes_in_group("drivable_vehicles")
 	if player == null or world == null or missions == null or terminal == null or vehicles.size() != 1:
 		_fail("The live Harbor Auto Service test scene is missing a required owner.")
@@ -29,6 +29,13 @@ func _run() -> void:
 	if absf(float(damage.get("damage", 0.0)) - 15.0) > 0.01:
 		_fail("The live service test could not damage the sedan.")
 		return
+
+	player.global_position = world.call("get_service_reception_exterior_position")
+	game.call("_service_harbor_vehicle")
+	if absf(float(car.call("get_condition_ratio")) - 0.85) > 0.001 or int(missions.call("get_wallet")) != 350:
+		_fail("The service terminal repaired the car while the player was outside the reception room.")
+		return
+	player.global_position = terminal.global_position
 
 	game.call("_service_harbor_vehicle")
 	if absf(float(car.call("get_condition_ratio")) - 1.0) > 0.001 or int(missions.call("get_wallet")) != 320:
@@ -91,7 +98,7 @@ func _run() -> void:
 		_fail("The service terminal repaired a vehicle while the player was still driving.")
 		return
 
-	print("PASS: the live garage requires the full vehicle footprint inside the marked bay, charges once, rejects insufficient funds and requires the player to exit.")
+	print("PASS: the live reception terminal requires the player inside the walk-in office and the full vehicle footprint inside the marked bay; charging, insufficient-funds and exit rules remain valid.")
 	game.queue_free()
 	await process_frame
 	quit(0)
