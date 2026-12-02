@@ -64,9 +64,9 @@ capture_memory_sample() {
   app_swap_pss=""
   if [[ -n "$app_pid" ]]; then
     adb shell dumpsys meminfo "$app_pid" > "$app_file" 2>&1 || true
-    app_pss=$(awk '/TOTAL PSS:/ {for (i=1; i<=NF; i++) if ($i ~ /^[0-9,]+$/) {gsub(/,/, "", $i); print $i; exit}}' "$app_file")
-    app_rss=$(awk '/TOTAL RSS:/ {for (i=1; i<=NF; i++) if ($i ~ /^[0-9,]+$/) {gsub(/,/, "", $i); print $i; exit}}' "$app_file")
-    app_swap_pss=$(awk '/TOTAL SWAP PSS:/ {for (i=1; i<=NF; i++) if ($i ~ /^[0-9,]+$/) {gsub(/,/, "", $i); print $i; exit}}' "$app_file")
+    app_pss=$(awk 'match($0, /TOTAL PSS:[[:space:]]*[0-9,]+/) {value=substr($0, RSTART, RLENGTH); sub(/^TOTAL PSS:[[:space:]]*/, "", value); gsub(/,/, "", value); print value; exit}' "$app_file")
+    app_rss=$(awk 'match($0, /TOTAL RSS:[[:space:]]*[0-9,]+/) {value=substr($0, RSTART, RLENGTH); sub(/^TOTAL RSS:[[:space:]]*/, "", value); gsub(/,/, "", value); print value; exit}' "$app_file")
+    app_swap_pss=$(awk 'match($0, /TOTAL SWAP PSS:[[:space:]]*[0-9,]+/) {value=substr($0, RSTART, RLENGTH); sub(/^TOTAL SWAP PSS:[[:space:]]*/, "", value); gsub(/,/, "", value); print value; exit}' "$app_file")
   fi
 
   printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
