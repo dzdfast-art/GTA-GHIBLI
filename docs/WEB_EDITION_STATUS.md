@@ -1,20 +1,36 @@
 # GTA GHIBLI Web Edition — Verified Status Ledger
 
-Updated: 2026-12-02 — Harbor Auto Service reception interior implementation candidate  
+Updated: 2026-12-02 — Harbor Auto Service reception interior verified on Godot 4.7 and Chromium  
 Current game root: `web-edition/` — Godot 4.7, single-threaded WebAssembly, Compatibility renderer / WebGL 2
 
 
-## Implementation candidate — Harbor Auto Service walk-in reception — 2026-12-02
+## Verified increment — PR #128 — Harbor Auto Service walk-in reception — 2026-12-02
 
-- Repository: `dzdfast-art/GTA-GHIBLI`; current `main`: `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`. No write to `main` is part of this increment.
-- Parent PR #126 remains Draft/open/unmerged at `ff514de0ec240c65fc8d6865d09119030d7e7043`. New branch: `feature/web-harbor-service-reception-20261202`, based on that exact head.
-- PR #127 is intended to remain Draft and stacked on PR #126; do not merge it independently of its base chain.
-- Added a separate Harbor Auto Service reception room with a collision-backed floor, segmented collision walls and an actual doorway opening, roof-edge beams, awning, reception desk, parts rack, service terminal and a paved link toward the vehicle bay.
-- Added on-foot entry/exit interactions. Entering and leaving forces an autosave of the player transform. A player driving the sedan is rejected from entering.
-- Moved the repair terminal from the open vehicle-bay canopy into the reception room. The game root now rejects repair requests unless the player is on foot and inside the reception; the existing full vehicle-footprint/yaw check, repair quote and wallet transaction remain unchanged.
-- Regression coverage: new `harbor_service_interior_test.gd` checks room/floor/wall/doorway structure, entry/exit, saved interior-position restoration and driving-entry rejection. The live vehicle-service test now also proves that an exterior player cannot use the reception terminal.
-- Web CI and Security Audit: **PENDING** for the new branch head. Size/hash values must be taken from the successful run on the exact tested code head; no artifact upload or public deployment is intended.
-- Current system classification before CI: reception geometry and transitions **IMPLEMENTED — NOT YET TESTED**; Harbor Auto Service repair rules remain **IMPLEMENTED — TESTED** on the parent PR; final building art, complete interiors elsewhere, manual visual review and Firefox/Safari remain **NOT VERIFIED**.
+- Repository: `dzdfast-art/GTA-GHIBLI`; `main` remained at `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`. No write to `main` was made.
+- PR #128: https://github.com/dzdfast-art/GTA-GHIBLI/pull/128 — Draft/open/unmerged. Branch `feature/web-harbor-service-reception-20261202`, tested code head `ffbf10cdfb6f261fd7f1d8e146c9aade22520f0f`.
+- PR #128 is stacked on PR #126 at exact base head `ff514de0ec240c65fc8d6865d09119030d7e7043`. PR #126 and its parent chain remain Draft/open/unmerged. Do not merge this child independently.
+- The first Web CI attempt [run 46856456316](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856456316) failed at the new test's GDScript parse step because `vehicle_position` was inferred from an untyped `Node`. The test now declares `vehicle_position: Vector3`; the failure was fixed rather than bypassed.
+- Web CI push [run 46856669131](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856669131): **PASS**. Web CI pull request [run 46856677921](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856677921): **PASS**. Security Audit [run 46856677824](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856677824): **PASS**. All three successful runs tested the exact code head `ffbf10cdfb6f261fd7f1d8e146c9aade22520f0f`.
+- Godot 4.7 import, JSON/research-helper checks, all **67 GDScript regression tests**, WebAssembly export and HTML/JavaScript/WASM/PCK verification passed.
+- The new reception regression checks the collision-backed floor and wall/doorway collision nodes, on-foot entry and exit, forced save and restoration of the interior player position, and rejection when the player is driving. The live service regression also proves that the terminal rejects an exterior player; the existing yaw-projected full-footprint, $30 repair, insufficient-funds and no-double-charge checks still pass.
+- Chromium served the export from `127.0.0.1`, initialized a 1280×720 WebGL 2 canvas, received WASD/right-mouse/map input and reported no runtime errors or external requests.
+- Browser page reload, same-profile Chromium process restart and controlled IndexedDB-unavailable tests passed. Important boundary: the new reception position is directly save/restored by the GDScript regression, but the browser probe does not specifically move into the reception before its process-restart test; reception-specific browser persistence remains **NOT VERIFIED**.
+- Exact measurements from successful PR Web CI run 46856677921:
+
+| Measurement | Result |
+|---|---:|
+| Tracked `web-edition/` files | 150 |
+| Tracked source bytes | 415,204 bytes |
+| Unique source contents / bytes | 150 / 415,204 bytes |
+| Uncompressed Web export | 40,057,088 bytes (38.201 MiB) |
+| Export files | 8 |
+| Compressed Web ZIP | 10,341,852 bytes (9.863 MiB) |
+| ZIP SHA-256 | `a128efffaa2d19f79ca57ac90ff199b2e53df8de03f511d2ca437e70a20b7497` |
+| Reproducible ZIP check | **PASS** |
+
+- Web CI artifact lists for both successful runs were empty. The export and ZIP were measured on the ephemeral runner and deleted. The Security Audit retained only its 6,772-byte `gitleaks-results.sarif` diagnostic report; it is not a game artifact.
+- Current classification: reception blockout geometry and collision-node structure **IMPLEMENTED — TESTED**; on-foot transitions and GDScript save/restore **TESTED**; exterior terminal restriction **TESTED**; final architecture/art, full workshop simulation, manual visual review, reception-specific browser process-restart persistence and other building interiors **NOT VERIFIED / PLANNED**. Firefox and Safari remain **NOT VERIFIED**.
+- The 4 GB genuine-content target remains **NOT REACHED**. These measurements include the Godot Web runtime in the export and must not be represented as 40 MB of unique authored assets.
 
 ## Verified increment — PR #124 — repair-station state and persistent relay lamps — 2026-11-30
 

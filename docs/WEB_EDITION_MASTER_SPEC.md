@@ -466,8 +466,13 @@ Acceptance contract:
 - Rejected exterior requests, off-bay parking, rotated-footprint violations, insufficient funds and requests while driving must leave wallet and vehicle condition unchanged.
 - The reception interior location must survive the existing live-game save/restore path.
 
-Implementation candidate on PR #127 branch `feature/web-harbor-service-reception-20261202`, stacked on PR #126:
+Implementation and verification snapshot on PR #128 branch `feature/web-harbor-service-reception-20261202`, stacked on PR #126:
 - Procedural floor/wall/doorway collision, roof-edge beams, awning, reception desk, parts rack, walkway, entry/exit interactables and in-room service terminal are implemented in `web-edition/scripts/world/world_builder.gd`.
-- Game-root entry/exit and terminal-location enforcement are implemented in `web-edition/scripts/game_root.gd`.
+- Game-root entry/exit, forced player-position autosave and terminal-location enforcement are implemented in `web-edition/scripts/game_root.gd`.
 - Dedicated structural/transition/save regression coverage is in `web-edition/tests/harbor_service_interior_test.gd`; the existing vehicle-service test additionally rejects exterior terminal use.
-- CI status at authoring time: pending. The room remains a blockout; this does not establish final art, manual visual acceptance, a full workshop simulation or finished interiors across the world.
+- The first CI attempt failed on an untyped test variable; an explicit `Vector3` type fixed the parse error. Godot import and all 67 GDScript tests then passed on head `ffbf10cdfb6f261fd7f1d8e146c9aade22520f0f`.
+- Web CI push [46856669131](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856669131), PR [46856677921](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856677921) and Security Audit [46856677824](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856677824) passed on that exact code head.
+- Chromium WebGL 2, keyboard/mouse delivery, no external requests/runtime errors, page reload, same-profile process restart and controlled IndexedDB-unavailable checks passed. The reception's own interior-position save/restore is covered by its GDScript regression, not yet by a browser restart probe.
+- Tracked Web source: 150 files / 415,204 bytes; unique content: 150 / 415,204 bytes. Uncompressed export: 40,057,088 bytes across eight files. ZIP: 10,341,852 bytes; SHA-256 `a128efffaa2d19f79ca57ac90ff199b2e53df8de03f511d2ca437e70a20b7497`. ZIP reproducibility passed.
+- Both Web CI artifact lists were empty; the temporary export and ZIP were deleted. The Security Audit kept only its Gitleaks SARIF diagnostic.
+- The room remains a procedural blockout. This does not establish final art, manual visual acceptance, a full workshop simulation or finished interiors across the world.
