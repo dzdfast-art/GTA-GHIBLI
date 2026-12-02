@@ -21,14 +21,18 @@ Android's recorded 189,928 kB threshold, while the device reported thrashing.
 | Guest swap free | At least 189,928 kB in every sample |
 | Guest MemAvailable | At least 196,608 kB (192 MiB) in every sample |
 | Game process TOTAL PSS | No more than 750,000 kB |
-| Game process TOTAL SWAP PSS | No more than 500,000 kB |
+| Game process TOTAL SWAP (from Android dumpsys) | No more than 500,000 kB |
 | Gameplay observation | 120 seconds |
 | Streamed terrain | At least one tile; never more than the runtime limit of 6 |
 | Android low-memory kill | No kill of `org.gtaghibli.game` |
 
 A test environment that begins below the swap/RAM baseline fails the measurement gate;
-it is not treated as proof of a game regression or as a pass. Missing swap/PSS readings
+it is not treated as proof of a game regression or as a pass. Missing guest RAM/Swap or process PSS/Swap readings
 also fail closed instead of producing a false green result.
+
+Android process Swap is read from the per-process `TOTAL SWAP (KB)` value emitted by
+`dumpsys meminfo <pid>`; it is not labelled as Swap PSS because that field is not
+present in the emulator's output.
 
 ## Scope
 

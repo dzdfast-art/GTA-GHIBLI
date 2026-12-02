@@ -34,13 +34,13 @@ fi
 MIN_SWAP_FREE_KB=189928
 MIN_MEM_AVAILABLE_KB=196608
 MAX_APP_PSS_KB=750000
-MAX_APP_SWAP_PSS_KB=500000
+MAX_APP_SWAP_KB=500000
 OBSERVATION_SECONDS=120
 MEMORY_SAMPLE_INDEX=0
 SCRIPT_START_EPOCH=$(date +%s)
 MEMORY_CSV="$OUTPUT_DIR/memory-samples.csv"
 mkdir -p "$OUTPUT_DIR/memory"
-printf 'sample,elapsed_seconds,phase,mem_total_kb,mem_available_kb,swap_total_kb,swap_free_kb,app_pss_kb,app_rss_kb,app_swap_pss_kb\n' > "$MEMORY_CSV"
+printf 'sample,elapsed_seconds,phase,mem_total_kb,mem_available_kb,swap_total_kb,swap_free_kb,app_pss_kb,app_rss_kb,app_swap_kb_kb\n' > "$MEMORY_CSV"
 app_pid=""
 
 capture_memory_sample() {
@@ -49,7 +49,7 @@ capture_memory_sample() {
   local mem_file="$OUTPUT_DIR/memory/meminfo-$index.txt"
   local app_file="$OUTPUT_DIR/memory/dumpsys-meminfo-$index.txt"
   local timestamp elapsed mem_total mem_available swap_total swap_free
-  local app_pss app_rss app_swap_pss
+  local app_pss app_rss app_swap_kb
 
   timestamp=$(date -u +%FT%TZ)
   elapsed=$(( $(date +%s) - SCRIPT_START_EPOCH ))
@@ -61,18 +61,18 @@ capture_memory_sample() {
 
   app_pss=""
   app_rss=""
-  app_swap_pss=""
+  app_swap_kb=""
   if [[ -n "$app_pid" ]]; then
     adb shell dumpsys meminfo "$app_pid" > "$app_file" 2>&1 || true
     app_pss=$(awk 'match($0, /TOTAL PSS:[[:space:]]*[0-9,]+/) {value=substr($0, RSTART, RLENGTH); sub(/^TOTAL PSS:[[:space:]]*/, "", value); gsub(/,/, "", value); print value; exit}' "$app_file")
     app_rss=$(awk 'match($0, /TOTAL RSS:[[:space:]]*[0-9,]+/) {value=substr($0, RSTART, RLENGTH); sub(/^TOTAL RSS:[[:space:]]*/, "", value); gsub(/,/, "", value); print value; exit}' "$app_file")
-    app_swap_pss=$(awk 'match($0, /TOTAL SWAP PSS:[[:space:]]*[0-9,]+/) {value=substr($0, RSTART, RLENGTH); sub(/^TOTAL SWAP PSS:[[:space:]]*/, "", value); gsub(/,/, "", value); print value; exit}' "$app_file")
+    app_swap_kb=$(awk 'match($0, /TOTAL SWAP \\(KB\\):[[:space:]]*[0-9,]+/) {value=substr($0, RSTART, RLENGTH); sub(/^TOTAL SWAP \\(KB\\):[[:space:]]*/, "", value); gsub(/,/, "", value); print value; exit}' "$app_file")
   fi
 
   printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
     "$MEMORY_SAMPLE_INDEX" "$elapsed" "$phase" \
     "$mem_total" "$mem_available" "$swap_total" "$swap_free" \
-    "$app_pss" "$app_rss" "$app_swap_pss" >> "$MEMORY_CSV"
+    "$app_pss" "$app_rss" "$app_swap_kb" >> "$MEMORY_CSV"
   MEMORY_SAMPLE_INDEX=$((MEMORY_SAMPLE_INDEX + 1))
 }
 
@@ -329,7 +329,7 @@ Path(result_path).write_text(
     "ABI=x86_64\n"
     f"PID={pid}\n"
     "FOREGROUND_ACTIVITY=confirmed\n"
-    "OBSERVATION_SECONDS=20\n"
+    "OBSERVATION_SECONDS=120\n"
     "FATAL_CRASH_SIGNATURES=none\n"
     f"GRAPHICS_SHADER_STATUS={graphics_status}\n"
     "SCREENSHOT=screenshot.png\n",
@@ -343,14 +343,14 @@ PY
 python3 - "$MEMORY_CSV" "$OUTPUT_DIR/memory-summary.txt" "$OUTPUT_DIR/result.txt" \
   "$OUTPUT_DIR/app-logcat.txt" "$OUTPUT_DIR/logcat-full.txt" \
   "$MIN_SWAP_FREE_KB" "$MIN_MEM_AVAILABLE_KB" "$MAX_APP_PSS_KB" \
-  "$MAX_APP_SWAP_PSS_KB" "$OBSERVATION_SECONDS" <<'PY'
+  "$MAX_APP_SWAP_KB" "$OBSERVATION_SECONDS" <<'PY'
 import csv
 import re
 import sys
 from pathlib import Path
 
 csv_path, summary_path, result_path, app_log_path, full_log_path = sys.argv[1:6]
-min_swap_free, min_mem_available, max_app_pss, max_app_swap_pss, observation = map(int, sys.argv[6:11])
+min_swap_free, min_mem_available, max_app_pss, max_app_swap_kb, observation = map(int, sys.argv[6:11])
 rows = list(csv.DictReader(Path(csv_path).open(newline="", encoding="utf-8")))
 
 def number(row, key):
@@ -380,13 +380,13 @@ if len(runtime) < 10:
 swap_free_values = []
 mem_available_values = []
 app_pss_values = []
-app_swap_pss_values = []
+app_swap_kb_values = []
 for row in runtime:
     mem_available = number(row, "mem_available_kb")
     swap_total = number(row, "swap_total_kb")
     swap_free = number(row, "swap_free_kb")
     app_pss = number(row, "app_pss_kb")
-    app_swap_pss = number(row, "app_swap_pss_kb")
+    app_swap_kb = number(row, "app_swap_kb_kb")
 
     if mem_available is None or swap_total is None or swap_free is None:
         failures.append("guest_memory_sample_incomplete")
@@ -406,12 +406,12 @@ for row in runtime:
         app_pss_values.append(app_pss)
         if app_pss > max_app_pss:
             failures.append("app_pss_exceeded_750000_kb")
-    if app_swap_pss is None:
-        failures.append("app_swap_pss_not_measurable")
+    if app_swap_kb is None:
+        failures.append("app_swap_kb_not_measurable")
     else:
-        app_swap_pss_values.append(app_swap_pss)
-        if app_swap_pss > max_app_swap_pss:
-            failures.append("app_swap_pss_exceeded_500000_kb")
+        app_swap_kb_values.append(app_swap_kb)
+        if app_swap_kb > max_app_swap_kb:
+            failures.append("app_swap_kb_exceeded_500000_kb")
 
 app_log = Path(app_log_path).read_text(errors="replace")
 full_log = Path(full_log_path).read_text(errors="replace")
@@ -436,22 +436,31 @@ metrics = {
     "MIN_SWAP_FREE_KB": min(swap_free_values) if swap_free_values else "UNAVAILABLE",
     "MIN_MEM_AVAILABLE_KB": min(mem_available_values) if mem_available_values else "UNAVAILABLE",
     "MAX_APP_PSS_KB": max(app_pss_values) if app_pss_values else "UNAVAILABLE",
-    "MAX_APP_SWAP_PSS_KB": max(app_swap_pss_values) if app_swap_pss_values else "UNAVAILABLE",
+    "MAX_APP_SWAP_KB": max(app_swap_kb_values) if app_swap_kb_values else "UNAVAILABLE",
     "TERRAIN_STREAMED_TILES_MAX": max(tile_counts) if tile_counts else 0,
     "THRESHOLD_MIN_SWAP_FREE_KB": min_swap_free,
     "THRESHOLD_MIN_MEM_AVAILABLE_KB": min_mem_available,
     "THRESHOLD_MAX_APP_PSS_KB": max_app_pss,
-    "THRESHOLD_MAX_APP_SWAP_PSS_KB": max_app_swap_pss,
+    "THRESHOLD_MAX_APP_SWAP_KB": max_app_swap_kb,
     "FAILURES": ";".join(sorted(set(failures))) if failures else "none",
 }
 Path(summary_path).write_text(
     "".join(f"{key}={value}\n" for key, value in metrics.items()),
     encoding="utf-8",
 )
+result = Path(result_path).read_text(errors="replace")
+result = re.sub(r"^RESULT=.*$", "RESULT=" + metrics["RESULT"], result, flags=re.MULTILINE)
+result = re.sub(r"^OBSERVATION_SECONDS=.*$", f"OBSERVATION_SECONDS={observation}", result, flags=re.MULTILINE)
+result += (
+    f"MEMORY_GATE={metrics['RESULT']}\\n"
+    f"MIN_SWAP_FREE_KB={metrics['MIN_SWAP_FREE_KB']}\\n"
+    f"MIN_MEM_AVAILABLE_KB={metrics['MIN_MEM_AVAILABLE_KB']}\\n"
+    f"MAX_APP_PSS_KB={metrics['MAX_APP_PSS_KB']}\\n"
+    f"MAX_APP_SWAP_KB={metrics['MAX_APP_SWAP_KB']}\\n"
+    f"MEMORY_SAMPLES_WITH_APP={metrics['MEMORY_SAMPLES_WITH_APP']}\\n"
+)
+Path(result_path).write_text(result, encoding="utf-8")
 if failures:
-    result = Path(result_path).read_text(errors="replace")
-    result = re.sub(r"^RESULT=.*$", "RESULT=FAIL", result, flags=re.MULTILINE)
-    Path(result_path).write_text(result, encoding="utf-8")
     raise SystemExit("FAIL: Android RAM/Swap telemetry did not satisfy the recorded safety gates: " +
                      ", ".join(sorted(set(failures))))
 print("PASS: RAM/Swap telemetry stayed within the explicit Android memory safety gates.")
