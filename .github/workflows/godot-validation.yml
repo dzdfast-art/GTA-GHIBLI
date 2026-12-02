@@ -2,7 +2,7 @@ name: Godot validation
 
 on:
   push:
-    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*"]
+    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*", "fix/ram-swap-guard-*"]
   pull_request:
     paths:
       - "main.gd"

@@ -138,7 +138,11 @@ func _create_player() -> void:
 	var player: CharacterBody3D = PLAYER_SCENE.instantiate() as CharacterBody3D
 	player.name = "Player"
 	player.add_to_group("player")
-	player.position = Vector3(0.0, 0.95, -18.0)
+	if OS.has_feature("qa_terrain_memory"):
+		player.position = Vector3(-82.0, 0.95, -54.0)
+		print("GTA_GHIBLI_QA_TERRAIN_MEMORY_SPAWN")
+	else:
+		player.position = Vector3(0.0, 0.95, -18.0)
 	player.rotation.y = PI
 	add_child(player)
 

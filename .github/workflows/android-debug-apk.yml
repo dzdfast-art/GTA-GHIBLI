@@ -3,7 +3,7 @@ name: Android debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*"]
+    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*", "fix/ram-swap-guard-*"]
     paths:
       - "**.gd"
       - "**.tscn"

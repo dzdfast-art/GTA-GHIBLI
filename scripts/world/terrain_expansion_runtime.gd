@@ -253,6 +253,7 @@ func _attach_tile(district: Node3D, tile_name: String, source: Resource, offset:
 		"world_position": district.to_global(offset),
 	}
 	_attached_count += 1
+	print("GTA_GHIBLI_TERRAIN_TILE_ATTACHED tile=", tile_name, " count=", _attached_count)
 
 
 func _extract_mesh(source: Resource) -> Mesh:
