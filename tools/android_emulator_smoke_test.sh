@@ -40,7 +40,7 @@ MEMORY_SAMPLE_INDEX=0
 SCRIPT_START_EPOCH=$(date +%s)
 MEMORY_CSV="$OUTPUT_DIR/memory-samples.csv"
 mkdir -p "$OUTPUT_DIR/memory"
-printf 'sample,elapsed_seconds,phase,mem_total_kb,mem_available_kb,swap_total_kb,swap_free_kb,app_pss_kb,app_rss_kb,app_swap_kb_kb\n' > "$MEMORY_CSV"
+printf 'sample,elapsed_seconds,phase,mem_total_kb,mem_available_kb,swap_total_kb,swap_free_kb,app_pss_kb,app_rss_kb,app_swap_kb\n' > "$MEMORY_CSV"
 app_pid=""
 
 capture_memory_sample() {
@@ -386,7 +386,7 @@ for row in runtime:
     swap_total = number(row, "swap_total_kb")
     swap_free = number(row, "swap_free_kb")
     app_pss = number(row, "app_pss_kb")
-    app_swap_kb = number(row, "app_swap_kb_kb")
+    app_swap_kb = number(row, "app_swap_kb")
 
     if mem_available is None or swap_total is None or swap_free is None:
         failures.append("guest_memory_sample_incomplete")
@@ -407,11 +407,11 @@ for row in runtime:
         if app_pss > max_app_pss:
             failures.append("app_pss_exceeded_750000_kb")
     if app_swap_kb is None:
-        failures.append("app_swap_kb_not_measurable")
+        failures.append("app_swap_not_measurable")
     else:
         app_swap_kb_values.append(app_swap_kb)
         if app_swap_kb > max_app_swap_kb:
-            failures.append("app_swap_kb_exceeded_500000_kb")
+            failures.append("app_swap_exceeded_500000_kb")
 
 app_log = Path(app_log_path).read_text(errors="replace")
 full_log = Path(full_log_path).read_text(errors="replace")
