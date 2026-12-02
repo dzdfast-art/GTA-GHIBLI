@@ -2,6 +2,10 @@ extends Node
 
 ## Streams seventy-two original terrain tiles into the four open-world districts.
 ## Each district receives twelve adjacent terrain tiles with static collision.
+
+const TILE_LOAD_RADIUS := 68.0
+const TILE_UNLOAD_RADIUS := 96.0
+const MAX_ACTIVE_TILES := 6
 const TERRAIN_TILES := [
 	{"district": "HarborCity", "tile": "harbor_rail_yards", "path": "res://assets/environment/terrain/expansion_150mb/harbor_rail_yards.obj", "offset": Vector3.ZERO},
 	{"district": "HarborCity", "tile": "harbor_tidal_marsh", "path": "res://assets/environment/terrain/expansion_300mb/harbor_tidal_marsh.obj", "offset": Vector3(28.0, 0.0, 0.0)},
