@@ -152,9 +152,10 @@ func _run() -> void:
 			service_poi = point
 			break
 	var service_garage := world.get_node_or_null("HarborVehicleServiceGarage")
-	var service_terminal := world.get_node_or_null("HarborVehicleServiceGarage/ServiceTerminal")
-	if service_poi.is_empty() or service_garage == null or service_terminal == null:
-		_fail("The Harbor Auto Service garage, road-map marker or interaction terminal is missing.")
+	var service_reception := world.get_node_or_null("HarborServiceReception")
+	var service_terminal := world.get_node_or_null("HarborServiceReception/ServiceTerminal")
+	if service_poi.is_empty() or service_garage == null or service_reception == null or service_terminal == null:
+		_fail("The Harbor Auto Service bay, reception interior, road-map marker or interaction terminal is missing.")
 		return
 	if str(service_terminal.get("action_id")) != "harbor_vehicle_service":
 		_fail("The Harbor Auto Service terminal is not wired to the vehicle-service action.")
@@ -799,7 +800,7 @@ func _run() -> void:
 	print("PASS: Mission 005 live relay interactions, GPS target changes, timeout, retry, objective reset and one-time reward are integrated in the game root.")
 	print("PASS: Mission 005 stage and $1,550 wallet restore through a new manager instance.")
 	print("PASS: the reusable world repair registry persists and restores all three physical relay lamp states.")
-	print("PASS: Harbor Auto Service is a physical service bay with a unique map marker, reachable road route and repair terminal.")
+	print("PASS: Harbor Auto Service has a road-connected vehicle bay and a separate enterable reception interior with its repair terminal.")
 	print("PASS: game-root wallet changes persist the mission stage and balance in a durable autosave slot.")
 	print("PASS: application-pause notification immediately flushes the latest player position.")
 	print("NOTE: this is foundation regression coverage, not full-game acceptance.")

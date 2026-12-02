@@ -217,6 +217,10 @@ func _on_world_interaction(action_id: String) -> void:
 			_open_market_shop()
 		"harbor_vehicle_service":
 			_service_harbor_vehicle()
+		"harbor_service_office_enter":
+			_enter_service_reception()
+		"harbor_service_office_exit":
+			_exit_service_reception()
 		"claire":
 			if int(_missions.get("mission_stage")) == 7:
 				var shop: RefCounted = get_runtime_system("shop_inventory")
@@ -257,6 +261,9 @@ func _service_harbor_vehicle() -> void:
 		return
 	if _player.call("get_driven_vehicle") != null:
 		_hud.call("show_notification", "اخرج من السيارة قبل طلب خدمة الإصلاح.")
+		return
+	if not bool(_world.call("is_position_inside_service_reception", _player.global_position)):
+		_hud.call("show_notification", "ادخل استقبال Harbor Auto Service قبل طلب الإصلاح.")
 		return
 	var bay_position: Vector3 = _world.call("get_vehicle_service_bay_position")
 	var nearest_vehicle: Node3D
@@ -328,6 +335,29 @@ func _exit_market_interior() -> void:
 	_player.global_position = Vector3(-81.0, 0.05, 27.0)
 	_player.velocity = Vector3.ZERO
 	_hud.call("show_notification", "خرجت من متجر Harbor Market.")
+
+
+func _enter_service_reception() -> void:
+	if _player == null or _world == null or _hud == null:
+		return
+	if _player.call("get_driven_vehicle") != null:
+		_hud.call("show_notification", "اخرج من السيارة قبل دخول استقبال الورشة.")
+		return
+	_player.global_position = _world.call("get_service_reception_interior_position")
+	_player.velocity = Vector3.ZERO
+	_save_game_state(true)
+	_hud.call("show_notification", "دخلت استقبال Harbor Auto Service.")
+
+
+func _exit_service_reception() -> void:
+	if _player == null or _world == null or _hud == null:
+		return
+	if _player.call("get_driven_vehicle") != null:
+		return
+	_player.global_position = _world.call("get_service_reception_exterior_position")
+	_player.velocity = Vector3.ZERO
+	_save_game_state(true)
+	_hud.call("show_notification", "خرجت من استقبال Harbor Auto Service.")
 
 
 func _open_market_shop() -> void:
