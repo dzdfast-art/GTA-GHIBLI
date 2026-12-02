@@ -7,7 +7,7 @@ Current game root: `web-edition/` — Godot 4.7, single-threaded WebAssembly, Co
 ## Verified increment — PR #128 — Harbor Auto Service walk-in reception — 2026-12-02
 
 - Repository: `dzdfast-art/GTA-GHIBLI`; `main` remained at `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`. No write to `main` was made.
-- PR #128: https://github.com/dzdfast-art/GTA-GHIBLI/pull/128 — Draft/open/unmerged. Branch `feature/web-harbor-service-reception-20261202`, tested code head `ffbf10cdfb6f261fd7f1d8e146c9aade22520f0f`.
+- PR #128: https://github.com/dzdfast-art/GTA-GHIBLI/pull/128 — Draft/open/unmerged. Branch `feature/web-harbor-service-reception-20261202`; current docs-updated head `a9943ed2d4c7d4e9c25f31d0dfb149fa91a9d68b`, implementation code head `ffbf10cdfb6f261fd7f1d8e146c9aade22520f0f`.
 - PR #128 is stacked on PR #126 at exact base head `ff514de0ec240c65fc8d6865d09119030d7e7043`. PR #126 and its parent chain remain Draft/open/unmerged. Do not merge this child independently.
 - The first Web CI attempt [run 46856456316](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856456316) failed at the new test's GDScript parse step because `vehicle_position` was inferred from an untyped `Node`. The test now declares `vehicle_position: Vector3`; the failure was fixed rather than bypassed.
 - Web CI push [run 46856669131](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856669131): **PASS**. Web CI pull request [run 46856677921](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856677921): **PASS**. Security Audit [run 46856677824](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46856677824): **PASS**. All three successful runs tested the exact code head `ffbf10cdfb6f261fd7f1d8e146c9aade22520f0f`.
@@ -26,9 +26,11 @@ Current game root: `web-edition/` — Godot 4.7, single-threaded WebAssembly, Co
 | Export files | 8 |
 | Compressed Web ZIP | 10,341,852 bytes (9.863 MiB) |
 | ZIP SHA-256 | `a128efffaa2d19f79ca57ac90ff199b2e53df8de03f511d2ca437e70a20b7497` |
-| Reproducible ZIP check | **PASS** |
+| Per-run ZIP repeat check | **PASS** | Two archives built from the same export inside one CI job had identical SHA-256; this does not prove cross-run export determinism |
 
-- Web CI artifact lists for both successful runs were empty. The export and ZIP were measured on the ephemeral runner and deleted. The Security Audit retained only its 6,772-byte `gitleaks-results.sarif` diagnostic report; it is not a game artifact.
+- Documentation-only follow-up head `a9943ed2d4c7d4e9c25f31d0dfb149fa91a9d68b` also passed Web CI push [run 46857323060](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46857323060), Web CI PR [run 46857330986](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46857330986) and Security Audit [run 46857330999](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/46857330999). It again ran all 67 GDScript tests and the Chromium/WebGL2/save checks.
+- On that same docs-only head, both independent Web CI runs measured 150 tracked Web files / 415,204 unique source bytes and 40,057,088 uncompressed export bytes across eight files. Both ZIPs were 10,341,853 bytes, but their SHA-256 values differed: push run `0c9b0afeb16a2186a408292750cc145a5126e0fc94000bf716415b584f5470b8`; PR run `28641c64bf3db98eca90e0eda7b0d8d6fdcca45a2ff216b58955145e5bc3181e`. The per-run double-pack check passed, but **cross-run byte-for-byte export reproducibility is NOT VERIFIED**; the differing one-byte-level package content needs a future per-file-hash investigation.
+- Web CI artifact lists for all successful runs were empty. The export and ZIP were measured on ephemeral runners and deleted. The Security Audit retained only its 6,772-byte `gitleaks-results.sarif` diagnostic report; it is not a game artifact.
 - Current classification: reception blockout geometry and collision-node structure **IMPLEMENTED — TESTED**; on-foot transitions and GDScript save/restore **TESTED**; exterior terminal restriction **TESTED**; final architecture/art, full workshop simulation, manual visual review, reception-specific browser process-restart persistence and other building interiors **NOT VERIFIED / PLANNED**. Firefox and Safari remain **NOT VERIFIED**.
 - The 4 GB genuine-content target remains **NOT REACHED**. These measurements include the Godot Web runtime in the export and must not be represented as 40 MB of unique authored assets.
 
