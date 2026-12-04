@@ -374,11 +374,26 @@ def patch_godot_app(path: Path) -> None:
 
 
 def prepare_template(root: Path) -> None:
-    manifest = root / "src" / "main" / "AndroidManifest.xml"
-    java = root / "src" / "main" / "java" / "com" / "godot" / "game" / "GodotApp.java"
-    missing = [str(path) for path in (manifest, java) if not path.is_file()]
-    if missing:
-        raise RuntimeError("Godot 4.7 Gradle template files missing: " + ", ".join(missing))
+    # Godot's generated Gradle project places app sources under app/src/main.
+    # Accept src/main as well for older or externally normalized template layouts.
+    source_roots = [root / "app" / "src" / "main", root / "src" / "main"]
+    source_root = next(
+        (
+            candidate
+            for candidate in source_roots
+            if (candidate / "AndroidManifest.xml").is_file()
+            and (candidate / "java" / "com" / "godot" / "game" / "GodotApp.java").is_file()
+        ),
+        None,
+    )
+    if source_root is None:
+        expected = [str(candidate) for candidate in source_roots]
+        raise RuntimeError(
+            "Godot 4.7 Gradle template files missing. Expected AndroidManifest.xml and "
+            "GodotApp.java under one of: " + ", ".join(expected)
+        )
+    manifest = source_root / "AndroidManifest.xml"
+    java = source_root / "java" / "com" / "godot" / "game" / "GodotApp.java"
     patch_manifest(manifest)
     patch_godot_app(java)
     print("Prepared Godot 4.7 Android template for Firebase Game Loop scenario 1.")
