@@ -233,3 +233,19 @@ The first data-driven road graph and mission-aware minimap route were validated 
 - The temporary Web ZIP was 10,286,847 bytes (10.287 MB decimal / 9.810 MiB), SHA-256 934015e0ae6213d0d1d009b7d20c8c04a789ac5651e73b8b614af6f31644cb4b. The uncompressed export was 39,887,794 bytes (38.040 MiB; seven files). Both temporary export and ZIP were deleted by CI; no artifact was uploaded.
 - This validates the prototype graph and the tested mission route only. The road graph is not a complete navigation network; nearest-node endpoint connectors are straight, pedestrian routing and collision-aware destination snapping are absent, and the full world remains blockout.
 - The current main SHA is 0e166bbd3041adbed838e8436a0eecb73da9746b; the tested work is isolated on the Web development branch. PR #35 was already merged in the previous session and is not reopened or rewritten by this update.
+
+
+---
+
+## 2026-12-04 road-graph validation contract
+
+The prototype road graph is an executable navigation input, not merely map decoration. Its loader must reject malformed topology before any route is exposed:
+
+- Node IDs and edge IDs are non-empty and unique.
+- Every edge references two existing, distinct nodes.
+- Every edge has a non-zero horizontal segment length.
+- A one_way=true edge is traversable only from its declared from node to its declared to node; an omitted or false value is bidirectional.
+- A failed graph load clears any previously loaded graph so stale routes cannot remain active.
+- Route tests must cover permitted and prohibited one-way traversal, closed-edge detours, unreachable destinations and duplicate-edge rejection.
+
+This contract validates graph topology only. It does not prove that endpoint connectors are walkable, that generated road meshes have complete physical boundaries, or that every road is collision-safe. Those remain separate world-navigation acceptance gates.
