@@ -6,14 +6,37 @@ const GAME_LOOP_SINGLETON := "GameLoopBridge"
 const SCENARIO_STARTUP := 1
 const SCENARIO_PERFORMANCE := 2
 const PERFORMANCE_DURATION_SECONDS := 12.0
+const SINGLETON_WAIT_FRAME_LIMIT := 180
 
 
 func run_if_requested() -> void:
-	if OS.get_name() != "Android" or not Engine.has_singleton(GAME_LOOP_SINGLETON):
+	print("GTA_GHIBLI_GAME_LOOP_RUNNER_START platform=%s" % OS.get_name())
+	if OS.get_name() != "Android":
+		print("GTA_GHIBLI_GAME_LOOP_SKIP reason=not_android")
+		return
+
+	# Godot 4.7 registers Java plugin methods on the render thread. The Android
+	# Activity can receive TEST_LOOP before the native singleton is exposed to
+	# GDScript, so wait instead of making a one-shot early check.
+	var waited_frames := 0
+	while not Engine.has_singleton(GAME_LOOP_SINGLETON) and waited_frames < SINGLETON_WAIT_FRAME_LIMIT:
+		await get_tree().process_frame
+		waited_frames += 1
+
+	if not Engine.has_singleton(GAME_LOOP_SINGLETON):
+		push_error(
+			"GTA_GHIBLI_GAME_LOOP_BRIDGE_MISSING waited_frames=%d" % waited_frames
+		)
 		return
 
 	var bridge: Object = Engine.get_singleton(GAME_LOOP_SINGLETON)
-	if not bool(bridge.call("isGameLoopActive")):
+	var loop_active := bool(bridge.call("isGameLoopActive"))
+	print(
+		"GTA_GHIBLI_GAME_LOOP_BRIDGE_READY waited_frames=%d active=%s scenario=%d" %
+		[waited_frames, str(loop_active).to_lower(), int(bridge.call("getScenario"))]
+	)
+	if not loop_active:
+		print("GTA_GHIBLI_GAME_LOOP_SKIP reason=no_test_loop_intent")
 		return
 
 	await get_tree().process_frame
