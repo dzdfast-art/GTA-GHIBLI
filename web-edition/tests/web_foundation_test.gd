@@ -73,6 +73,37 @@ func _run() -> void:
 		_fail("The road graph was loaded but its main-road geometry was not created.")
 		return
 
+	# Exercise directed edges independently of the all-bidirectional production fixture.
+	var routing_probe = load("res://scripts/world/road_network.gd").new()
+	var directed_graph := {
+		"nodes": [
+			{"id": "west", "position": [0, 0, 0]},
+			{"id": "middle", "position": [10, 0, 0]},
+			{"id": "east", "position": [20, 0, 0]}
+		],
+		"edges": [
+			{"id": "west_to_middle", "from": "west", "to": "middle", "one_way": true},
+			{"id": "middle_to_east", "from": "middle", "to": "east", "one_way": false}
+		]
+	}
+	if not bool(routing_probe.call("load_graph", directed_graph)):
+		_fail("A valid directed road graph was rejected.")
+		return
+	var forward_route: Dictionary = routing_probe.call("find_route", Vector3.ZERO, Vector3(20.0, 0.0, 0.0))
+	if str(forward_route.get("status", "")) != "ok":
+		_fail("A one-way edge could not be traversed in its permitted direction.")
+		return
+	var reverse_route: Dictionary = routing_probe.call("find_route", Vector3(20.0, 0.0, 0.0), Vector3.ZERO)
+	if str(reverse_route.get("status", "")) != "unreachable":
+		_fail("The route planner incorrectly traversed a one-way edge in reverse.")
+		return
+	var malformed_graph := directed_graph.duplicate(true)
+	malformed_graph["edges"].append(malformed_graph["edges"][0].duplicate(true))
+	if bool(routing_probe.call("load_graph", malformed_graph)) or int(routing_probe.call("get_node_count")) != 0:
+		_fail("A duplicate edge ID was accepted or left stale graph data active.")
+		return
+	routing_probe.free()
+
 	var nora_route: Dictionary = world.call("find_road_route", Vector3(-114.0, 0.0, 0.0), nora.global_position)
 	if str(nora_route.get("status", "")) != "ok":
 		_fail("The road graph could not route the player to Nora.")
