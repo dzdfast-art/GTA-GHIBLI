@@ -90,6 +90,9 @@ class GameLoopTemplatePatchTests(unittest.TestCase):
             self.assertIn("GTA_LOOP_DURATION_MS = 120000L", source)
             self.assertIn("initializeGhibliGameLoop();", source)
             self.assertIn("startGhibliMemorySoak", source)
+            self.assertIn("boolean memAvailableReported =", source)
+            self.assertIn('"NOT_REPORTED"', source)
+            self.assertIn("GTA_REF_MAX_APP_SWAP_KB", source)
             first = source
             patch_godot_app(path)
             self.assertEqual(path.read_text(encoding="utf-8"), first)
