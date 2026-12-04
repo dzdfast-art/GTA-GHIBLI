@@ -16,3 +16,6 @@
 *.bak
 .DS_Store
 Thumbs.db
+
+# Generated Game Loop Android plugin AARs
+addons/gta_ghibli_game_loop/bin/

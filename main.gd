@@ -26,6 +26,7 @@ const WORLD_WEATHER_SCRIPT = preload("res://scripts/world/world_weather.gd")
 const GRAPHICS_UPGRADE_SCRIPT = preload("res://scripts/graphics/ghibli_environment_upgrade.gd")
 const PLAYER_STATUS_SCRIPT = preload("res://scripts/systems/player_status.gd")
 const REFERENCE_HUD_SCRIPT = preload("res://scripts/ui/reference_hud_overlay.gd")
+const ANDROID_GAME_LOOP_RUNNER_SCRIPT = preload("res://scripts/qa/android_game_loop_runner.gd")
 
 func _ready() -> void:
 	_create_world()
@@ -51,6 +52,7 @@ func _ready() -> void:
 	_create_nature_ambience()
 	_create_world_weather()
 	_create_side_activity_director()
+	_start_android_game_loop_if_requested()
 	call_deferred("_mark_main_ready")
 
 
@@ -295,3 +297,18 @@ func _create_reference_hud() -> void:
 	var reference_hud: CanvasLayer = REFERENCE_HUD_SCRIPT.new() as CanvasLayer
 	reference_hud.name = "ReferenceHUD"
 	add_child(reference_hud)
+
+
+func _start_android_game_loop_if_requested() -> void:
+	# QA-only entry point; normal builds preserve the existing game startup.
+	if not OS.has_feature("qa_gameloop"):
+		return
+	if not Engine.has_singleton("GtaGhibliGameLoop"):
+		push_error("GTA_GHIBLI_GAME_LOOP_PLUGIN_MISSING")
+		return
+	var game_loop_plugin: Object = Engine.get_singleton("GtaGhibliGameLoop")
+	if not bool(game_loop_plugin.call("isGameLoopRequested")):
+		return
+	var runner: Node = ANDROID_GAME_LOOP_RUNNER_SCRIPT.new()
+	runner.name = "AndroidGameLoopRunner"
+	add_child(runner)

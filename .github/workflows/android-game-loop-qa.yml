@@ -1,0 +1,120 @@
+name: Android Game Loop QA APK
+
+on:
+  push:
+    branches: ["fix/pr1-verified-*"]
+    paths:
+      - "main.gd"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "addons/gta_ghibli_game_loop/**"
+      - "scripts/qa/**"
+      - "tools/android-game-loop-plugin/**"
+      - ".github/workflows/android-game-loop-qa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-game-loop-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-game-loop-apk:
+    name: Build and verify ARM64 Game Loop QA APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android platform and build tools
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          yes | sdkmanager --licenses >/dev/null
+
+      - name: Build the Godot 4.7 Game Loop plugin AAR
+        run: |
+          gradle --no-daemon --stacktrace -p tools/android-game-loop-plugin :game-loop-plugin:assembleDebug
+          mkdir -p addons/gta_ghibli_game_loop/bin/debug
+          cp tools/android-game-loop-plugin/game-loop-plugin/build/outputs/aar/game-loop-plugin-debug.aar addons/gta_ghibli_game_loop/bin/debug/
+          test -s addons/gta_ghibli_game_loop/bin/debug/game-loop-plugin-debug.aar
+
+      - name: Install Godot 4.7 and Android export templates
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: true
+
+      - name: Configure Godot Android SDK paths
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          python3 - <<'PY'
+          import json, os
+          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+          java = os.environ["JAVA_HOME"]
+          if not sdk:
+              raise SystemExit("Android SDK path was not provided by setup-android")
+          with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
+              f.write('[gd_resource type="EditorSettings" format=3]\\n[resource]\\n')
+              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + "\\n")
+              f.write("export/android/java_sdk_path = " + json.dumps(java) + "\\n")
+          PY
+
+      - name: Audit repository privacy configuration
+        run: python tools/privacy_audit.py
+
+      - name: Import project and load Game Loop export plugin
+        run: godot --headless --editor --path . --quit
+
+      - name: Export dedicated ARM64 Game Loop QA APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --install-android-build-template --export-debug "Android Game Loop QA (ARM64)" build/GTA-GHIBLI-game-loop-qa.apk
+          test -s build/GTA-GHIBLI-game-loop-qa.apk
+
+      - name: Verify package, ABI, and Game Loop intent
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=build/GTA-GHIBLI-game-loop-qa.apk
+          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          unzip -tq "$APK"
+          "$AAPT" dump badging "$APK" | tee build/game-loop-apk-badging.txt
+          grep -Fq "package: name='org.gtaghibli.game'" build/game-loop-apk-badging.txt
+          unzip -l "$APK" | grep -Fq "lib/arm64-v8a/libgodot_android.so"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > build/game-loop-manifest.txt
+          grep -Fq "com.google.intent.action.TEST_LOOP" build/game-loop-manifest.txt
+          grep -Fq "GameLoopLauncher" build/game-loop-manifest.txt
+          sha256sum "$APK" | tee build/game-loop-apk-sha256.txt
+          stat -c "APK_BYTES=%s" "$APK" | tee build/game-loop-apk-size.txt
+          echo "PASS: Game Loop intent filter and ARM64 Godot library are present."
+
+      - name: Upload Game Loop QA APK and verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-GHIBLI-Game-Loop-QA-ARM64
+          path: |
+            build/GTA-GHIBLI-game-loop-qa.apk
+            build/game-loop-apk-badging.txt
+            build/game-loop-manifest.txt
+            build/game-loop-apk-sha256.txt
+            build/game-loop-apk-size.txt
+          if-no-files-found: error
+          retention-days: 14
