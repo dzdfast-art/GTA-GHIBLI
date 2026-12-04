@@ -10,11 +10,16 @@ func _get_name() -> String:
 	return "GTA GHIBLI Firebase Game Loop QA"
 
 
-func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
+func _export_begin(features: PackedStringArray, is_debug: bool, export_path: String, _flags: int) -> void:
 	_game_loop_qa_enabled = features.has(GAME_LOOP_FEATURE)
+	print("GTA_GHIBLI_GAME_LOOP_EXPORT_FEATURES=", features)
+	print("GTA_GHIBLI_GAME_LOOP_EXPORT_ENABLED=", _game_loop_qa_enabled,
+		" debug=", is_debug, " path=", export_path)
 
 
 func _get_android_manifest_application_element_contents(_platform, debug: bool) -> String:
+	print("GTA_GHIBLI_GAME_LOOP_MANIFEST_HOOK enabled=", _game_loop_qa_enabled,
+		" debug=", debug)
 	if not _game_loop_qa_enabled or not debug:
 		return ""
 

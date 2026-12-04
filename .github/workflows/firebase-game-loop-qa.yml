@@ -90,11 +90,18 @@ jobs:
           "$AAPT" dump permissions "$APK" > build/game-loop-apk-permissions.txt
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > build/game-loop-manifest-tree.txt
 
+          echo "===== APK BADGING ====="
+          cat build/game-loop-apk-badging.txt
+          echo "===== GAME LOOP MANIFEST NODES ====="
+          grep -Ein -C 3 'activity|Godot|TEST_LOOP|test[.]loops|javascript|meta-data' build/game-loop-manifest-tree.txt || true
+          echo "===== APK PERMISSIONS ====="
+          cat build/game-loop-apk-permissions.txt
+
           grep -Fq "package: name='org.gtaghibli.game'" build/game-loop-apk-badging.txt
-          grep -Fq "GodotGameLoop" build/game-loop-manifest-tree.txt
-          grep -Fq "com.google.intent.action.TEST_LOOP" build/game-loop-manifest-tree.txt
-          grep -Fq "application/javascript" build/game-loop-manifest-tree.txt
-          grep -Fq "com.google.test.loops" build/game-loop-manifest-tree.txt
+          grep -Fq "GodotGameLoop" build/game-loop-manifest-tree.txt || { echo "Missing Game Loop activity alias."; exit 1; }
+          grep -Fq "com.google.intent.action.TEST_LOOP" build/game-loop-manifest-tree.txt || { echo "Missing Firebase Test Lab action."; exit 1; }
+          grep -Fq "application/javascript" build/game-loop-manifest-tree.txt || { echo "Missing Game Loop MIME type."; exit 1; }
+          grep -Fq "com.google.test.loops" build/game-loop-manifest-tree.txt || { echo "Missing Game Loop count or labels."; exit 1; }
 
           if grep -Eiq 'android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' build/game-loop-apk-permissions.txt; then
             echo "Unexpected sensitive Android permission found in Game Loop QA APK."
