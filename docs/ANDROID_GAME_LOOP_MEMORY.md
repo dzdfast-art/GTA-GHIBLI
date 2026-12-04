@@ -9,7 +9,7 @@ The custom Godot 4.7 Android activity waits for Godot's main loop, allows a 10-s
 then observes the foreground game for 120 seconds. This QA export uses the existing Harbor City
 terrain-memory spawn so the runtime terrain streamer operates near the player.
 
-Every five seconds the Android host records app PSS, private/shared dirty memory, app Swap PSS,
+Every five seconds the Android host records app PSS, private/shared dirty memory, app total Swap,
 system MemTotal/MemAvailable/SwapTotal/SwapFree, ActivityManager available memory and low-memory
 state, device model, and Android API level. Records are written incrementally as newline-delimited
 JSON (NDJSON) to the Test Lab output URI supplied in the Game Loop launch intent.
@@ -17,7 +17,7 @@ JSON (NDJSON) to the Test Lab output URI supplied in the Game Loop launch intent
 ## Reference values
 
 The instrumentation reports values already documented in docs/ANDROID_MEMORY_VALIDATION.md:
-750,000 KB max app PSS, 500,000 KB max app Swap PSS, 196,608 KB min system MemAvailable,
+750,000 KB max app PSS, 500,000 KB max app total Swap, 196,608 KB min system MemAvailable,
 and 189,928 KB min system SwapFree. System-wide headroom values are environmental indicators;
 a low value on a physical phone is not, by itself, proof of a game regression.
 
