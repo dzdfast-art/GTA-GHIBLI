@@ -10,8 +10,8 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
-MANIFEST_PATH = "app/src/main/AndroidManifest.xml"
-JAVA_PATH = "app/src/main/java/com/godot/game/GameLoopBridge.java"
+MANIFEST_SUFFIX = "src/main/AndroidManifest.xml"
+JAVA_SUFFIX = "src/main/java/com/godot/game/GameLoopBridge.java"
 ACTION = "com.google.intent.action.TEST_LOOP"
 
 ET.register_namespace("android", ANDROID_NS)
@@ -191,10 +191,21 @@ def main() -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
 
     with zipfile.ZipFile(source, "r") as source_zip:
-        if MANIFEST_PATH not in source_zip.namelist():
-            raise SystemExit(f"Missing {MANIFEST_PATH} in source template.")
-        if JAVA_PATH in source_zip.namelist():
-            raise SystemExit(f"Refusing to overwrite existing {JAVA_PATH}.")
+        names = source_zip.namelist()
+        manifest_candidates = [
+            name for name in names
+            if name == MANIFEST_SUFFIX or name.endswith("/" + MANIFEST_SUFFIX)
+        ]
+        if len(manifest_candidates) != 1:
+            raise SystemExit(
+                "Expected exactly one Android manifest ending in "
+                f"{MANIFEST_SUFFIX}; found: {manifest_candidates}"
+            )
+        manifest_path = manifest_candidates[0]
+        module_prefix = manifest_path[:-len(MANIFEST_SUFFIX)]
+        java_path = module_prefix + JAVA_SUFFIX
+        if java_path in names:
+            raise SystemExit(f"Refusing to overwrite existing {java_path}.")
         entries = [(info, source_zip.read(info.filename))
                    for info in source_zip.infolist() if not info.is_dir()]
 
@@ -207,19 +218,19 @@ def main() -> int:
         with zipfile.ZipFile(temporary_output, "w",
                              compression=zipfile.ZIP_DEFLATED, compresslevel=6) as target:
             for info, data in entries:
-                if info.filename == MANIFEST_PATH:
+                if info.filename == manifest_path:
                     data = patch_manifest(data)
                 target.writestr(info, data)
-            target.writestr(JAVA_PATH, GAME_LOOP_BRIDGE_SOURCE)
+            target.writestr(java_path, GAME_LOOP_BRIDGE_SOURCE)
         os.replace(temporary_output, output)
     finally:
         temporary_output.unlink(missing_ok=True)
 
     with zipfile.ZipFile(output, "r") as check:
-        manifest = check.read(MANIFEST_PATH).decode("utf-8")
+        manifest = check.read(manifest_path).decode("utf-8")
         if ACTION not in manifest or "com.google.test.loops" not in manifest:
             raise SystemExit("Generated manifest is missing Game Loop declarations.")
-        if JAVA_PATH not in check.namelist():
+        if java_path not in check.namelist():
             raise SystemExit("Generated archive is missing GameLoopBridge.java.")
 
     print(f"ANDROID_SOURCE_TEMPLATE={output}")
