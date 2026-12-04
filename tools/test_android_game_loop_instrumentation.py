@@ -39,6 +39,32 @@ class GameLoopTemplatePatchTests(unittest.TestCase):
                 1,
             )
 
+    def test_prepare_template_uses_generated_gradle_app_source_layout(self):
+        from android_game_loop_instrumentation import prepare_template
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "android" / "build"
+            source_root = root / "app" / "src" / "main"
+            java = source_root / "java" / "com" / "godot" / "game" / "GodotApp.java"
+            java.parent.mkdir(parents=True)
+            (source_root / "AndroidManifest.xml").write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+                '<application><activity android:name=".GodotApp" android:exported="false">'
+                '</activity></application></manifest>',
+                encoding="utf-8",
+            )
+            java.write_text(
+                "package com.godot.game;\n"
+                "import android.os.Bundle;\n"
+                "public class GodotApp extends GodotActivity {\n"
+                "  @Override public void onCreate(Bundle savedInstanceState) { super.onCreate(savedInstanceState); }\n"
+                "  @Override public void onGodotMainLoopStarted() { super.onGodotMainLoopStarted(); runOnUiThread(updateWindowAppearance); }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            prepare_template(root)
+            self.assertIn("GTA_GHIBLI_GAME_LOOP_INSTRUMENTATION_V1", java.read_text(encoding="utf-8"))
+
     def test_java_instrumentation_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "GodotApp.java"
