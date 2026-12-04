@@ -287,3 +287,50 @@ This section supersedes the immediately preceding "Status before CI result" bloc
 - Web development branch: https://github.com/dzdfast-art/GTA-GHIBLI/tree/web/standalone-from-empty-2026-11-22
 
 - Documentation-only follow-up commit 40e130b902b43e7f479812e3719379e98cfac9ea recorded the test evidence; it did not change gameplay code. Web CI #45160613726 was triggered for that docs commit and was still running at the time of the original status entry. The gameplay commit 63e158d7b3178bc102cb478dc9b62185348f2675 passed the full Web gate in run #45159757563. This ledger correction is documentation-only and does not alter the tested game code.
+
+
+---
+
+## Daily development report — 2026-12-04
+
+### Repository state checked before this update
+- Repository: dzdfast-art/GTA-GHIBLI.
+- main: e302ff023955d6019fbdb7df68ecbeb56eee7c9b; this work did not update main.
+- Web branch: web/standalone-from-empty-2026-11-22; starting head for this run: eeb7bb4073b40ee677b8195074e3743399757552.
+- Branch comparison against main: 6 commits ahead / 35 behind, merge base fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c. No merge or rebase was performed.
+- PR #35 is closed and merged, merge commit 4b9c657d21870d0e2e947c041db8c2abd3ad7bdf (2026-11-22). It is not Draft/open and cannot be represented as such. This run did not alter the PR or main.
+- The branch still exists independently and remains the target for this work. No PR #31 or legacy B1–B16 files were used.
+
+### Changes in this run
+- Added regression coverage to web-edition/tests/web_foundation_test.gd for a directed three-node graph: route succeeds in the permitted direction of a one-way edge; reverse traversal is unreachable; duplicate edge ID is rejected and failed loading clears the prior graph.
+- Confirmed web-edition/README.md already accurately states that CI deletes the temporary export and does not retain a public downloadable artifact.
+- Added the road-graph validation contract to the master specification.
+- No game assets were added, so no asset/licence registry entry was required.
+
+### Validation state
+- Test commits: 2f5e38cee4640856924c15e7f15e38e2255d2f4d and eeb7bb4073b40ee677b8195074e3743399757552.
+- The new test commit has no associated Web CI run or commit status yet. Godot 4.7 import, GDScript parse, regression execution, Web export, Chromium/WebGL 2 and package measurement are therefore NOT VERIFIED for this change.
+- Last road-graph gameplay validation remains commit 63e158d7b3178bc102cb478dc9b62185348f2675, Web CI #45159757563: PASS. That run predates the new one-way regression cases and must not be used to claim they passed.
+- Web CI #45025655652 passed the earlier foundation/research-helper head fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c; it does not test the later road graph or this run's tests.
+- Current main has a separate legacy GTA GHIBLI Web preview failure, run #46241740413 on e302ff..., at the Chromium smoke-test step. Its workflow is not the standalone web-edition acceptance workflow and must not be substituted for it. The same main commit's Godot validation #46241740429 and security audit #46241740367 passed.
+- No fresh Web export size or SHA-256 is claimed for this run. The last measured road-graph export remains the earlier exact record: uncompressed 39,887,794 bytes; ZIP 10,286,847 bytes; SHA-256 934015e0ae6213d0d1d009b7d20c8c04a789ac5651e73b8b614af6f31644cb4b, on the tested gameplay commit above.
+- The 4 GB real unique-content goal remains NOT REACHED. No public artifact or deployment was created by this run.
+
+### Current system classifications
+| System | Status | Boundary |
+|---|---|---|
+| Four-region geography | PARTIALLY IMPLEMENTED | Four connected blockout regions, not a detailed open world |
+| Road graph and Dijkstra routing | TESTED | 16 nodes / 16 edges; prototype roads and nearest-node straight connectors |
+| One-way edge regression | NOT VERIFIED | Test added; no CI result for the new test commit |
+| Duplicate-edge rejection regression | NOT VERIFIED | Test added; no CI result for the new test commit |
+| Mission-aware minimap route | TESTED | Introductory Claire/Nora route only |
+| Full GPS / destination selection | PLANNED | No user-selected destination or turn-by-turn guidance |
+| Complete roads, interiors and streaming | PLANNED | Not implemented |
+| Full campaign / world persistence | PARTIALLY IMPLEMENTED | Mission 001 stage and wallet only |
+| Final characters, rigs and animation | PLANNED | Placeholder geometry |
+| Other vehicle classes / combat / AI / weather / audio | PLANNED | Not implemented |
+| Web packaging | PARTIALLY IMPLEMENTED | Earlier ephemeral export measured; no current-head measurement |
+| 4 GB unique usable content | NOT REACHED | No filler or duplicate content added |
+
+### Next technical step
+Obtain a Web CI run for the current branch head and inspect its complete job log. If the directed-edge or malformed-graph test fails, fix the root cause before adding more navigation features. Then add collision-aware endpoint connectors and reachable destination snapping as a separate tested increment.
