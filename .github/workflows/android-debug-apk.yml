@@ -3,7 +3,7 @@ name: Android debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*", "fix/ram-swap-guard-*"]
+    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*", "fix/ram-swap-guard-*", "fix/android-game-loop-gradle-*"]
     paths:
       - "**.gd"
       - "**.tscn"
@@ -96,7 +96,7 @@ jobs:
 
       - name: Install Android platform and build tools
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865"
           yes | sdkmanager --licenses >/dev/null
 
       - name: Install Godot 4.7 and Android export templates
@@ -125,6 +125,19 @@ jobs:
           print("Configured Android SDK and Java paths for Godot.")
           PY
 
+      - name: Prepare isolated Firebase Game Loop Gradle template
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          TEMPLATE="$HOME/.local/share/godot/export_templates/4.7.stable/android_source.zip"
+          if [[ ! -s "$TEMPLATE" ]]; then
+            echo "Godot 4.7 android_source.zip was not found at $TEMPLATE."
+            find "$HOME" -path "*/export_templates/*/android_source.zip" -print || true
+            exit 1
+          fi
+          python3 tools/prepare_android_game_loop_template.py --source "$TEMPLATE" --output build/android-game-loop-source.zip
+
       - name: Audit repository privacy configuration
         run: python tools/privacy_audit.py
 
@@ -140,12 +153,16 @@ jobs:
         run: |
           godot --headless --path . --export-debug "Android Debug (x86_64 QA)" build/GTA-GHIBLI-qa-x86_64.apk
 
+      - name: Export separate x86_64 Firebase Game Loop APK with Gradle
+        run: |
+          godot --headless --path . --export-debug "Android Game Loop (x86_64)" build/GTA-GHIBLI-game-loop-x86_64.apk
+
       - name: Verify APK archives, package identity, and permissions
         shell: bash
         run: |
           set -euo pipefail
           AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
-          for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-qa-x86_64.apk; do
+          for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-qa-x86_64.apk build/GTA-GHIBLI-game-loop-x86_64.apk; do
             test -s "$apk"
             unzip -tq "$apk"
             "$AAPT" dump badging "$apk" > "$apk.badging.txt"
@@ -156,6 +173,10 @@ jobs:
               exit 1
             fi
           done
+          "$ANDROID_HOME/build-tools/36.1.0/aapt" dump xmltree build/GTA-GHIBLI-game-loop-x86_64.apk AndroidManifest.xml > build/game-loop-manifest.txt
+          grep -Fq "com.google.intent.action.TEST_LOOP" build/game-loop-manifest.txt
+          grep -Fq "GameLoopActivity" build/game-loop-manifest.txt
+          grep -Fq "com.google.test.loops" build/game-loop-manifest.txt
           cp build/GTA-GHIBLI-debug.apk.badging.txt build/apk-badging.txt
           cp build/GTA-GHIBLI-debug.apk.permissions.txt build/apk-permissions.txt
           cp build/GTA-GHIBLI-qa-x86_64.apk.badging.txt build/qa-apk-badging.txt
@@ -184,6 +205,8 @@ jobs:
           path: |
             build/GTA-GHIBLI-debug.apk
             build/GTA-GHIBLI-qa-x86_64.apk
+            build/GTA-GHIBLI-game-loop-x86_64.apk
+            build/game-loop-manifest.txt
             build/apk-badging.txt
             build/apk-permissions.txt
             build/qa-apk-badging.txt
@@ -240,7 +263,9 @@ jobs:
           emulator-options: -no-snapshot-load -no-snapshot-save -no-window -memory 4096 -gpu auto -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           emulator-boot-timeout: 1200
-          script: bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-qa-x86_64.apk org.gtaghibli.game build/android-smoke
+          script: |
+            bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-qa-x86_64.apk org.gtaghibli.game build/android-smoke
+            bash tools/android_game_loop_emulator_test.sh build/GTA-GHIBLI-game-loop-x86_64.apk org.gtaghibli.game build/android-game-loop-smoke
 
       - name: Upload emulator screenshot and logcat evidence
         uses: actions/upload-artifact@v4
@@ -249,6 +274,7 @@ jobs:
           name: emulator-evidence
           path: |
             build/android-smoke/**
+            build/android-game-loop-smoke/**
           if-no-files-found: warn
           retention-days: 14
 
@@ -256,7 +282,7 @@ jobs:
     name: Publish and verify public ARM64 debug pre-release
     runs-on: ubuntu-latest
     needs: [build-android]
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     timeout-minutes: 20
     permissions:
       contents: write
