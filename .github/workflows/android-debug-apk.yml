@@ -130,9 +130,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          TEMPLATE="$HOME/.local/share/godot/export_templates/4.7.stable/android_source.zip"
-          if [[ ! -s "$TEMPLATE" ]]; then
-            echo "Godot 4.7 android_source.zip was not found at $TEMPLATE."
+          TEMPLATE="$(find "$HOME/.local/share/godot/export_templates" -mindepth 2 -maxdepth 2 -name android_source.zip -print -quit)"
+          if [[ -z "$TEMPLATE" || ! -s "$TEMPLATE" ]]; then
+            echo "Godot android_source.zip was not found in the installed export templates."
             find "$HOME" -path "*/export_templates/*/android_source.zip" -print || true
             exit 1
           fi
@@ -167,7 +167,11 @@ jobs:
             unzip -tq "$apk"
             "$AAPT" dump badging "$apk" > "$apk.badging.txt"
             "$AAPT" dump permissions "$apk" > "$apk.permissions.txt"
-            grep -Fq "package: name='org.gtaghibli.game'" "$apk.badging.txt"
+            if [[ "$apk" == *game-loop* ]]; then
+              grep -Fq "package: name='org.gtaghibli.game.gameloop'" "$apk.badging.txt"
+            else
+              grep -Fq "package: name='org.gtaghibli.game'" "$apk.badging.txt"
+            fi
             if grep -Eiq 'android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' "$apk.permissions.txt"; then
               echo "Unexpected sensitive Android permission found in $apk."
               exit 1
@@ -180,6 +184,7 @@ jobs:
           cp build/GTA-GHIBLI-debug.apk.badging.txt build/apk-badging.txt
           cp build/GTA-GHIBLI-debug.apk.permissions.txt build/apk-permissions.txt
           cp build/GTA-GHIBLI-qa-x86_64.apk.badging.txt build/qa-apk-badging.txt
+          cp build/GTA-GHIBLI-game-loop-x86_64.apk.badging.txt build/game-loop-apk-badging.txt
           cp build/GTA-GHIBLI-qa-x86_64.apk.permissions.txt build/qa-apk-permissions.txt
 
       - name: Record exact ARM64 APK size and SHA-256
@@ -207,6 +212,7 @@ jobs:
             build/GTA-GHIBLI-qa-x86_64.apk
             build/GTA-GHIBLI-game-loop-x86_64.apk
             build/game-loop-manifest.txt
+            build/game-loop-apk-badging.txt
             build/apk-badging.txt
             build/apk-permissions.txt
             build/qa-apk-badging.txt
@@ -265,7 +271,7 @@ jobs:
           emulator-boot-timeout: 1200
           script: |
             bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-qa-x86_64.apk org.gtaghibli.game build/android-smoke
-            bash tools/android_game_loop_emulator_test.sh build/GTA-GHIBLI-game-loop-x86_64.apk org.gtaghibli.game build/android-game-loop-smoke
+            bash tools/android_game_loop_emulator_test.sh build/GTA-GHIBLI-game-loop-x86_64.apk org.gtaghibli.game.gameloop build/android-game-loop-smoke
 
       - name: Upload emulator screenshot and logcat evidence
         uses: actions/upload-artifact@v4
