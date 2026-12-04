@@ -10,6 +10,10 @@ func _get_name() -> String:
 	return "GTA GHIBLI Firebase Game Loop QA"
 
 
+func _supports_platform(platform: EditorExportPlatform) -> bool:
+	return platform != null and platform.get_name().to_lower() == "android"
+
+
 func _export_begin(features: PackedStringArray, is_debug: bool, export_path: String, _flags: int) -> void:
 	_game_loop_qa_enabled = features.has(GAME_LOOP_FEATURE)
 	print("GTA_GHIBLI_GAME_LOOP_EXPORT_FEATURES=", features)
