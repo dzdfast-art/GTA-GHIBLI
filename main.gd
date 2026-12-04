@@ -62,6 +62,13 @@ func _mark_main_ready() -> void:
 		await RenderingServer.frame_post_draw
 	print("GTA_GHIBLI_MAIN_READY")
 
+	# The native bridge is a no-op for ordinary launches and is active only
+	# when the custom Gradle Game Loop activity received TEST_LOOP.
+	var game_loop_runner := preload("res://scripts/testing/android_game_loop_runtime.gd").new()
+	game_loop_runner.name = "AndroidGameLoopRuntime"
+	add_child(game_loop_runner)
+	game_loop_runner.call_deferred("run_if_requested")
+
 
 func _create_world() -> void:
 	var world_environment := WorldEnvironment.new()
