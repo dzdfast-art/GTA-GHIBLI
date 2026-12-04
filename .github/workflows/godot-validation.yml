@@ -2,7 +2,7 @@ name: Godot validation
 
 on:
   push:
-    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*", "fix/ram-swap-guard-*"]
+    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*", "fix/ram-swap-guard-*", "feat/firebase-game-loop-*"]
   pull_request:
     paths:
       - "main.gd"
@@ -62,6 +62,7 @@ jobs:
           set -euo pipefail
           for script in \
             res://main.gd \
+            res://scripts/qa/firebase_game_loop_runner.gd \
             res://scripts/audio/nature_ambience.gd \
             res://scripts/player/player_controller.gd \
             res://scripts/vehicles/driveable_car.gd \

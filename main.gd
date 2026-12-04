@@ -26,6 +26,7 @@ const WORLD_WEATHER_SCRIPT = preload("res://scripts/world/world_weather.gd")
 const GRAPHICS_UPGRADE_SCRIPT = preload("res://scripts/graphics/ghibli_environment_upgrade.gd")
 const PLAYER_STATUS_SCRIPT = preload("res://scripts/systems/player_status.gd")
 const REFERENCE_HUD_SCRIPT = preload("res://scripts/ui/reference_hud_overlay.gd")
+const FIREBASE_GAME_LOOP_RUNNER_SCRIPT = preload("res://scripts/qa/firebase_game_loop_runner.gd")
 
 func _ready() -> void:
 	_create_world()
@@ -51,6 +52,10 @@ func _ready() -> void:
 	_create_nature_ambience()
 	_create_world_weather()
 	_create_side_activity_director()
+	if OS.has_feature("qa_android_game_loop"):
+		var game_loop_runner: Node = FIREBASE_GAME_LOOP_RUNNER_SCRIPT.new()
+		game_loop_runner.name = "FirebaseGameLoopRunner"
+		add_child(game_loop_runner)
 	call_deferred("_mark_main_ready")
 
 
