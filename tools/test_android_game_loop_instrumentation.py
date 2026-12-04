@@ -59,7 +59,7 @@ class GameLoopTemplatePatchTests(unittest.TestCase):
             patch_godot_app(path)
             source = path.read_text(encoding="utf-8")
             self.assertIn("com.google.intent.action.TEST_LOOP", source)
-            self.assertIn("getTotalSwappedOutPss()", source)
+            self.assertIn('getMemoryStat("summary.total-swap")', source)
             self.assertIn("/proc/meminfo", source)
             self.assertIn("GTA_LOOP_DURATION_MS = 120000L", source)
             self.assertIn("initializeGhibliGameLoop();", source)
