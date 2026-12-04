@@ -6,7 +6,6 @@ PACKAGE_NAME="$2"
 OUTPUT_DIR="$3"
 if [[ -z "$PACKAGE_NAME" ]]; then PACKAGE_NAME="org.gtaghibli.game.gameloop"; fi
 if [[ -z "$OUTPUT_DIR" ]]; then OUTPUT_DIR="build/android-game-loop-smoke"; fi
-ACTIVITY_NAME="com.godot.game.GameLoopActivity"
 TEST_LOOP_ACTION="com.google.intent.action.TEST_LOOP"
 
 mkdir -p "$OUTPUT_DIR"
@@ -19,11 +18,13 @@ for scenario in 1 2; do
   echo "Starting Android Game Loop scenario $scenario."
   adb shell am force-stop "$PACKAGE_NAME" || true
   adb logcat -c
+  # Use an implicit Intent exactly as Firebase Test Lab does. This verifies
+  # that the exported activity-alias intent-filter resolves the action and MIME.
   adb shell am start -W \
-    -n "$PACKAGE_NAME/$ACTIVITY_NAME" \
     -a "$TEST_LOOP_ACTION" \
     -c android.intent.category.DEFAULT \
     -t application/javascript \
+    -p "$PACKAGE_NAME" \
     --ei scenario "$scenario" 2>&1 | tee "$OUTPUT_DIR/scenario-$scenario-start.txt"
 
   finished="false"
@@ -52,4 +53,4 @@ for scenario in 1 2; do
   test -s "$OUTPUT_DIR/scenario-$scenario-result.jsonl"
 done
 
-echo "PASS: TEST_LOOP Intent dispatch and both in-app scenarios completed."
+echo "PASS: TEST_LOOP Intent filter dispatch and both in-app scenarios completed."
