@@ -3,7 +3,7 @@ name: Android debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*", "fix/ram-swap-guard-*"]
+    branches: [main, "fix/pr1-full-success-*", "fix/pr1-verified-*", "fix/ram-swap-guard-*", "test/gameloop-memory-*"]
     paths:
       - "**.gd"
       - "**.tscn"
@@ -140,12 +140,24 @@ jobs:
         run: |
           godot --headless --path . --export-debug "Android Debug (x86_64 QA)" build/GTA-GHIBLI-qa-x86_64.apk
 
+      - name: Test Android Game Loop template patcher
+        run: python3 tools/test_android_game_loop_instrumentation.py
+
+      - name: Install Godot 4.7 Android Gradle build template
+        run: godot --headless --path . --install-android-build-template
+
+      - name: Enable Firebase Game Loop intent and memory telemetry
+        run: python3 tools/android_game_loop_instrumentation.py android/build
+
+      - name: Export ARM64 Firebase Game Loop APK
+        run: godot --headless --path . --export-debug "Android Game Loop (ARM64)" build/GTA-GHIBLI-gameloop-arm64.apk
+
       - name: Verify APK archives, package identity, and permissions
         shell: bash
         run: |
           set -euo pipefail
           AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
-          for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-qa-x86_64.apk; do
+          for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-qa-x86_64.apk build/GTA-GHIBLI-gameloop-arm64.apk; do
             test -s "$apk"
             unzip -tq "$apk"
             "$AAPT" dump badging "$apk" > "$apk.badging.txt"
@@ -184,6 +196,7 @@ jobs:
           path: |
             build/GTA-GHIBLI-debug.apk
             build/GTA-GHIBLI-qa-x86_64.apk
+            build/GTA-GHIBLI-gameloop-arm64.apk
             build/apk-badging.txt
             build/apk-permissions.txt
             build/qa-apk-badging.txt
@@ -290,7 +303,7 @@ jobs:
               exit 1
             fi
           fi
-          gh release upload "$TAG" build/GTA-GHIBLI-debug.apk build/apk-badging.txt build/apk-permissions.txt build/apk-size.txt build/apk-sha256.txt --clobber
+          gh release upload "$TAG" build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-gameloop-arm64.apk build/apk-badging.txt build/apk-permissions.txt build/apk-size.txt build/apk-sha256.txt --clobber
 
           ASSET_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/GTA-GHIBLI-debug.apk"
           local_bytes="$(stat -c%s build/GTA-GHIBLI-debug.apk)"
