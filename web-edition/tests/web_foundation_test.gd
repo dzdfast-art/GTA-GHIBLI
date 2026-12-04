@@ -102,7 +102,6 @@ func _run() -> void:
 	if bool(routing_probe.call("load_graph", malformed_graph)) or int(routing_probe.call("get_node_count")) != 0:
 		_fail("A duplicate edge ID was accepted or left stale graph data active.")
 		return
-	routing_probe.free()
 
 	var nora_route: Dictionary = world.call("find_road_route", Vector3(-114.0, 0.0, 0.0), nora.global_position)
 	if str(nora_route.get("status", "")) != "ok":
