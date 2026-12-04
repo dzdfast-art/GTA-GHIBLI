@@ -178,6 +178,16 @@ MEMBERS = r'''
         }
     }
 
+    private long readGhibliAppMemoryStatKb(Debug.MemoryInfo memoryInfo, String key) {
+        try {
+            String value = memoryInfo.getMemoryStat(key);
+            return value == null || value.trim().isEmpty() ? -1L : Long.parseLong(value.trim());
+        } catch (Exception exception) {
+            Log.w(GTA_LOOP_TAG, "Cannot read app memory statistic " + key, exception);
+            return -1L;
+        }
+    }
+
     private long readGhibliProcMeminfoKb(String key) {
         try (BufferedReader reader = new BufferedReader(new FileReader("/proc/meminfo"))) {
             String line;
