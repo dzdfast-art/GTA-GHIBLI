@@ -207,7 +207,8 @@ MEMBERS = r'''
         boolean pssOk = ghibliMaxAppPssKb <= GTA_REF_MAX_PSS_KB;
         boolean appSwapReported = ghibliMaxAppTotalSwapKb >= 0L;
         boolean appSwapOk = appSwapReported && ghibliMaxAppTotalSwapKb <= GTA_REF_MAX_APP_SWAP_KB;
-        boolean memAvailableOk = ghibliMinMemAvailableKb >= GTA_REF_MIN_MEM_AVAILABLE_KB;
+        boolean memAvailableReported = ghibliMinMemAvailableKb != Long.MAX_VALUE;
+        boolean memAvailableOk = memAvailableReported && ghibliMinMemAvailableKb >= GTA_REF_MIN_MEM_AVAILABLE_KB;
         boolean swapWasReported = ghibliMinSwapFreeKb != Long.MAX_VALUE;
         boolean swapFreeOk = !swapWasReported || ghibliMinSwapFreeKb >= GTA_REF_MIN_SWAP_FREE_KB;
         try {
@@ -222,7 +223,8 @@ MEMBERS = r'''
             row.put("min_swap_free_kb", ghibliMinSwapFreeKb == Long.MAX_VALUE ? -1L : ghibliMinSwapFreeKb);
             row.put("app_pss_reference_status", pssOk ? "WITHIN_REFERENCE" : "ABOVE_REFERENCE");
             row.put("app_swap_reference_status", appSwapReported ? (appSwapOk ? "WITHIN_REFERENCE" : "ABOVE_REFERENCE") : "NOT_REPORTED");
-            row.put("system_mem_available_reference_status", memAvailableOk ? "WITHIN_REFERENCE" : "BELOW_REFERENCE");
+            row.put("system_mem_available_reference_status", memAvailableReported
+                    ? (memAvailableOk ? "WITHIN_REFERENCE" : "BELOW_REFERENCE") : "NOT_REPORTED");
             row.put("system_swap_reference_status", swapWasReported
                     ? (swapFreeOk ? "WITHIN_REFERENCE" : "BELOW_REFERENCE") : "NOT_REPORTED_BY_DEVICE");
             row.put("overall_result", "MEASUREMENTS_COMPLETE_REVIEW_METRICS");
