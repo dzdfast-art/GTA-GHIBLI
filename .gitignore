@@ -2,6 +2,7 @@
 .godot/
 
 # Exported builds
+/android/game_loop/
 /export.cfg
 /export_presets.cfg
 /build/
