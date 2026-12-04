@@ -309,7 +309,7 @@ This section supersedes the immediately preceding "Status before CI result" bloc
 
 ### Validation state
 - Test commits: 2f5e38cee4640856924c15e7f15e38e2255d2f4d and eeb7bb4073b40ee677b8195074e3743399757552.
-- The new test commit has no associated Web CI run or commit status yet. Godot 4.7 import, GDScript parse, regression execution, Web export, Chromium/WebGL 2 and package measurement are therefore NOT VERIFIED for this change.
+- The two test-only commits 2f5e38cee4640856924c15e7f15e38e2255d2f4d and eeb7bb4073b40ee677b8195074e3743399757552 had no individual run/status. After the documentation updates, Web CI run #47310312857 (run 508) was queued for current branch head 4681398396dd02c81d5cebdf37c1f573ed17fb25 and is still pending at report time. Godot 4.7 import, GDScript parse, regression execution, Web export, Chromium/WebGL 2 and package measurement remain NOT VERIFIED until that run completes.
 - Last road-graph gameplay validation remains commit 63e158d7b3178bc102cb478dc9b62185348f2675, Web CI #45159757563: PASS. That run predates the new one-way regression cases and must not be used to claim they passed.
 - Web CI #45025655652 passed the earlier foundation/research-helper head fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c; it does not test the later road graph or this run's tests.
 - Current main has a separate legacy GTA GHIBLI Web preview failure, run #46241740413 on e302ff..., at the Chromium smoke-test step. Its workflow is not the standalone web-edition acceptance workflow and must not be substituted for it. The same main commit's Godot validation #46241740429 and security audit #46241740367 passed.
