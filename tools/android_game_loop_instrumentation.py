@@ -53,7 +53,7 @@ MEMBERS = r'''
     private long ghibliMinMemAvailableKb = Long.MAX_VALUE;
     private long ghibliMinSwapFreeKb = Long.MAX_VALUE;
     private long ghibliMaxAppPssKb = 0L;
-    private long ghibliMaxAppSwapPssKb = 0L;
+    private long ghibliMaxAppTotalSwapKb = -1L;
     private AssetFileDescriptor ghibliLoopOutputDescriptor;
     private BufferedWriter ghibliLoopWriter;
 
@@ -98,7 +98,7 @@ MEMBERS = r'''
             row.put("measurement_duration_ms", GTA_LOOP_DURATION_MS);
             row.put("sample_interval_ms", GTA_LOOP_INTERVAL_MS);
             row.put("reference_max_app_pss_kb", GTA_REF_MAX_PSS_KB);
-            row.put("reference_max_app_swap_pss_kb", GTA_REF_MAX_SWAP_PSS_KB);
+            row.put("reference_max_app_total_swap_kb", GTA_REF_MAX_SWAP_PSS_KB);
             row.put("reference_min_mem_available_kb", GTA_REF_MIN_MEM_AVAILABLE_KB);
             row.put("reference_min_swap_free_kb", GTA_REF_MIN_SWAP_FREE_KB);
             writeGhibliLoopRecord(row);
@@ -139,7 +139,7 @@ MEMBERS = r'''
         Debug.MemoryInfo app = new Debug.MemoryInfo();
         Debug.getMemoryInfo(app);
         long appPssKb = Math.max(0, app.getTotalPss());
-        long appSwapPssKb = Math.max(0, app.getTotalSwappedOutPss());
+        long appTotalSwapKb = readGhibliAppMemoryStatKb(app, "summary.total-swap");
         ActivityManager.MemoryInfo system = new ActivityManager.MemoryInfo();
         ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         if (manager != null) manager.getMemoryInfo(system);
@@ -152,7 +152,7 @@ MEMBERS = r'''
         if (memAvailableKb >= 0L) ghibliMinMemAvailableKb = Math.min(ghibliMinMemAvailableKb, memAvailableKb);
         if (swapFreeKb >= 0L) ghibliMinSwapFreeKb = Math.min(ghibliMinSwapFreeKb, swapFreeKb);
         ghibliMaxAppPssKb = Math.max(ghibliMaxAppPssKb, appPssKb);
-        ghibliMaxAppSwapPssKb = Math.max(ghibliMaxAppSwapPssKb, appSwapPssKb);
+        if (appTotalSwapKb >= 0L) ghibliMaxAppTotalSwapKb = Math.max(ghibliMaxAppTotalSwapKb, appTotalSwapKb);
 
         try {
             JSONObject row = new JSONObject();
@@ -163,7 +163,7 @@ MEMBERS = r'''
             row.put("app_pss_kb", appPssKb);
             row.put("app_private_dirty_kb", app.getTotalPrivateDirty());
             row.put("app_shared_dirty_kb", app.getTotalSharedDirty());
-            row.put("app_swap_pss_kb", appSwapPssKb);
+            row.put("app_total_swap_kb", appTotalSwapKb);
             row.put("mem_total_kb", memTotalKb);
             row.put("mem_available_kb", memAvailableKb);
             row.put("swap_total_kb", swapTotalKb);
@@ -195,7 +195,7 @@ MEMBERS = r'''
 
     private void writeGhibliLoopSummary() {
         boolean pssOk = ghibliMaxAppPssKb <= GTA_REF_MAX_PSS_KB;
-        boolean swapPssOk = ghibliMaxAppSwapPssKb <= GTA_REF_MAX_SWAP_PSS_KB;
+        boolean swapPssOk = ghibliMaxAppTotalSwapKb <= GTA_REF_MAX_SWAP_PSS_KB;
         boolean memAvailableOk = ghibliMinMemAvailableKb >= GTA_REF_MIN_MEM_AVAILABLE_KB;
         boolean swapWasReported = ghibliMinSwapFreeKb != Long.MAX_VALUE;
         boolean swapFreeOk = !swapWasReported || ghibliMinSwapFreeKb >= GTA_REF_MIN_SWAP_FREE_KB;
@@ -206,11 +206,11 @@ MEMBERS = r'''
             row.put("measurement_duration_ms", GTA_LOOP_DURATION_MS);
             row.put("sample_count", ghibliLoopSampleCount);
             row.put("max_app_pss_kb", ghibliMaxAppPssKb);
-            row.put("max_app_swap_pss_kb", ghibliMaxAppSwapPssKb);
+            row.put("max_app_total_swap_kb", ghibliMaxAppTotalSwapKb);
             row.put("min_mem_available_kb", ghibliMinMemAvailableKb == Long.MAX_VALUE ? -1L : ghibliMinMemAvailableKb);
             row.put("min_swap_free_kb", ghibliMinSwapFreeKb == Long.MAX_VALUE ? -1L : ghibliMinSwapFreeKb);
             row.put("app_pss_reference_status", pssOk ? "WITHIN_REFERENCE" : "ABOVE_REFERENCE");
-            row.put("app_swap_pss_reference_status", swapPssOk ? "WITHIN_REFERENCE" : "ABOVE_REFERENCE");
+            row.put("app_swap_reference_status", appSwapReported ? (appSwapOk ? "WITHIN_REFERENCE" : "ABOVE_REFERENCE") : "NOT_REPORTED");
             row.put("system_mem_available_reference_status", memAvailableOk ? "WITHIN_REFERENCE" : "BELOW_REFERENCE");
             row.put("system_swap_reference_status", swapWasReported
                     ? (swapFreeOk ? "WITHIN_REFERENCE" : "BELOW_REFERENCE") : "NOT_REPORTED_BY_DEVICE");
