@@ -40,7 +40,7 @@ MEMBERS = r'''
     private static final long GTA_LOOP_DURATION_MS = 120000L;
     private static final long GTA_LOOP_INTERVAL_MS = 5000L;
     private static final long GTA_REF_MAX_PSS_KB = 750000L;
-    private static final long GTA_REF_MAX_SWAP_PSS_KB = 500000L;
+    private static final long GTA_REF_MAX_APP_SWAP_KB = 500000L;
     private static final long GTA_REF_MIN_MEM_AVAILABLE_KB = 196608L;
     private static final long GTA_REF_MIN_SWAP_FREE_KB = 189928L;
     private final Handler ghibliLoopHandler = new Handler(Looper.getMainLooper());
@@ -98,7 +98,7 @@ MEMBERS = r'''
             row.put("measurement_duration_ms", GTA_LOOP_DURATION_MS);
             row.put("sample_interval_ms", GTA_LOOP_INTERVAL_MS);
             row.put("reference_max_app_pss_kb", GTA_REF_MAX_PSS_KB);
-            row.put("reference_max_app_total_swap_kb", GTA_REF_MAX_SWAP_PSS_KB);
+            row.put("reference_max_app_total_swap_kb", GTA_REF_MAX_APP_SWAP_KB);
             row.put("reference_min_mem_available_kb", GTA_REF_MIN_MEM_AVAILABLE_KB);
             row.put("reference_min_swap_free_kb", GTA_REF_MIN_SWAP_FREE_KB);
             writeGhibliLoopRecord(row);
@@ -205,7 +205,8 @@ MEMBERS = r'''
 
     private void writeGhibliLoopSummary() {
         boolean pssOk = ghibliMaxAppPssKb <= GTA_REF_MAX_PSS_KB;
-        boolean swapPssOk = ghibliMaxAppTotalSwapKb <= GTA_REF_MAX_SWAP_PSS_KB;
+        boolean appSwapReported = ghibliMaxAppTotalSwapKb >= 0L;
+        boolean appSwapOk = appSwapReported && ghibliMaxAppTotalSwapKb <= GTA_REF_MAX_APP_SWAP_KB;
         boolean memAvailableOk = ghibliMinMemAvailableKb >= GTA_REF_MIN_MEM_AVAILABLE_KB;
         boolean swapWasReported = ghibliMinSwapFreeKb != Long.MAX_VALUE;
         boolean swapFreeOk = !swapWasReported || ghibliMinSwapFreeKb >= GTA_REF_MIN_SWAP_FREE_KB;
