@@ -77,16 +77,23 @@ func _run_startup_scenario() -> Dictionary:
 	checks["movement_joystick"] = joystick is Control
 	passed = passed and camera is Camera3D and joystick is Control and player is CharacterBody3D
 
+	var sample_start_usec := Time.get_ticks_usec()
+	var sample_start_frames := Engine.get_frames_drawn()
 	for frame_index in range(30):
 		await get_tree().process_frame
+
+	var frame_stats := _make_frame_sample(sample_start_frames, sample_start_usec)
+	var rendered_frames := int(frame_stats[0]["nb_swap"])
+	passed = passed and rendered_frames > 0
 
 	return {
 		"status": "pass" if passed else "fail",
 		"checks": checks,
+		"rendered_frames": rendered_frames,
 		"fps": Engine.get_frames_per_second(),
 		"static_memory_bytes": int(Performance.get_monitor(Performance.MEMORY_STATIC)),
 		"render_objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
-		"frame_stats": _single_frame_sample(),
+		"frame_stats": frame_stats,
 	}
 
 
@@ -94,24 +101,37 @@ func _run_performance_scenario(start_ticks_usec: int) -> Dictionary:
 	var frame_stats: Array[Dictionary] = []
 	var fps_values: Array[float] = []
 	var max_static_memory := 0
+	var last_sample_usec := Time.get_ticks_usec()
+	var last_sample_frames := Engine.get_frames_drawn()
 	var elapsed := 0.0
+	var rendered_frames_total := 0
 
 	while elapsed < PERFORMANCE_DURATION_SECONDS:
 		await get_tree().create_timer(1.0).timeout
-		elapsed = float(Time.get_ticks_usec() - start_ticks_usec) / 1000000.0
+		var now_usec := Time.get_ticks_usec()
+		var now_frames := Engine.get_frames_drawn()
+		elapsed = float(now_usec - start_ticks_usec) / 1000000.0
+
 		var fps := float(Engine.get_frames_per_second())
 		var static_memory := int(Performance.get_monitor(Performance.MEMORY_STATIC))
 		var render_objects := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+		var frame_delta := maxi(now_frames - last_sample_frames, 0)
+		var time_delta_usec := maxi(now_usec - last_sample_usec, 1)
+		var average_frame_time_ns := int(float(time_delta_usec) * 1000.0 / float(maxi(frame_delta, 1)))
+
 		fps_values.append(fps)
 		max_static_memory = maxi(max_static_memory, static_memory)
+		rendered_frames_total += frame_delta
 		frame_stats.append({
-			"timestamp": Time.get_ticks_usec() - start_ticks_usec,
-			"avg_frame_time": int(1000000000.0 / maxf(fps, 1.0)),
-			"nb_swap": frame_stats.size() + 1,
+			"timestamp": now_usec - start_ticks_usec,
+			"avg_frame_time": average_frame_time_ns,
+			"nb_swap": frame_delta,
 			"fps": fps,
 			"static_memory_bytes": static_memory,
 			"render_objects": render_objects,
 		})
+		last_sample_usec = now_usec
+		last_sample_frames = now_frames
 
 	var min_fps := fps_values[0] if not fps_values.is_empty() else 0.0
 	var max_fps := min_fps
@@ -123,8 +143,9 @@ func _run_performance_scenario(start_ticks_usec: int) -> Dictionary:
 
 	var process_alive := is_instance_valid(get_parent()) and get_parent().is_inside_tree()
 	return {
-		"status": "pass" if process_alive and not frame_stats.is_empty() else "fail",
+		"status": "pass" if process_alive and not frame_stats.is_empty() and rendered_frames_total > 0 else "fail",
 		"process_alive_at_end": process_alive,
+		"rendered_frames": rendered_frames_total,
 		"sample_count": frame_stats.size(),
 		"min_fps": min_fps,
 		"average_fps": sum_fps / float(maxi(fps_values.size(), 1)),
@@ -134,12 +155,15 @@ func _run_performance_scenario(start_ticks_usec: int) -> Dictionary:
 	}
 
 
-func _single_frame_sample() -> Array[Dictionary]:
+func _make_frame_sample(start_frames: int, start_usec: int) -> Array[Dictionary]:
+	var elapsed_usec := maxi(Time.get_ticks_usec() - start_usec, 1)
+	var drawn_frames := maxi(Engine.get_frames_drawn() - start_frames, 0)
 	var fps := float(Engine.get_frames_per_second())
+	var average_frame_time_ns := int(float(elapsed_usec) * 1000.0 / float(maxi(drawn_frames, 1)))
 	return [{
-		"timestamp": 0,
-		"avg_frame_time": int(1000000000.0 / maxf(fps, 1.0)),
-		"nb_swap": 1,
+		"timestamp": elapsed_usec,
+		"avg_frame_time": average_frame_time_ns,
+		"nb_swap": drawn_frames,
 		"fps": fps,
 		"static_memory_bytes": int(Performance.get_monitor(Performance.MEMORY_STATIC)),
 		"render_objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
