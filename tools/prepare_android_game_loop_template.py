@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
+import shutil
 import tempfile
 import zipfile
 from pathlib import Path
@@ -182,6 +184,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--gradle-project-dir", type=Path, default=Path("android/game_loop"))
     args = parser.parse_args()
 
     source = args.source.expanduser().resolve()
@@ -233,7 +236,52 @@ def main() -> int:
         if java_path not in check.namelist():
             raise SystemExit("Generated archive is missing GameLoopBridge.java.")
 
+    # Godot checks for an installed Gradle project at <project-dir>/build and
+    # a sibling .build_version marker before it permits a Gradle export.
+    project_dir = args.gradle_project_dir.expanduser().resolve()
+    build_dir = project_dir / "build"
+    digest = hashlib.md5()
+    with output.open("rb") as source_file:
+        for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    template_identifier = f"res://{output.relative_to(Path.cwd()).as_posix()} [{digest.hexdigest()}]"
+    marker = project_dir / ".build_version"
+    if project_dir.exists():
+        current_identifier = marker.read_text(encoding="utf-8").strip() if marker.is_file() else ""
+        if current_identifier != template_identifier:
+            raise SystemExit(
+                f"Refusing to overwrite existing Gradle project at {project_dir}; "
+                "remove that dedicated Game Loop folder or use a clean workspace."
+            )
+    else:
+        project_dir.mkdir(parents=True, exist_ok=True)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(output, "r") as source_zip:
+            for info in source_zip.infolist():
+                if info.is_dir():
+                    (build_dir / info.filename).mkdir(parents=True, exist_ok=True)
+                    continue
+                destination = (build_dir / info.filename).resolve()
+                if not destination.is_relative_to(build_dir.resolve()):
+                    raise SystemExit(f"Unsafe path in Android template ZIP: {info.filename}")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with source_zip.open(info, "r") as src, destination.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                mode = (info.external_attr >> 16) & 0o777
+                if mode:
+                    destination.chmod(mode)
+        (build_dir / ".gdignore").write_text("", encoding="utf-8")
+        marker.write_text(template_identifier + "\n", encoding="utf-8")
+
+    if not (build_dir / "gradlew").is_file() or not (build_dir / "build.gradle").is_file():
+        raise SystemExit(f"Gradle project was not installed correctly at {build_dir}")
+    if not any(path.is_file() for path in build_dir.rglob("AndroidManifest.xml")):
+        raise SystemExit(f"No AndroidManifest.xml found under {build_dir}")
+
     print(f"ANDROID_SOURCE_TEMPLATE={output}")
+    print(f"ANDROID_GRADLE_PROJECT={project_dir}")
+    print(f"ANDROID_GRADLE_BUILD_DIR={build_dir}")
+    print(f"ANDROID_TEMPLATE_IDENTIFIER={template_identifier}")
     print(f"GAME_LOOP_ACTION={ACTION}")
     print("GAME_LOOP_SCENARIOS=2")
     return 0
