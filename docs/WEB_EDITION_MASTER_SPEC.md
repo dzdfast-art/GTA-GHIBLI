@@ -249,3 +249,11 @@ The prototype road graph is an executable navigation input, not merely map decor
 - Route tests must cover permitted and prohibited one-way traversal, closed-edge detours, unreachable destinations and duplicate-edge rejection.
 
 This contract validates graph topology only. It does not prove that endpoint connectors are walkable, that generated road meshes have complete physical boundaries, or that every road is collision-safe. Those remain separate world-navigation acceptance gates.
+
+
+## Road-network endpoint safety contract — 2026-12-05
+
+- A route endpoint may snap only to a road-graph node within 24.0 horizontal world meters.
+- If either the start or destination is farther than this limit from every graph node, route status must be `unreachable`; do not draw a long straight connector across arbitrary off-road terrain.
+- This is a bounded nearest-node policy, not collision-aware pathfinding. It does not prove the connector avoids buildings, cliffs, water or other obstacles. A later milestone must replace the straight connector with validated road-edge projection / walkable connectors and add obstacle-aware tests.
+- Regression coverage must include off-network start and destination points, in addition to one-way traversal, closures and unreachable graph components.
