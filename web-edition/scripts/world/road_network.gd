@@ -2,6 +2,7 @@ extends RefCounted
 class_name GhibliRoadNetwork
 
 const INFINITE_DISTANCE: float = 1.0e30
+const MAX_ENDPOINT_SNAP_DISTANCE: float = 24.0
 
 var _nodes: Dictionary = {}
 var _edges: Dictionary = {}
@@ -106,7 +107,7 @@ func find_route(start_position: Vector3, destination_position: Vector3, blocked_
 	var start_node_id := _nearest_node_id(start_position)
 	var goal_node_id := _nearest_node_id(destination_position)
 	if start_node_id.is_empty() or goal_node_id.is_empty():
-		return _empty_route("invalid_graph")
+		return _empty_route("unreachable")
 
 	if start_node_id == goal_node_id:
 		var direct_points := PackedVector3Array()
@@ -217,6 +218,8 @@ func _nearest_node_id(position: Vector3) -> String:
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest_id = node_id
+	if nearest_distance > MAX_ENDPOINT_SNAP_DISTANCE:
+		return ""
 	return nearest_id
 
 
