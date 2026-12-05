@@ -11,7 +11,7 @@ func _get_name() -> String:
 
 
 func _supports_platform(platform: EditorExportPlatform) -> bool:
-	return platform != null and platform.get_name().to_lower() == "android"
+	return platform is EditorExportPlatformAndroid
 
 
 func _export_begin(features: PackedStringArray, is_debug: bool, export_path: String, _flags: int) -> void:
