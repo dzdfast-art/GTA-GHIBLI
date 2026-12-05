@@ -13,7 +13,7 @@ Scenario 2 is an observation run, not an automatic memory pass/fail gate. It del
 
 The runner is loaded only when the export feature qa_android_game_loop is present and the Android activity is launched with com.google.intent.action.TEST_LOOP. It does not send analytics or telemetry. It writes its JSON report only to the logFile content URI provided by Firebase Test Lab. If no writable URI is supplied (for example, a local launch without Test Lab), it prints the JSON report to logcat and exits.
 
-The QA APK uses the existing package ID org.gtaghibli.game with QA version code 2 and version name 0.1.1-qa. The regular ARM64 and x86_64 export presets remain unchanged.
+The QA APK uses the isolated package ID org.gtaghibli.game.qa with QA version code 2 and version name 0.1.2-qa. This lets Android install the QA build alongside the regular app using org.gtaghibli.game, without uninstalling or replacing the existing game. The regular ARM64 production export preset is unchanged.
 
 ## Build artifact
 
