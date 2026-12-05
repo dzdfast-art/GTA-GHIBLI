@@ -334,3 +334,45 @@ This section supersedes the immediately preceding "Status before CI result" bloc
 
 ### Next technical step
 Obtain a Web CI run for the current branch head and inspect its complete job log. If the directed-edge or malformed-graph test fails, fix the root cause before adding more navigation features. Then add collision-aware endpoint connectors and reachable destination snapping as a separate tested increment.
+
+
+---
+
+## Daily development report — 2026-12-05
+
+### Repository audit
+- Repository: dzdfast-art/GTA-GHIBLI.
+- main: `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`.
+- Web branch: `web/standalone-from-empty-2026-11-22`; starting head `4681398396dd02c81d5cebdf37c1f573ed17fb25`, updated by this run to `ae0ba04d1d0a7e76dcbfe6deec50746fca27a147`.
+- Comparison against main after the code changes: 11 commits ahead / 35 behind; merge base `fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c`. No merge or rebase was performed.
+- PR #35 is **closed and merged**, merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf` (2026-11-22), according to the existing repository ledger. It is not Draft/open. This run did not modify main, alter the PR, or create another PR.
+- The named Web branch exists. No PR #31 or B1–B16 legacy project content was used.
+
+### Changes committed on the Web branch
+- `60b2b67d353ba3df8058802d633441e571c5ed8b`: road graph now rejects a start or destination whose nearest road node is more than 24 horizontal meters away. The result is `unreachable`, preventing a misleading GPS route with an arbitrarily long straight off-road connector.
+- `ae0ba04d1d0a7e76dcbfe6deec50746fca27a147`: regression tests cover both an off-network start and an off-network destination. Existing directed-edge and duplicate-edge tests remain in the same foundation test.
+- Updated this master specification with the 24 m snap policy and its limitations.
+- No new art/audio assets were added; no asset provenance entry was needed.
+
+### Validation and evidence
+- Latest successful standalone Web CI before these two code commits: [run #47310312857](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/47310312857), run 508, tested exact previous head `4681398396dd02c81d5cebdf37c1f573ed17fb25`. All 12 steps passed: Godot 4.7 setup/import, JSON/research validation, foundation regression, Web export and HTML/JS/WASM/PCK checks, Chromium localhost WebGL 2 smoke test, temporary size/hash calculation and deletion.
+- This run's GitHub Actions job had no artifact: artifact list was empty. Its CI workflow exports only to the ephemeral runner and removes the export/ZIP after measuring.
+- The new code commits `60b2b67` and `ae0ba04` have **no Actions run or commit status returned by GitHub at report time**. Therefore the new 24 m endpoint behavior and its regression cases are **NOT VERIFIED by Godot/CI yet**. Do not use run #47310312857 as proof of these later changes.
+- No current-head Web export size, ZIP size or SHA-256 is claimed. The prior package measurement belongs to an older tested head and is not copied forward.
+- No Firefox or Safari test is claimed. No full visual/manual review is claimed.
+
+### System classifications
+| System | Status | Boundary |
+|---|---|---|
+| Four named regions | PARTIALLY IMPLEMENTED | Four blockout regions; not a detailed streamed open world |
+| Road graph / Dijkstra | TESTED on earlier head | 16 nodes / 16 edges; one-way, closure and route cases were previously covered |
+| Bounded endpoint snapping | IMPLEMENTED; NOT VERIFIED | 24 m maximum; new tests await CI |
+| Obstacle-aware road/path connectors | PLANNED | Current route geometry still uses straight connectors within the snap limit |
+| Mission GPS / minimap | PARTIALLY IMPLEMENTED | Claire/Nora introductory route only; no destination selection or turn-by-turn guidance |
+| Mission/save system | PARTIALLY IMPLEMENTED | Mission 001 stage and wallet only |
+| Full characters, campaign, vehicles, combat, AI, weather, audio and Arabic RTL UI | PLANNED / NOT VERIFIED | Major production scope remains open |
+| 4 GB unique usable Web content | NOT REACHED | No padding or duplicate assets; current content remains far below target |
+
+### Next technical step
+- Obtain a Web CI run for `ae0ba04` (or a later head containing it), inspect the full log, and verify the new off-road endpoint tests plus WebGL 2 runtime.
+- If that passes, replace straight endpoint connectors with bounded road-edge projection and obstacle-aware walkable connectors, with collision regressions before expanding the road network.
