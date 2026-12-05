@@ -97,6 +97,14 @@ func _run() -> void:
 	if str(reverse_route.get("status", "")) != "unreachable":
 		_fail("The route planner incorrectly traversed a one-way edge in reverse.")
 		return
+	var off_road_route: Dictionary = routing_probe.call("find_route", Vector3(1000.0, 0.0, 1000.0), Vector3.ZERO)
+	if str(off_road_route.get("status", "")) != "unreachable":
+		_fail("The route planner accepted a start point outside the road-network snap radius.")
+		return
+	var off_road_destination: Dictionary = routing_probe.call("find_route", Vector3.ZERO, Vector3(-1000.0, 0.0, -1000.0))
+	if str(off_road_destination.get("status", "")) != "unreachable":
+		_fail("The route planner accepted a destination outside the road-network snap radius.")
+		return
 	var malformed_graph := directed_graph.duplicate(true)
 	malformed_graph["edges"].append(malformed_graph["edges"][0].duplicate(true))
 	if bool(routing_probe.call("load_graph", malformed_graph)) or int(routing_probe.call("get_node_count")) != 0:
@@ -207,7 +215,7 @@ func _run() -> void:
 	print("PASS: four named region coordinates and three named interactive characters exist.")
 	print("PASS: minimap maps world bounds correctly and receives the live player position.")
 	print("PASS: the data-driven road graph loads 16 nodes/16 edges and creates road geometry.")
-	print("PASS: Dijkstra routing reaches Nora, detours around a closed edge and reports blocked access as unreachable.")
+	print("PASS: Dijkstra routing respects one-way edges, rejects off-road endpoints, detours around closures and reports unreachable destinations.")
 	print("PASS: the minimap receives the active route and destination marker.")
 	print("PASS: keyboard movement moves the player.")
 	print("PASS: nearby E interaction enters the starter sedan; driving and E exit work.")
