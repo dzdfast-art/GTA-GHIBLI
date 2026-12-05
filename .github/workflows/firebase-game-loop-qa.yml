@@ -97,7 +97,8 @@ jobs:
           echo "===== APK PERMISSIONS ====="
           cat build/game-loop-apk-permissions.txt
 
-          grep -Fq "package: name='org.gtaghibli.game'" build/game-loop-apk-badging.txt
+          grep -Fq "package: name='org.gtaghibli.game.qa'" build/game-loop-apk-badging.txt || { echo "QA APK must use isolated package org.gtaghibli.game.qa."; exit 1; }
+          if grep -Fq "package: name='org.gtaghibli.game'" build/game-loop-apk-badging.txt; then echo "QA APK unexpectedly uses the production package ID."; exit 1; fi
           grep -Fq "GodotGameLoop" build/game-loop-manifest-tree.txt || { echo "Missing Game Loop activity alias."; exit 1; }
           grep -Fq "com.google.intent.action.TEST_LOOP" build/game-loop-manifest-tree.txt || { echo "Missing Firebase Test Lab action."; exit 1; }
           grep -Fq "application/javascript" build/game-loop-manifest-tree.txt || { echo "Missing Game Loop MIME type."; exit 1; }
