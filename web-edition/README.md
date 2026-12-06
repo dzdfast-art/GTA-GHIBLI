@@ -24,6 +24,8 @@ Controls:
 - **M** — open or close the map overlay.
 - **Ctrl** — brake the starter sedan.
 
+On narrow touch screens, the Web edition shows a left movement joystick, a right-side camera area, and separate **USE** and **JUMP** touch zones. Hold and drag the left joystick to move; drag on the right camera area to orbit; tap **USE** to interact or enter/exit the starter sedan; tap **JUMP** to jump. The left and right fingers have separate pointer ownership. Chromium touch-event emulation is the current automated proof; physical-device feel and other mobile browsers remain separate verification gates.
+
 For a Web export, select the `Web` preset and export to `build/web/index.html`. Serve the exported folder over HTTP(S); do not launch it through `file://`.
 
 ## Current playable foundation
