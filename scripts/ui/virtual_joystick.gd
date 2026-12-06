@@ -20,36 +20,65 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.pressed:
-			if _finger_index == -1 and get_global_rect().has_point(event.position):
+		# InputEventScreenTouch.position is in viewport coordinates. Convert it
+		# with CanvasItem's official transform so display scaling/letterboxing,
+		# canvas transforms, and the Control's own transform are all accounted for.
+		var local_event := make_input_local(event) as InputEventScreenTouch
+		if local_event == null:
+			return
+		if event.pressed and not event.canceled:
+			var inside := Rect2(Vector2.ZERO, size).has_point(local_event.position)
+			if _finger_index == -1 and inside:
 				_finger_index = event.index
-				_update_from_viewport_position(event.position)
+				_update_from_local_position(local_event.position)
+				if OS.is_debug_build():
+					print(
+						"GTA_GHIBLI_QA_JOYSTICK_EVENT kind=down index=%d screen_x=%.2f screen_y=%.2f local_x=%.2f local_y=%.2f width=%.2f height=%.2f inside=true"
+						% [event.index, event.position.x, event.position.y,
+							local_event.position.x, local_event.position.y, size.x, size.y]
+					)
 				get_viewport().set_input_as_handled()
 		elif event.index == _finger_index:
+			if OS.is_debug_build():
+				print("GTA_GHIBLI_QA_JOYSTICK_EVENT kind=up index=", event.index)
 			_finger_index = -1
 			_reset_stick()
 			get_viewport().set_input_as_handled()
 
 	elif event is InputEventScreenDrag and event.index == _finger_index:
-		_update_from_viewport_position(event.position)
+		var local_event := make_input_local(event) as InputEventScreenDrag
+		if local_event == null:
+			return
+		_update_from_local_position(local_event.position)
+		if OS.is_debug_build():
+			print(
+				"GTA_GHIBLI_QA_JOYSTICK_EVENT kind=drag index=%d screen_x=%.2f screen_y=%.2f local_x=%.2f local_y=%.2f vector_x=%.3f vector_y=%.3f"
+				% [event.index, event.position.x, event.position.y,
+					local_event.position.x, local_event.position.y,
+					_knob_vector.x, _knob_vector.y]
+			)
 		get_viewport().set_input_as_handled()
 
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var local_event := make_input_local(event) as InputEventMouseButton
+		if local_event == null:
+			return
 		if event.pressed:
-			if not _mouse_active and get_global_rect().has_point(event.position):
+			if not _mouse_active and Rect2(Vector2.ZERO, size).has_point(local_event.position):
 				_mouse_active = true
-				_update_from_viewport_position(event.position)
+				_update_from_local_position(local_event.position)
 		else:
 			if _mouse_active:
 				_mouse_active = false
 				_reset_stick()
 
 	elif event is InputEventMouseMotion and _mouse_active:
-		_update_from_viewport_position(event.position)
+		var local_event := make_input_local(event) as InputEventMouseMotion
+		if local_event != null:
+			_update_from_local_position(local_event.position)
 
 
-func _update_from_viewport_position(viewport_position: Vector2) -> void:
-	var local_position := get_global_transform_with_canvas().affine_inverse() * viewport_position
+func _update_from_local_position(local_position: Vector2) -> void:
 	var center := size * 0.5
 	var offset := local_position - center
 	_knob_vector = offset.limit_length(_radius) / _radius
