@@ -342,6 +342,21 @@ def telemetry_samples_after(previous, current, key):
     return new_samples
 
 
+def camera_input_samples_with_rotation(samples, baseline, threshold=0.01):
+    """Keep only camera input events that rotate yaw or pitch from the pre-swipe baseline."""
+    changed = []
+    for sample in samples:
+        if sample.get("source") != "input":
+            continue
+        yaw_delta = abs(
+            (sample["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi
+        )
+        pitch_delta = abs(sample["pitch"] - baseline["pitch"])
+        if yaw_delta >= threshold or pitch_delta >= threshold:
+            changed.append(sample)
+    return changed
+
+
 def save_report(folder, report):
     report_path = folder / "deterministic-qa-report.json"
     report_path.write_text(
@@ -648,7 +663,6 @@ def run_camera_test(folder, screen_size, report):
     if not before_log["cameras"]:
         return {"status": "FAIL", "reason": "No camera baseline telemetry"}
     baseline = before_log["cameras"][-1]
-    previous_camera_count = len(before_log["cameras"])
     before_path, _, _ = take_screenshot(folder, "before-camera.png")
 
     start_x = round(screen_w * 0.82)
@@ -656,39 +670,34 @@ def run_camera_test(folder, screen_size, report):
     center_y = round(screen_h * 0.50)
     adb("shell", "input", "swipe", start_x, center_y, end_x, center_y, 1200, timeout=15)
 
-    def changed_from_baseline(samples):
-        for sample in samples:
-            yaw_delta = abs(
-                (sample["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi
-            )
-            pitch_delta = abs(sample["pitch"] - baseline["pitch"])
-            if yaw_delta >= 0.01 or pitch_delta >= 0.01:
-                return True
-        return False
+    def collect_changed_input_samples(snapshot):
+        candidates = telemetry_samples_after(before_log, snapshot, "cameras")
+        return camera_input_samples_with_rotation(candidates, baseline)
 
-    deadline = time.monotonic() + 3.0
+    deadline = time.monotonic() + 5.0
     after_log = parse_telemetry(read_logcat())
-    new_samples = telemetry_samples_after(before_log, after_log, "cameras")
-    while not changed_from_baseline(new_samples) and time.monotonic() < deadline:
+    new_samples = collect_changed_input_samples(after_log)
+    while not new_samples and time.monotonic() < deadline:
         time.sleep(0.25)
         after_log = parse_telemetry(read_logcat())
-        new_samples = telemetry_samples_after(before_log, after_log, "cameras")
-    new_samples = [
-        sample for sample in new_samples
-        if (
-            abs((sample["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi) >= 0.01
-            or abs(sample["pitch"] - baseline["pitch"]) >= 0.01
-        )
-    ]
+        new_samples = collect_changed_input_samples(after_log)
+
+    # Take one final fresh snapshot after the wait loop. Android may deliver
+    # the camera telemetry just after the last polling iteration; the failure
+    # report must evaluate the same final logcat data that it displays.
+    after_log = parse_telemetry(read_logcat())
+    new_samples = collect_changed_input_samples(after_log)
 
     after_path, _, _ = take_screenshot(folder, "after-camera.png")
     if not new_samples:
         failure_log = read_logcat()
         return {
             "status": "FAIL",
-            "reason": "No camera yaw/pitch input telemetry after far-right touch",
+            "reason": "No changed source=input camera telemetry after far-right touch",
             "before": str(before_path.name),
             "after": str(after_path.name),
+            "baseline_camera": baseline,
+            "camera_sample_count_after_touch": len(after_log["cameras"]),
             "observed_raw_touch_events": [
                 line.strip() for line in failure_log.splitlines()
                 if "GTA_GHIBLI_QA_RAW_TOUCH" in line
@@ -706,9 +715,11 @@ def run_camera_test(folder, screen_size, report):
     passed = yaw_delta >= 0.01 or pitch_delta >= 0.01
     return {
         "status": "PASS" if passed else "FAIL",
-        "reason": "Camera rotation telemetry changed" if passed else "Camera yaw and pitch did not change",
+        "reason": "Camera source=input rotation telemetry changed" if passed else "Camera yaw and pitch did not change",
         "yaw_delta": round(yaw_delta, 5),
         "pitch_delta": round(pitch_delta, 5),
+        "telemetry_source": latest["source"],
+        "camera_input_samples_after_touch": len(new_samples),
         "before": str(before_path.name),
         "after": str(after_path.name),
     }
