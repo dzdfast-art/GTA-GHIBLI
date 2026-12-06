@@ -26,7 +26,7 @@ The new ARM64 branch QA APK does not replace the original release automatically.
 - The third-person camera pivot is top-level, follows the player after physics, and maintains world-space yaw/pitch independently of player facing.
 - Debug builds emit actual player input/world-position, camera yaw/pitch, and joystick center/viewport telemetry.
 - The virtual joystick converts every touch/drag/mouse event with Godot's `make_input_local(event)` API before hit-testing and vector calculation. This avoids mixing physical screenshot pixels with viewport-local Control coordinates under aspect-ratio letterboxing or canvas transforms.
-- Debug joystick traces record the original screen position, converted local position, hit-test, joystick vector, and resulting `ui_up/down/left/right` action states.
+- Debug joystick traces record the raw Android touch at the game root, original screen position, converted local position, hit-test, joystick vector, and resulting `ui_up/down/left/right` action states. Failure reports retain these traces to distinguish Android event delivery from joystick hit-testing and player movement.
 
 ## Tests
 - `tests/test_cloud_android_agent.py`: coordinate scaling, telemetry parsing, gesture zones, verified movement, camera rotation, and strict success rules.
