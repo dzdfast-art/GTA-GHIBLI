@@ -1,6 +1,7 @@
 import importlib.util
 import pathlib
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -96,6 +97,47 @@ class AccessibilityNoticeTests(unittest.TestCase):
             qa.viewport_to_screen_point((640.0, 360.0), (1280.0, 720.0), (1920, 1080)),
             [960, 540],
         )
+
+    @patch.object(qa.time, "sleep")
+    @patch.object(qa, "adb")
+    @patch.object(qa, "dump_android_window_hierarchy")
+    def test_notice_tap_uses_observed_bounds_then_rechecks(self, dump, adb_mock, _sleep):
+        present = ET.fromstring(
+            '<hierarchy><node text="Viewing full screen" />'
+            '<node text="Got it" bounds="[10,20][110,120]" /></hierarchy>'
+        )
+        absent = ET.fromstring(
+            '<hierarchy><node text="GTA GHIBLI" bounds="[0,0][100,100]" /></hierarchy>'
+        )
+        dump.side_effect = [
+            (list(present.iter("node")), None),
+            (list(absent.iter("node")), None),
+        ]
+
+        passed, evidence = qa.dismiss_android_fullscreen_notice(pathlib.Path("."), (1080, 2340))
+
+        self.assertTrue(passed)
+        adb_mock.assert_called_once_with("shell", "input", "tap", 60, 70)
+        self.assertEqual(evidence["method"], "dismissed_accessibility_bounds")
+        self.assertFalse(evidence.get("remaining_notice", False))
+
+    @patch.object(qa.time, "sleep")
+    @patch.object(qa, "adb")
+    @patch.object(qa, "dump_android_window_hierarchy")
+    def test_missing_accessible_button_fails_without_guessing_a_tap(self, dump, adb_mock, _sleep):
+        notice_without_button = ET.fromstring(
+            '<hierarchy><node text="Viewing full screen" bounds="[0,0][500,300]" /></hierarchy>'
+        )
+        nodes = list(notice_without_button.iter("node"))
+        dump.side_effect = [(nodes, None), (nodes, None), (nodes, None)]
+
+        passed, evidence = qa.dismiss_android_fullscreen_notice(pathlib.Path("."), (1080, 2340))
+
+        self.assertFalse(passed)
+        adb_mock.assert_not_called()
+        self.assertTrue(evidence["remaining_notice"])
+        self.assertEqual(evidence["method"], "accessibility_bounds_only")
+
 
 class JoystickDiagnosticsTests(unittest.TestCase):
     def test_parser_collects_root_raw_touch_trace(self):
