@@ -28,6 +28,13 @@ func _input(event: InputEvent) -> void:
 			return
 		if event.pressed and not event.canceled:
 			var inside := Rect2(Vector2.ZERO, size).has_point(local_event.position)
+			if OS.is_debug_build():
+				print(
+					"GTA_GHIBLI_QA_JOYSTICK_EVENT kind=probe-down index=%d screen_x=%.2f screen_y=%.2f local_x=%.2f local_y=%.2f width=%.2f height=%.2f inside=%s captured_index=%d"
+					% [event.index, event.position.x, event.position.y,
+						local_event.position.x, local_event.position.y,
+						size.x, size.y, inside, _finger_index]
+				)
 			if _finger_index == -1 and inside:
 				_finger_index = event.index
 				_update_from_local_position(local_event.position)
@@ -45,9 +52,17 @@ func _input(event: InputEvent) -> void:
 			_reset_stick()
 			get_viewport().set_input_as_handled()
 
-	elif event is InputEventScreenDrag and event.index == _finger_index:
+	elif event is InputEventScreenDrag:
 		var local_event := make_input_local(event) as InputEventScreenDrag
 		if local_event == null:
+			return
+		if event.index != _finger_index:
+			if OS.is_debug_build():
+				print(
+					"GTA_GHIBLI_QA_JOYSTICK_EVENT kind=unclaimed-drag index=%d screen_x=%.2f screen_y=%.2f local_x=%.2f local_y=%.2f captured_index=%d"
+					% [event.index, event.position.x, event.position.y,
+						local_event.position.x, local_event.position.y, _finger_index]
+				)
 			return
 		_update_from_local_position(local_event.position)
 		if OS.is_debug_build():
