@@ -431,6 +431,44 @@ def direction_swipe_points(direction, joystick_center, viewport_size, screen_siz
     }
 
 
+def measure_direction_displacement(direction, baseline, samples, camera_yaw):
+    """Measure from the latest physics sample that still carries this direction.
+
+    Android may dispatch only one physics sample before adb's swipe call
+    returns. The player can then consume the short release buffer over several
+    more physics ticks. Include those post-swipe samples before deciding whether
+    the player moved; using only the first matching sample creates false FAILs.
+    """
+    def matches(sample):
+        return (
+            (direction == "up" and sample["input_y"] < -0.12)
+            or (direction == "down" and sample["input_y"] > 0.12)
+            or (direction == "left" and sample["input_x"] < -0.12)
+            or (direction == "right" and sample["input_x"] > 0.12)
+        )
+
+    matching = [sample for sample in samples if matches(sample)]
+    if not matching:
+        return None
+
+    end_position = matching[-1]
+    dx = end_position["x"] - baseline["x"]
+    dz = end_position["z"] - baseline["z"]
+    world_x, world_z = expected_world_direction(
+        camera_yaw, end_position["input_x"], end_position["input_y"]
+    )
+    return {
+        "input_vector": [end_position["input_x"], end_position["input_y"]],
+        "world_delta": [round(dx, 4), round(dz, 4)],
+        "distance_along_expected": round(dx * world_x + dz * world_z, 4),
+        "total_horizontal_distance": round(math.hypot(dx, dz), 4),
+        "physics_tick": end_position.get("physics_tick"),
+        "direction_samples": len(matching),
+        "start_position": [round(baseline["x"], 4), round(baseline["z"], 4)],
+        "end_position": [round(end_position["x"], 4), round(end_position["z"], 4)],
+    }
+
+
 def run_direction_test(folder, direction, joystick_center, viewport_size, screen_size, report):
     mapping = viewport_fit_transform(viewport_size, screen_size)
     swipe_points = direction_swipe_points(
@@ -524,17 +562,9 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
             "viewport_mapping": mapping,
         }
 
-    end_position = matching[-1]
-    dx = end_position["x"] - baseline["x"]
-    dz = end_position["z"] - baseline["z"]
-    world_x, world_z = expected_world_direction(
-        camera_yaw, matching[-1]["input_x"], matching[-1]["input_y"]
-    )
-    distance_along_expected = dx * world_x + dz * world_z
-    total_distance = math.hypot(dx, dz)
-
     # Wait for the player to consume the short physics-tick buffer after
-    # Android touch-up, then verify a fresh neutral physics sample.
+    # Android touch-up, then verify a fresh neutral physics sample. On a slow
+    # emulator those buffered physics samples can be emitted after adb returns.
     release_deadline = time.monotonic() + 45.0
     release_log = parse_telemetry(read_logcat())
     post_release_samples = telemetry_samples_after(after_log, release_log, "players")
@@ -551,21 +581,51 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
             if abs(sample["input_x"]) < 0.12 and abs(sample["input_y"]) < 0.12
         ]
     released = bool(neutral_release_samples)
-    passed = distance_along_expected >= 0.06 and total_distance >= 0.06 and released
+
+    # Evaluate every direction-active physics sample collected during the swipe
+    # AND while the release buffer was being consumed. Do not measure against
+    # only the first sample captured when adb input swipe returns.
+    all_direction_samples = new_samples + post_release_samples
+    movement = measure_direction_displacement(
+        direction, baseline, all_direction_samples, camera_yaw
+    )
+    if movement is None:
+        movement = {
+            "input_vector": [matching[-1]["input_x"], matching[-1]["input_y"]],
+            "world_delta": [0.0, 0.0],
+            "distance_along_expected": 0.0,
+            "total_horizontal_distance": 0.0,
+            "physics_tick": matching[-1].get("physics_tick"),
+            "direction_samples": 0,
+            "start_position": [round(baseline["x"], 4), round(baseline["z"], 4)],
+            "end_position": [round(matching[-1]["x"], 4), round(matching[-1]["z"], 4)],
+        }
+    passed = (
+        movement["distance_along_expected"] >= 0.06
+        and movement["total_horizontal_distance"] >= 0.06
+        and released
+    )
     return {
         "status": "PASS" if passed else "FAIL",
         "reason": (
             "Direction input and player world displacement verified"
             if passed else "Player displacement or joystick release check failed"
         ),
-        "input_vector": [matching[-1]["input_x"], matching[-1]["input_y"]],
-        "world_delta": [round(dx, 4), round(dz, 4)],
-        "distance_along_expected": round(distance_along_expected, 4),
-        "total_horizontal_distance": round(total_distance, 4),
+        "input_vector": movement["input_vector"],
+        "world_delta": movement["world_delta"],
+        "distance_along_expected": movement["distance_along_expected"],
+        "total_horizontal_distance": movement["total_horizontal_distance"],
+        "measured_physics_tick": movement["physics_tick"],
+        "direction_samples_used": movement["direction_samples"],
+        "movement_start_world_position": movement["start_position"],
+        "movement_end_world_position": movement["end_position"],
         "released_after_swipe": released,
+        "neutral_release_samples": neutral_release_samples[-4:],
         "post_release_player_samples": post_release_samples[-8:],
-        "player_physics_tick": end_position.get("physics_tick"),
-        "release_buffer_remaining_at_last_direction_sample": matching[-1].get("release_buffer"),
+        "release_buffer_remaining_at_last_direction_sample": (
+            all_direction_samples[-1].get("release_buffer")
+            if all_direction_samples else None
+        ),
         "before": str(before_path.name),
         "after": str(after_path.name),
         "measured_joystick_center_px": joystick_center,

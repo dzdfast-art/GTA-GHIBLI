@@ -66,6 +66,47 @@ class AccessibilityNoticeTests(unittest.TestCase):
         self.assertEqual(telemetry["renderer"], "gl_compatibility")
         self.assertEqual(telemetry["players"][-1]["x"], 1.0)
 
+    def test_direction_displacement_uses_latest_physics_sample_after_release_buffer(self):
+        yaw = -math.pi
+        baseline = {"x": 0.0, "z": 0.0}
+        cases = [
+            ("up", {"input_x": 0.0, "input_y": -0.89, "x": 0.0, "z": 0.0, "physics_tick": 10}),
+            ("down", {"input_x": 0.0, "input_y": 0.89, "x": 0.0, "z": 0.0, "physics_tick": 20}),
+            ("left", {"input_x": -0.89, "input_y": 0.0, "x": 0.0, "z": 0.0, "physics_tick": 30}),
+            ("right", {"input_x": 0.89, "input_y": 0.0, "x": 0.0, "z": 0.0, "physics_tick": 40}),
+        ]
+        final_positions = {
+            "up": {"x": 0.0, "z": 0.18},
+            "down": {"x": 0.0, "z": -0.18},
+            "left": {"x": 0.18, "z": 0.0},
+            "right": {"x": -0.18, "z": 0.0},
+        }
+        for direction, first_sample in cases:
+            with self.subTest(direction=direction):
+                last_sample = dict(first_sample)
+                last_sample.update(final_positions[direction])
+                last_sample["physics_tick"] += 5
+                measured = qa.measure_direction_displacement(
+                    direction,
+                    baseline,
+                    [first_sample, last_sample],
+                    yaw,
+                )
+                self.assertIsNotNone(measured)
+                self.assertGreaterEqual(measured["distance_along_expected"], 0.17)
+                self.assertAlmostEqual(measured["total_horizontal_distance"], 0.18, places=3)
+                self.assertEqual(measured["physics_tick"], last_sample["physics_tick"])
+                self.assertEqual(measured["direction_samples"], 2)
+
+    def test_direction_displacement_rejects_samples_for_other_direction(self):
+        measured = qa.measure_direction_displacement(
+            "up",
+            {"x": 0.0, "z": 0.0},
+            [{"input_x": 0.9, "input_y": 0.0, "x": -0.5, "z": 0.0}],
+            -math.pi,
+        )
+        self.assertIsNone(measured)
+
     def test_telemetry_cursor_returns_only_new_samples_without_clearing_logcat(self):
         before = {"players": [{"x": 1.0}, {"x": 2.0}]}
         current = {"players": [{"x": 1.0}, {"x": 2.0}, {"x": 3.0}]}
