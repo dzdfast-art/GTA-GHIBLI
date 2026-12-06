@@ -1,33 +1,15 @@
 name: Cloud Android AI Agent QA
 
 on:
-  workflow_dispatch:
-    inputs:
-      apk_url:
-        description: "Direct HTTPS URL that downloads the QA APK"
-        required: true
-        type: string
-      package_name:
-        description: "Package name inside the APK"
-        required: true
-        default: "org.gtaghibli.game.qa"
-        type: string
-      goal:
-        description: "Task for the visual QA agent"
-        required: true
-        default: "Reach free gameplay, dismiss the Arabic introduction carefully, test the four joystick directions one at a time, verify stopping after release, and test independent camera movement. Save evidence. Never claim movement without visible proof."
-        type: string
-      max_steps:
-        description: "Maximum visual decision steps (10-60)"
-        required: true
-        default: "45"
-        type: string
+  push:
+    branches:
+      - feat/cloud-ai-android-agent
 
 permissions:
   contents: read
 
 concurrency:
-  group: cloud-android-ai-agent-\${{ github.ref }}
+  group: cloud-android-ai-agent-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -36,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      APK_URL: \${{ inputs.apk_url }}
-      PACKAGE_NAME: \${{ inputs.package_name }}
-      QA_GOAL: \${{ inputs.goal }}
-      MAX_STEPS: \${{ inputs.max_steps }}
+      APK_URL: https://github.com/dzdfast-art/GTA-GHIBLI/releases/download/build-839f78878cb2/GTA-GHIBLI-debug.apk
+      PACKAGE_NAME: org.gtaghibli.game
+      QA_GOAL: "Reach free gameplay, dismiss the Arabic introduction carefully, test the four joystick directions one at a time, verify stopping after release, and test independent camera movement. Save evidence. Never claim movement without visible proof."
+      MAX_STEPS: "45"
       GEMINI_MODEL: gemini-3.5-flash-lite
     steps:
       - name: Check out this branch
@@ -51,13 +33,13 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import os, re
-          p=os.environ["PACKAGE_NAME"]
-          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*){1,8}", p):
+          p = os.environ["PACKAGE_NAME"]
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*){1,8}", p):
               raise SystemExit("Invalid Android package name")
           if not 10 <= int(os.environ["MAX_STEPS"]) <= 60:
               raise SystemExit("max_steps must be 10..60")
-          u=os.environ["APK_URL"]
-          if not u.startswith("https://") or any(c in u for c in "\r\n"):
+          u = os.environ["APK_URL"]
+          if not u.startswith("https://") or any(c in u for c in "\\r\\n"):
               raise SystemExit("APK_URL must be direct HTTPS")
           PY
           curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/game-under-test.apk"
@@ -84,7 +66,7 @@ jobs:
       - name: Install and run AI visual agent
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         with:
           api-level: 35
           target: google_apis
@@ -107,7 +89,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: GTA-GHIBLI-Cloud-Android-AI-QA-\${{ github.run_number }}
+          name: GTA-GHIBLI-Cloud-Android-AI-QA-${{ github.run_number }}
           path: cloud-android-evidence/**
           if-no-files-found: warn
           retention-days: 14
