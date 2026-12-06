@@ -85,6 +85,20 @@ class AppProcessTests(unittest.TestCase):
             self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
 
 
+    def test_returns_false_when_adb_process_probe_fails(self):
+        result = self._ps_result("", returncode=1)
+        with patch.object(agent.subprocess, "run", return_value=result):
+            self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
+
+    def test_returns_false_when_adb_executable_is_missing(self):
+        with patch.object(
+            agent.subprocess,
+            "run",
+            side_effect=FileNotFoundError("adb executable not found"),
+        ):
+            self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
+
+
 class CoordinateMappingTests(unittest.TestCase):
     def test_png_dimensions_reads_full_resolution(self):
         png_header = (
