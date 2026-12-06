@@ -1,56 +1,54 @@
 # Cloud Android AI Agent QA
 
 ## Purpose
-Build current-branch ARM64 and x86_64 Android debug APKs from the same source revision. Install the x86_64 APK on a disposable GitHub-hosted Android emulator. Primary gameplay PASS/FAIL decisions are made by deterministic ADB actions plus in-game Godot telemetry; Gemini is a supplemental visual reviewer only.
+Build current-branch ARM64 and x86_64 Android debug APKs from the same source revision. Install the x86_64 APK on a disposable GitHub-hosted Android emulator. Primary gameplay PASS/FAIL decisions are made by deterministic ADB actions plus in-game Godot telemetry; Gemini is supplemental.
 
 This does not connect to, control, or test the owner's physical phone.
 
+## Renderer and Android export
+The base and mobile rendering methods are both explicitly `gl_compatibility`. This project targets low-end Android hardware and uses OpenGL ES rather than the Vulkan Mobile renderer. Godot 4.7's Android exporter adds Vulkan hardware feature declarations when the mobile rendering method is Mobile/Forward+ and the Android driver is Vulkan; the workflow checks both current-branch APK manifests and fails if a Vulkan feature appears.
+
+The build installs Android Build-Tools 35.0.1 and removes preinstalled Build-Tools 37.0.0 because the previous Godot export selected 37.0.0 and failed while parsing the exported manifest's `android:required` attribute. The current workflow uses a stable, explicitly checked toolchain for export and auditing.
+
 ## APK identity
-The workflow verifies the original ARM64 reference release:
+The workflow first verifies the original ARM64 reference release:
 - Package: `org.gtaghibli.game`
 - Size: `250768178` bytes
 - SHA-256: `87b29d90e464da970ac390e487374a2dc107a7ac59b0424ccbadf9810d201b6c`
 
-It then builds fresh ARM64 and x86_64 APKs from `feat/cloud-ai-android-agent`. Both builds must pass archive, package, native architecture, and sensitive-permission checks. The APKs and fingerprints are uploaded as a separate Actions artifact. The x86_64 build is installed in the cloud emulator.
+It then builds fresh ARM64 and x86_64 APKs from `feat/cloud-ai-android-agent`. Both builds must pass archive, package, native architecture, permission, and renderer-manifest checks. The x86_64 build is installed in the cloud emulator.
 
-The new ARM64 APK is a branch QA build and does not replace the original reference release automatically.
+The new ARM64 branch QA APK does not replace the original release automatically.
 
 ## Source fixes
-- Cinematic letterbox bars and text labels use `MOUSE_FILTER_IGNORE`; cinematic touch input is captured in `_input` and marked handled so it advances the story without triggering gameplay controls.
-- The cinematic emits `GTA_GHIBLI_CINEMATIC_FINISHED` only after restoring player physics and camera parenting.
-- The third-person camera pivot is top-level, follows the player's position after physics, and keeps yaw/pitch in world space independently of player facing.
-- Debug builds emit actual player input/world-position telemetry, camera yaw/pitch telemetry, and the joystick center/viewport dimensions.
+- Cinematic overlay controls ignore mouse input; cinematic touch input is captured and marked handled.
+- Cinematic camera tweens are canceled before a new shot or finish. The gameplay camera's original local transform and parenting mode are restored when the intro ends.
+- The third-person camera pivot is top-level, follows the player after physics, and maintains world-space yaw/pitch independently of player facing.
+- Debug builds emit actual player input/world-position, camera yaw/pitch, and joystick center/viewport telemetry.
 
 ## Tests
-- `tests/test_cloud_android_agent.py`: Python unit coverage for coordinate scaling, telemetry parsing, joystick/camera zones, verified movement displacement, camera rotation, and strict PASS criteria.
-- `tests/cinematic_touch_regression_test.gd`: overlay controls do not consume touches; touch advances the intro; finishing restores player physics and camera parenting.
-- `tests/mobile_controls_regression_test.gd`: UP, DOWN, LEFT, RIGHT activation and world displacement; release behavior; camera follow position; camera stability during walking; far-right camera look.
-- `tools/cloud_android_deterministic_qa.py`: installed-app gameplay test using real ADB gestures and Godot runtime telemetry. It dismisses the Android full-screen notice if present, skips the intro, verifies the rendered world, performs each joystick direction separately, verifies player displacement along the expected camera-relative vector, checks joystick release, checks camera rotation, and checks the Android process remains alive.
+- `tests/test_cloud_android_agent.py`: coordinate scaling, telemetry parsing, gesture zones, verified movement, camera rotation, and strict success rules.
+- `tests/test_cloud_android_deterministic_qa.py`: Android accessibility-dialog detection, coordinate parsing, screenshot dimensions, and world-direction calculations.
+- `tests/cinematic_touch_regression_test.gd`: touch can advance every intro line; player physics and the original camera transform are restored.
+- `tests/mobile_controls_regression_test.gd`: UP, DOWN, LEFT, RIGHT joystick activation and displacement, release behavior, camera follow, camera isolation while walking, and camera look.
+- `tools/cloud_android_deterministic_qa.py`: real ADB touch actions on a cloud emulator plus Godot runtime telemetry.
 
 ## Deterministic PASS requirements
-The deterministic report is the authoritative gameplay result. It records separate statuses for system notice, intro, visible world, UP, DOWN, LEFT, RIGHT, camera, and stability.
-- Each joystick test requires that the exact touch begins at the measured joystick center, the in-game input vector matches the requested direction, and the player moves at least 0.06 world units along that expected direction.
+The deterministic report is authoritative:
+- The Android full-screen prompt is dismissed only using its visible accessibility bounds, followed by a check that it has disappeared.
+- The intro must emit `GTA_GHIBLI_CINEMATIC_FINISHED` after all lines are advanced and player controls are restored.
+- Gameplay visibility is checked with a saved screenshot's central rendered region.
+- Each joystick direction requires the swipe to start at the measured on-screen joystick center, the game to emit the matching input vector, and the player to move at least 0.06 world units along the expected camera-relative direction.
 - Each direction also requires the joystick to return to neutral after release.
-- Camera PASS requires a touch beginning in the far-right camera capture zone and a recorded change in world-space yaw or pitch.
-- Intro PASS requires the explicit cinematic-finished marker after all story lines are advanced.
-- World visibility is checked from a saved gameplay screenshot's central rendered area.
-- Stability requires the Android app process to remain alive after the tests.
-- The deterministic script exits successfully only when every required category is PASS. A failed or missing measurement stops the workflow with a failure and uploads the report and screenshots.
-- Gemini's own PASS claims cannot override deterministic results. Gemini is supplemental; quota exhaustion does not negate an already completed deterministic report.
+- Camera PASS requires a swipe starting in the far-right 28% capture zone and a logged world-space yaw or pitch change.
+- Stability requires the Android process to remain alive through testing.
+- Workflow PASS requires all report categories (system notice, intro, world visible, four directions, camera, and stability) to pass. Missing evidence or an infrastructure error fails the run.
+- Gemini's own claims cannot override the deterministic result.
 
-## Build setup
-The workflow downloads the official Godot 4.7 Linux editor binary, verifies its SHA-512 checksum, then installs the official standalone Godot Android Debug Perfetto template into the versioned Godot export-template directory. It builds both current-branch architectures before installing the x86_64 APK on a matching x86_64 emulator.
+## Build and evidence
+The workflow verifies the official Godot 4.7 editor checksum and Android Debug export template, installs Java 17 and Android SDK tools, imports current-branch resources, runs Python and Godot regression tests, exports both Android architectures, checks APK manifests and libraries, then tests the x86_64 APK on a matching x86_64 emulator.
 
-## Gemini quota and cost
-Gemini requests are spaced by at least 6.2 seconds by default, with bounded retries for temporary HTTP 429/5xx/network failures. Free-tier quotas vary by model, project, and account. Unlimited free use is not promised; do not enable billing if zero cost is required.
+Artifacts include screenshots, deterministic and Gemini reports, logcat, APK manifest/permissions, sizes, SHA-256 values, and installable branch APKs. Artifacts are retained for 14 days. A green job must be corroborated by report and screenshots.
 
-## Evidence and limitations
-Evidence includes:
-- numbered screenshots and `deterministic-qa-report.json`
-- supplemental `agent-report.json`
-- emulator ABI, logcat, APK badging/permissions, size, and SHA-256
-- installable ARM64 and x86_64 branch APK artifacts
-
-Artifacts are retained for 14 days. Read the deterministic JSON and screenshots; do not rely on the GitHub job color alone. Cloud emulator success is not proof of performance or touch behavior on a physical Infinix SMART 8. This workflow tests sequential gestures, not simultaneous multi-touch.
-
-No `main` changes, PR creation, or merge are part of this workflow.
+## Limitations
+Cloud emulator results do not prove performance or touch behavior on a physical Infinix SMART 8. Sequential gestures are tested; simultaneous multi-touch is not. No `main` changes, PR creation, or merge are part of this workflow.
