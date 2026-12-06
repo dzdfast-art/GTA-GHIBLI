@@ -171,6 +171,35 @@ def read_runtime_telemetry():
         return parse_runtime_telemetry("")
 
 
+def app_is_running(package):
+    """Return whether Android currently has a process for this exact app package."""
+    try:
+        result = subprocess.run(
+            [ADB, "shell", "ps", "-A"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+    if result.returncode != 0:
+        return False
+
+    # Android's ps output places the process name in its final column.
+    # Accept the main process and package-scoped secondary processes only;
+    # do not mistake similarly prefixed package names for the target app.
+    for line in result.stdout.splitlines():
+        columns = line.split()
+        if len(columns) < 2:
+            continue
+        process_name = columns[-1]
+        if process_name == package or process_name.startswith(package + ":"):
+            return True
+    return False
+
+
 def _direction_matches_input(test_name, sample):
     if test_name == "up":
         return sample["input_y"] < -0.12
