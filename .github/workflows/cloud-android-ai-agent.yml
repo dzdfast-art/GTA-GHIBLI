@@ -29,6 +29,9 @@ jobs:
       - name: Check out this branch
         uses: actions/checkout@v4
 
+      - name: Prepare evidence directory
+        run: mkdir -p cloud-android-evidence
+
       - name: Unit-test coordinate mapping and strict pass criteria
         run: python3 -m unittest discover -s tests -p "test_cloud_android_agent.py" -v
 
@@ -94,6 +97,9 @@ jobs:
           test "$actual_bytes" = "$EXPECTED_BYTES" || { echo "::error::ARM64 reference APK size mismatch"; exit 1; }
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$RUNNER_TEMP/arm64-reference.apk" > cloud-arm64-reference-badging.txt
           grep -Fq "package: name='$PACKAGE_NAME'" cloud-arm64-reference-badging.txt
+          cp cloud-arm64-reference-sha256.txt cloud-android-evidence/
+          cp cloud-arm64-reference-size.txt cloud-android-evidence/
+          cp cloud-arm64-reference-badging.txt cloud-android-evidence/
 
       - name: Import project resources for emulator export
         run: godot --headless --editor --path . --quit
@@ -103,7 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          godot --headless --path . --export-debug "Android Debug (x86_64 QA)" build/GTA-GHIBLI-qa-x86_64.apk
+          godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-qa-x86_64.apk
           test -s build/GTA-GHIBLI-qa-x86_64.apk
           unzip -tq build/GTA-GHIBLI-qa-x86_64.apk
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/GTA-GHIBLI-qa-x86_64.apk > cloud-x86_64-qa-badging.txt
