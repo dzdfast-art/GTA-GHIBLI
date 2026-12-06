@@ -15,8 +15,10 @@ ADB = "adb"
 PLAYER_RE = re.compile(
     r"GTA_GHIBLI_QA_PLAYER input_x=(-?[0-9.]+) input_y=(-?[0-9.]+) "
     r"pos_x=(-?[0-9.]+) pos_y=(-?[0-9.]+) pos_z=(-?[0-9.]+)"
-    r"(?: driving=(true|false) physics=(true|false)(?: source=([a-z_]+)"
-    r"(?: locked=(true|false) tick=(\d+)(?: release_buffer=(\d+))?)?)?"
+    r"(?: driving=(true|false) physics=(true|false))?"
+    r"(?: source=([a-z_]+))?"
+    r"(?: locked=(true|false) tick=(\\d+))?"
+    r"(?: release_buffer=(\\d+))?"
 )
 CAMERA_RE = re.compile(
     r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
