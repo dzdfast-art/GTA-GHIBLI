@@ -1,8 +1,7 @@
 extends Node3D
 
-## Touch-drag camera restricted to the far-right area to avoid joystick overlap.
-## The pivot follows the player position, but its world yaw stays independent
-## from the player's facing direction so walking forward cannot orbit the camera.
+## Third-person camera with world-space yaw/pitch independent from player facing.
+## The pivot follows the player's position after physics, without inheriting body rotation.
 
 @export_range(0.001, 0.03, 0.001) var look_sensitivity: float = 0.006
 @export var initial_yaw_offset: float = 0.0
@@ -13,34 +12,46 @@ var _active_touch_index: int = -1
 var _mouse_look_active: bool = false
 var _camera_yaw: float = 0.0
 var _camera_pitch: float = 0.0
+var _followed_body: Node3D
 
 
 func _ready() -> void:
+	_followed_body = get_parent() as Node3D
+	var saved_world_transform := global_transform
+	set_as_top_level(true)
+	global_transform = saved_world_transform
+	process_physics_priority = 1
 	add_to_group("third_person_cameras")
 	_camera_yaw = wrapf(global_rotation.y + initial_yaw_offset, -PI, PI)
 	_camera_pitch = global_rotation.x
+	_update_follow_position()
 	_apply_camera_rotation()
 
-	var spring_arm: SpringArm3D = $SpringArm3D
-	var followed_body: Node = get_parent()
-	if followed_body is CollisionObject3D:
-		spring_arm.add_excluded_object(followed_body.get_rid())
+	var spring_arm := get_node_or_null("SpringArm3D") as SpringArm3D
+	if spring_arm != null and _followed_body is CollisionObject3D:
+		spring_arm.add_excluded_object((_followed_body as CollisionObject3D).get_rid())
+
+	if get_window() != null and not get_window().focus_exited.is_connected(_reset_look_capture):
+		get_window().focus_exited.connect(_reset_look_capture)
 
 
-func _process(_delta: float) -> void:
-	# The player body turns toward movement; re-apply the stored world-space
-	# camera angles so that body rotation never drags the view around.
-	_apply_camera_rotation()
+func _physics_process(_delta: float) -> void:
+	_update_follow_position()
+
+
+func _update_follow_position() -> void:
+	if is_instance_valid(_followed_body):
+		global_position = _followed_body.global_position + Vector3(0.0, 1.75, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.pressed:
+		if event.pressed and not event.canceled:
 			var screen_width: float = get_viewport().get_visible_rect().size.x
 			if _active_touch_index == -1 and event.position.x >= screen_width * 0.72:
 				_active_touch_index = event.index
-		elif event.index == _active_touch_index:
-			_active_touch_index = -1
+		elif event.index == _active_touch_index and (event.canceled or not event.pressed):
+			_reset_look_capture()
 
 	elif event is InputEventScreenDrag:
 		if event.index == _active_touch_index:
@@ -55,16 +66,26 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _apply_look(pointer_delta: Vector2) -> void:
-	_camera_yaw -= pointer_delta.x * look_sensitivity
+	_camera_yaw = wrapf(_camera_yaw - pointer_delta.x * look_sensitivity, -PI, PI)
 	_camera_pitch = clampf(
 		_camera_pitch - pointer_delta.y * look_sensitivity,
 		-deg_to_rad(look_down_limit_degrees),
 		deg_to_rad(look_up_limit_degrees)
 	)
 	_apply_camera_rotation()
+	if OS.is_debug_build():
+		print("GTA_GHIBLI_QA_CAMERA yaw=%.5f pitch=%.5f" % [_camera_yaw, _camera_pitch])
 
 
 func _apply_camera_rotation() -> void:
-	# Set world rotation explicitly: rotating the player body must not rotate
-	# the camera's viewing direction as a side effect.
 	global_rotation = Vector3(_camera_pitch, _camera_yaw, 0.0)
+
+
+func _reset_look_capture() -> void:
+	_active_touch_index = -1
+	_mouse_look_active = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_reset_look_capture()
