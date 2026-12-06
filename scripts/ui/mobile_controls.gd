@@ -315,6 +315,15 @@ func _on_joystick_vector_changed(value: Vector2) -> void:
 				Input.is_action_pressed("ui_down"), Input.is_action_pressed("ui_left"),
 				Input.is_action_pressed("ui_right")]
 		)
+		var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
+		var player_physics := is_instance_valid(player) and player.is_physics_processing()
+		var player_process_mode := int(player.process_mode) if is_instance_valid(player) else -1
+		var player_driving := bool(player.get("is_driving")) if is_instance_valid(player) else false
+		print(
+			"GTA_GHIBLI_QA_CONTROL_STATE tree_paused=%s player_found=%s player_physics=%s player_process_mode=%d player_driving=%s time_scale=%.3f"
+			% [get_tree().paused, is_instance_valid(player), player_physics,
+				player_process_mode, player_driving, Engine.time_scale]
+		)
 
 
 func _on_brake_down() -> void:
