@@ -98,6 +98,18 @@ class AccessibilityNoticeTests(unittest.TestCase):
         )
 
 class JoystickDiagnosticsTests(unittest.TestCase):
+    def test_parser_collects_root_raw_touch_trace(self):
+        telemetry = qa.parse_telemetry(
+            "GTA_GHIBLI_QA_RAW_TOUCH kind=down index=0 x=375.00 y=915.00 canceled=false\\n"
+            "GTA_GHIBLI_QA_JOYSTICK_EVENT kind=probe-down index=0 "
+            "screen_x=375.00 screen_y=915.00 local_x=88.00 local_y=88.00 "
+            "width=176.00 height=176.00 inside=true captured_index=-1\\n"
+        )
+        self.assertEqual(len(telemetry["raw_screen_events"]), 1)
+        self.assertIn("x=375.00", telemetry["raw_screen_events"][0])
+        self.assertEqual(len(telemetry["joystick_touch_events"]), 1)
+        self.assertIn("inside=true", telemetry["joystick_touch_events"][0])
+
     def test_parser_collects_received_touch_and_vector_action_trace(self):
         telemetry = qa.parse_telemetry(
             "GTA_GHIBLI_QA_JOYSTICK_EVENT kind=down index=0 "
