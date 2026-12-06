@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-android-ai-android-agent-v5-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v6-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -97,38 +97,19 @@ jobs:
           echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
           "$GODOT_BIN" --version
 
-      - name: Install only the Godot Android Debug export template
+      - name: Install the official standalone Godot Android Debug template
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --user "remotezip>=0.12.3"
+          GODOT_RELEASE="https://github.com/godotengine/godot/releases/download/4.7-stable"
+          TEMPLATE_NAME="Godot_v4.7-stable_android_debug.perfetto.apk"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 "$GODOT_RELEASE/$TEMPLATE_NAME" -o "$RUNNER_TEMP/$TEMPLATE_NAME"
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$RUNNER_TEMP/$TEMPLATE_NAME" > "$RUNNER_TEMP/godot-template-badging.txt"
+          grep -q '^package:' "$RUNNER_TEMP/godot-template-badging.txt"
           mkdir -p "$HOME/.local/share/godot/export_templates/4.7.stable"
-          python3 - <<'PY'
-          from remotezip import RemoteZip
-          import os
-          import zipfile
-
-          url = "https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz"
-          destination = os.path.expanduser("~/.local/share/godot/export_templates/4.7.stable/android_debug.apk")
-          with RemoteZip(url) as archive:
-              candidates = [
-                  name for name in archive.namelist()
-                  if name == "templates/android_debug.apk" or name.endswith("/android_debug.apk")
-              ]
-              if len(candidates) != 1:
-                  android_names = [name for name in archive.namelist() if "android" in name.lower()]
-                  raise SystemExit("Expected one android_debug.apk in export templates; candidates="
-                                   + repr(candidates) + "; Android entries=" + repr(android_names[:40]))
-              data = archive.read(candidates[0])
-          with open(destination, "wb") as output:
-              output.write(data)
-          if not zipfile.is_zipfile(destination):
-              raise SystemExit("Extracted Android debug export template is not a valid APK/ZIP")
-          if os.path.getsize(destination) < 10_000_000:
-              raise SystemExit("Extracted Android debug template is unexpectedly small")
-          print("Installed", candidates[0], "bytes=", os.path.getsize(destination))
-          PY
-
+          install -m 0644 "$RUNNER_TEMP/$TEMPLATE_NAME" "$HOME/.local/share/godot/export_templates/4.7.stable/android_debug.apk"
+          test -s "$HOME/.local/share/godot/export_templates/4.7.stable/android_debug.apk"
+          echo "Installed official Godot 4.7 Android Debug Perfetto export template."
       - name: Configure Godot Android SDK paths
         shell: bash
         run: |
