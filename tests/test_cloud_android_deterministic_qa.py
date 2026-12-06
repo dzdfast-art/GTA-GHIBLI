@@ -418,5 +418,58 @@ class GameplayMathTests(unittest.TestCase):
             qa.screen_size_from_png(b"not-a-png")
 
 
+
+class CameraRuntimeTimingTests(unittest.TestCase):
+    def test_camera_event_arriving_during_after_screenshot_is_counted(self):
+        baseline = "GTA_GHIBLI_QA_CAMERA yaw=-3.14159 pitch=-0.00000 source=ready\\n"
+        late_event = (
+            baseline
+            + "GTA_GHIBLI_QA_CAMERA yaw=2.39826 pitch=-0.00000 source=input\\n"
+        )
+        snapshots = iter((baseline, baseline, late_event))
+        event_order = []
+
+        def read_snapshot():
+            snapshot_number = len(event_order) + 1
+            event_order.append("logcat")
+            return next(snapshots)
+
+        def screenshot(_folder, name):
+            event_order.append(name)
+            return pathlib.Path(name), b"", (2340, 1080)
+
+        with (
+            patch.object(qa, "read_logcat", side_effect=read_snapshot),
+            patch.object(qa, "take_screenshot", side_effect=screenshot),
+            patch.object(qa, "adb") as adb_mock,
+            patch.object(qa.time, "monotonic", side_effect=(10.0, 16.0)),
+            patch.object(qa.time, "sleep"),
+        ):
+            result = qa.run_camera_test(
+                pathlib.Path("."),
+                (2340, 1080),
+                {},
+            )
+
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["telemetry_source"], "input")
+        self.assertGreaterEqual(result["yaw_delta"], 0.7)
+        self.assertEqual(result["camera_input_samples_after_touch"], 1)
+        self.assertLess(
+            event_order.index("after-camera.png"),
+            len(event_order) - 1,
+        )
+        self.assertEqual(event_order, [
+            "logcat",
+            "before-camera.png",
+            "logcat",
+            "after-camera.png",
+            "logcat",
+        ])
+        adb_mock.assert_called_once_with(
+            "shell", "input", "swipe", 1919, 540, 2106, 540, 1200, timeout=15
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -682,28 +682,33 @@ def run_camera_test(folder, screen_size, report):
         after_log = parse_telemetry(read_logcat())
         new_samples = collect_changed_input_samples(after_log)
 
-    # Take one final fresh snapshot after the wait loop. Android may deliver
-    # the camera telemetry just after the last polling iteration; the failure
-    # report must evaluate the same final logcat data that it displays.
-    after_log = parse_telemetry(read_logcat())
-    new_samples = collect_changed_input_samples(after_log)
-
     after_path, _, _ = take_screenshot(folder, "after-camera.png")
+
+    # Read logcat again AFTER the post-touch screenshot. Godot can emit the
+    # camera source=input marker while screencap/pull is running, just after
+    # the previous polling snapshot. The old order made the gate decide FAIL
+    # from a stale snapshot, then showed the late event only in diagnostics.
+    # This final snapshot is now the single source for both the decision and
+    # the failure evidence.
+    final_log_text = read_logcat()
+    final_log = parse_telemetry(final_log_text)
+    new_samples = collect_changed_input_samples(final_log)
+
     if not new_samples:
-        failure_log = read_logcat()
         return {
             "status": "FAIL",
             "reason": "No changed source=input camera telemetry after far-right touch",
             "before": str(before_path.name),
             "after": str(after_path.name),
             "baseline_camera": baseline,
-            "camera_sample_count_after_touch": len(after_log["cameras"]),
+            "camera_sample_count_after_touch": len(final_log["cameras"]),
+            "changed_camera_samples_after_touch": len(new_samples),
             "observed_raw_touch_events": [
-                line.strip() for line in failure_log.splitlines()
+                line.strip() for line in final_log_text.splitlines()
                 if "GTA_GHIBLI_QA_RAW_TOUCH" in line
             ][-40:],
             "observed_camera_events": [
-                line.strip() for line in failure_log.splitlines()
+                line.strip() for line in final_log_text.splitlines()
                 if "GTA_GHIBLI_QA_CAMERA" in line
             ][-40:],
         }
@@ -720,6 +725,7 @@ def run_camera_test(folder, screen_size, report):
         "pitch_delta": round(pitch_delta, 5),
         "telemetry_source": latest["source"],
         "camera_input_samples_after_touch": len(new_samples),
+        "camera_samples_seen_in_final_logcat": len(final_log["cameras"]),
         "before": str(before_path.name),
         "after": str(after_path.name),
     }
