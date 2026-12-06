@@ -137,6 +137,26 @@ def dump_android_window_hierarchy(folder, attempt):
     return list(root.iter("node")), None
 
 
+def inspect_android_notice_nodes(nodes):
+    """Inspect accessibility nodes and return the notice state and Got it bounds."""
+    got_it = None
+    notice_text_found = False
+    for node in nodes:
+        attrs = node.attrib if hasattr(node, "attrib") else node
+        text_value = (attrs.get("text", "") + " " + attrs.get("content-desc", "")).strip()
+        normalized = text_value.casefold()
+        if "viewing full screen" in normalized or "view full screen" in normalized:
+            notice_text_found = True
+        if normalized == "got it" or normalized.endswith(" got it"):
+            bounds = attrs.get("bounds", "")
+            match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+            if match:
+                left, top, right, bottom = map(int, match.groups())
+                got_it = ((left + right) // 2, (top + bottom) // 2, bounds)
+                break
+    return notice_text_found, got_it
+
+
 def dismiss_android_fullscreen_notice(folder, screen_size):
     """Dismiss Android's full-screen warning by its accessible Got it bounds."""
     evidence = {"method": None, "attempts": [], "notice_present": False}
@@ -145,78 +165,45 @@ def dismiss_android_fullscreen_notice(folder, screen_size):
         if nodes is None:
             evidence["attempts"].append({"attempt": attempt, "error": error})
             break
-
-        got_it = None
-        notice_text_found = False
-        for node in nodes:
-            attrs = node.attrib
-            text_value = (attrs.get("text", "") + " " + attrs.get("content-desc", "")).strip()
-            normalized = text_value.casefold()
-            if "viewing full screen" in normalized or "view full screen" in normalized:
-                notice_text_found = True
-            if normalized == "got it" or normalized.endswith(" got it"):
-                bounds = attrs.get("bounds", "")
-                match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
-                if match:
-                    left, top, right, bottom = map(int, match.groups())
-                    got_it = ((left + right) // 2, (top + bottom) // 2, bounds)
-                    break
-
-        evidence["notice_present"] = evidence["notice_present"] or notice_text_found or got_it is not None
+        notice_text_found, got_it = inspect_android_notice_nodes(nodes)
+        evidence["notice_present"] = (
+            evidence["notice_present"] or notice_text_found or got_it is not None
+        )
         if not notice_text_found and got_it is None:
             evidence["method"] = "not_required_accessibility_notice_absent"
             evidence["attempts"].append({"attempt": attempt, "notice": "absent"})
             return True, evidence
-
-        if got_it is None:
+        if got_it is not None:
+            x, y, bounds = got_it
+            adb("shell", "input", "tap", x, y)
+            time.sleep(0.8)
+            evidence["attempts"].append({
+                "attempt": attempt,
+                "notice": "present",
+                "got_it_bounds": bounds,
+                "tap_px": [x, y],
+            })
+        else:
             evidence["attempts"].append({
                 "attempt": attempt,
                 "notice": "present",
                 "got_it_button": "not_found",
             })
-            continue
 
-        x, y, bounds = got_it
-        adb("shell", "input", "tap", x, y)
-        time.sleep(0.8)
-        evidence["attempts"].append({
-            "attempt": attempt,
-            "notice": "present",
-            "got_it_bounds": bounds,
-            "tap_px": [x, y],
-        })
-
-    # Final accessible verification; fallback uses only the previously observed
-    # button location if the UI hierarchy is unavailable, never a blind loop.
-    nodes, error = dump_android_window_hierarchy(folder, 4)
-    if nodes is not None:
-        remaining = any(
-            "viewing full screen" in (
-                node.attrib.get("text", "") + " " + node.attrib.get("content-desc", "")
-            ).casefold()
-            for node in nodes
-        )
-        evidence["remaining_notice"] = remaining
-        evidence["method"] = "accessibility_bounds"
-        return not remaining, evidence
-
+    # One fallback tap is permitted only at the previously observed button
+    # location, followed by a fresh accessibility verification.
     screen_w, screen_h = screen_size
     fallback_x, fallback_y = round(screen_w * 0.723), round(screen_h * 0.481)
     adb("shell", "input", "tap", fallback_x, fallback_y)
     time.sleep(0.8)
     evidence["fallback_tap_px"] = [fallback_x, fallback_y]
-    evidence["fallback_verification_error"] = error
     nodes_after, verify_error = dump_android_window_hierarchy(folder, 5)
     if nodes_after is None:
         evidence["final_verification_error"] = verify_error
         evidence["method"] = "fallback_unverified"
         return False, evidence
-    remaining = any(
-        "viewing full screen" in (
-            node.attrib.get("text", "") + " " + node.attrib.get("content-desc", "")
-        ).casefold()
-        for node in nodes_after
-    )
+    remaining_text, remaining_button = inspect_android_notice_nodes(nodes_after)
+    remaining = remaining_text or remaining_button is not None
     evidence["remaining_notice"] = remaining
     evidence["method"] = "observed_button_position_fallback_verified"
     return not remaining, evidence
