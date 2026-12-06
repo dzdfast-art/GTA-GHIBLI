@@ -1,13 +1,25 @@
 import importlib.util
+import io
 import pathlib
 import unittest
 from unittest.mock import patch
+
+from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 AGENT_PATH = ROOT / "tools" / "cloud_android_agent.py"
 SPEC = importlib.util.spec_from_file_location("cloud_android_agent", AGENT_PATH)
 agent = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(agent)
+
+
+def png_bytes(draw_patch=False):
+    image = Image.new("RGB", (320, 180), (24, 24, 24))
+    if draw_patch:
+        ImageDraw.Draw(image).rectangle((80, 50, 240, 140), fill=(220, 180, 90))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 class CoordinateMappingTests(unittest.TestCase):
@@ -61,6 +73,73 @@ class CoordinateMappingTests(unittest.TestCase):
     def test_unknown_action_is_rejected(self):
         with self.assertRaises(RuntimeError):
             agent.act({"action": "shell"}, 2340, 1080)
+
+
+class VisualEvidenceTests(unittest.TestCase):
+    def test_identical_screenshots_have_zero_visual_change(self):
+        same = png_bytes()
+        self.assertEqual(agent.screenshot_change_fraction(same, same), 0.0)
+
+    def test_visible_scene_change_exceeds_threshold(self):
+        before = png_bytes()
+        after = png_bytes(draw_patch=True)
+        self.assertGreater(
+            agent.screenshot_change_fraction(before, after),
+            agent.MIN_VISUAL_CHANGE_FRACTION,
+        )
+
+    def test_left_and_right_gestures_are_classified_from_applied_pixels(self):
+        left = {"kind": "swipe", "from_px": [374, 915], "to_px": [140, 915]}
+        right = {"kind": "swipe", "from_px": [374, 915], "to_px": [608, 915]}
+        self.assertEqual(agent.classify_swipe(left, 2340), "left")
+        self.assertEqual(agent.classify_swipe(right, 2340), "right")
+
+    def test_camera_requires_starting_touch_inside_far_right_capture_zone(self):
+        rejected = {"kind": "swipe", "from_px": [1403, 540], "to_px": [1871, 540]}
+        accepted = {"kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]}
+        self.assertEqual(agent.classify_swipe(rejected, 2340), "right")
+        self.assertEqual(agent.classify_swipe(accepted, 2340), "camera")
+
+    def test_left_pass_is_rejected_when_last_gesture_was_right(self):
+        previous = {"applied_action": {
+            "kind": "swipe", "from_px": [374, 915], "to_px": [608, 915]
+        }}
+        verified, reason = agent.verify_pass_claim(
+            "left", previous, 0.25, 2340, False, True
+        )
+        self.assertFalse(verified)
+        self.assertIn("not 'left'", reason)
+
+    def test_direction_pass_is_rejected_without_visible_pixel_change(self):
+        previous = {"applied_action": {
+            "kind": "swipe", "from_px": [374, 915], "to_px": [140, 915]
+        }}
+        verified, reason = agent.verify_pass_claim(
+            "left", previous, 0.0, 2340, False, True
+        )
+        self.assertFalse(verified)
+        self.assertIn("below required", reason)
+
+    def test_camera_pass_is_rejected_for_swipe_outside_camera_zone(self):
+        previous = {"applied_action": {
+            "kind": "swipe", "from_px": [1403, 540], "to_px": [1871, 540]
+        }}
+        verified, reason = agent.verify_pass_claim(
+            "camera", previous, 0.30, 2340, False, True
+        )
+        self.assertFalse(verified)
+        self.assertIn("far-right", reason)
+
+    def test_intro_pass_requires_cinematic_completion_marker(self):
+        verified, reason = agent.verify_pass_claim(
+            "intro", None, 0.50, 2340, False, True
+        )
+        self.assertFalse(verified)
+        self.assertIn("marker is absent", reason)
+        verified, _ = agent.verify_pass_claim(
+            "intro", None, 0.0, 2340, True, True
+        )
+        self.assertTrue(verified)
 
 
 class CompletionGateTests(unittest.TestCase):
