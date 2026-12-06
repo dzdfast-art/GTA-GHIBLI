@@ -196,6 +196,30 @@ class VisualEvidenceTests(unittest.TestCase):
         )
         self.assertTrue(verified, reason)
 
+    def test_camera_pass_survives_logcat_rotation_and_uses_input_event(self):
+        previous = {
+            "applied_action": {"kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]},
+            "joystick_center_px": [374, 860],
+            # Two baseline camera samples existed before the swipe, but the
+            # bounded Android logcat ring rotated and now contains only two
+            # records, including the new source=input event.
+            "camera_sample_count": 2,
+            "camera_yaw": -3.14159,
+            "camera_pitch": 0.0,
+        }
+        runtime = {
+            "player_samples": [],
+            "camera_samples": [
+                {"yaw": -3.14159, "pitch": 0.0, "source": "ready"},
+                {"yaw": 2.39608, "pitch": 0.0, "source": "input"},
+            ],
+        }
+        verified, reason = agent.verify_pass_claim(
+            "camera", previous, runtime, 2340, 1080, False, True
+        )
+        self.assertTrue(verified, reason)
+        self.assertIn("source=input", reason)
+
     def test_camera_pass_is_rejected_without_rotation(self):
         previous = {
             "applied_action": {"kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]},
@@ -215,7 +239,7 @@ class VisualEvidenceTests(unittest.TestCase):
             "camera", previous, runtime, 2340, 1080, False, True
         )
         self.assertFalse(verified)
-        self.assertIn("did not change", reason)
+        self.assertIn("No camera input event changed", reason)
 
     def test_intro_pass_requires_cinematic_completion_marker(self):
         verified, reason = agent.verify_pass_claim(
