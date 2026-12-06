@@ -54,6 +54,19 @@ class AccessibilityNoticeTests(unittest.TestCase):
         self.assertIsNone(button)
 
 
+    def test_runtime_telemetry_detects_effective_gl_compatibility_renderer(self):
+        telemetry = qa.parse_telemetry(
+            "GTA_GHIBLI_QA_RENDERER method=gl_compatibility\\n"
+            "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=0.000 "
+            "pos_x=1.000 pos_y=0.950 pos_z=2.000\\n"
+        )
+        self.assertEqual(telemetry["renderer"], "gl_compatibility")
+        self.assertEqual(telemetry["players"][-1]["x"], 1.0)
+
+    def test_runtime_telemetry_does_not_assume_renderer_when_marker_missing(self):
+        telemetry = qa.parse_telemetry("GTA GHIBLI startup without renderer marker")
+        self.assertIsNone(telemetry["renderer"])
+
 class GameplayMathTests(unittest.TestCase):
     def test_world_direction_respects_camera_yaw(self):
         forward_x, forward_z = qa.expected_world_direction(0.0, 0.0, -1.0)
