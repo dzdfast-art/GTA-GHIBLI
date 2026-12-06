@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1" "cmdline-tools;latest"
           set +o pipefail
           yes | sdkmanager --licenses >/dev/null
           set -o pipefail
@@ -167,11 +167,14 @@ jobs:
           test -s build/GTA-GHIBLI-branch-x86_64.apk
           unzip -tq build/GTA-GHIBLI-branch-arm64.apk
           unzip -tq build/GTA-GHIBLI-branch-x86_64.apk
-          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
-          "$AAPT" dump badging build/GTA-GHIBLI-branch-arm64.apk > cloud-branch-arm64-badging.txt
-          "$AAPT" dump badging build/GTA-GHIBLI-branch-x86_64.apk > cloud-branch-x86_64-badging.txt
-          "$AAPT" dump permissions build/GTA-GHIBLI-branch-arm64.apk > cloud-branch-arm64-permissions.txt
-          "$AAPT" dump permissions build/GTA-GHIBLI-branch-x86_64.apk > cloud-branch-x86_64-permissions.txt
+          ANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$ANALYZER"
+          for arch in arm64 x86_64; do
+            apk="build/GTA-GHIBLI-branch-$arch.apk"
+            app_id="$("$ANALYZER" manifest application-id "$apk")"
+            printf "package: name='%s'\\n" "$app_id" > "cloud-branch-$arch-badging.txt"
+            "$ANALYZER" manifest permissions "$apk" > "cloud-branch-$arch-permissions.txt"
+          done
           grep -Fq "package: name='$PACKAGE_NAME'" cloud-branch-arm64-badging.txt
           grep -Fq "package: name='$PACKAGE_NAME'" cloud-branch-x86_64-badging.txt
           unzip -Z1 build/GTA-GHIBLI-branch-arm64.apk | grep -q '^lib/arm64-v8a/'
