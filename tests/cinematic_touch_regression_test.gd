@@ -6,6 +6,13 @@ const CINEMATIC_DIRECTOR_SCRIPT = preload("res://scripts/missions/cinematic_dire
 
 func _initialize() -> void:
 	call_deferred("_run_cinematic_touch_test")
+	call_deferred("_watchdog")
+
+
+func _watchdog() -> void:
+	await create_timer(30.0).timeout
+	push_error("CINEMATIC_TOUCH_REGRESSION_TIMEOUT: test did not finish in 30 seconds.")
+	quit(2)
 
 
 func _run_cinematic_touch_test() -> void:
@@ -55,7 +62,7 @@ func _run_cinematic_touch_test() -> void:
 			root.get_viewport().get_visible_rect().size.y * 0.95
 		)
 		director.call("_input", touch)
-		await process_frame
+		print("CINEMATIC_TOUCH_STEP ", touch_number + 1)
 
 	if bool(director.get("_active")):
 		_fail("Touch skip did not finish all opening lines.")
