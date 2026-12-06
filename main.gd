@@ -30,6 +30,24 @@ const REFERENCE_HUD_SCRIPT = preload("res://scripts/ui/reference_hud_overlay.gd"
 func _ready() -> void:
 	if OS.is_debug_build():
 		print("GTA_GHIBLI_QA_RENDERER method=", RenderingServer.get_current_rendering_method())
+
+func _input(event: InputEvent) -> void:
+	if not OS.is_debug_build():
+		return
+	if event is InputEventScreenTouch:
+		print(
+			"GTA_GHIBLI_QA_RAW_TOUCH kind=%s index=%d x=%.2f y=%.2f canceled=%s"
+			% ["down" if event.pressed else "up", event.index,
+				event.position.x, event.position.y, event.canceled]
+		)
+	elif event is InputEventScreenDrag:
+		print(
+			"GTA_GHIBLI_QA_RAW_TOUCH kind=drag index=%d x=%.2f y=%.2f relative_x=%.2f relative_y=%.2f"
+			% [event.index, event.position.x, event.position.y,
+				event.relative.x, event.relative.y]
+		)
+
+
 	_create_world()
 	_create_world_clock()
 	_create_village()
