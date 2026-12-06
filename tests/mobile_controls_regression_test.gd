@@ -30,7 +30,7 @@ func _run_mobile_controls_test() -> void:
 	floor_body.add_child(floor_collision)
 
 	var player := PLAYER_SCENE.instantiate() as CharacterBody3D
-	player.position = Vector3.ZERO
+	player.position = Vector3(0.0, 0.95, 0.0)
 	world.add_child(player)
 
 	var controls: CanvasLayer = MOBILE_CONTROLS_SCRIPT.new() as CanvasLayer
@@ -92,7 +92,11 @@ func _run_mobile_controls_test() -> void:
 			return
 
 		var camera_after_walk: Vector3 = camera_pivot.global_rotation
-		if not is_equal_approx(wrapf(camera_after_walk.y - camera_before.y, -PI, PI), 0.0) 			or not is_equal_approx(camera_after_walk.x, camera_before.x):
+		var camera_yaw_changed := not is_equal_approx(
+			wrapf(camera_after_walk.y - camera_before.y, -PI, PI), 0.0
+		)
+		var camera_pitch_changed := not is_equal_approx(camera_after_walk.x, camera_before.x)
+		if camera_yaw_changed or camera_pitch_changed:
 			_fail("Walking %s rotated the camera without camera-look input." % direction["name"])
 			return
 
