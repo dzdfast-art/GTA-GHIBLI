@@ -74,6 +74,14 @@ class AccessibilityNoticeTests(unittest.TestCase):
             [{"x": 3.0}],
         )
 
+    def test_telemetry_cursor_handles_equal_length_rotated_buffer(self):
+        before = {"players": [{"x": 1.0}, {"x": 2.0}, {"x": 3.0}]}
+        current = {"players": [{"x": 3.0}, {"x": 4.0}, {"x": 5.0}]}
+        self.assertEqual(
+            qa.telemetry_samples_after(before, current, "players"),
+            [{"x": 4.0}, {"x": 5.0}],
+        )
+
     def test_telemetry_cursor_recovers_when_android_ring_buffer_rotates(self):
         before = {"players": [{"x": 1.0}, {"x": 2.0}, {"x": 3.0}]}
         current = {"players": [{"x": 4.0}, {"x": 5.0}]}
@@ -81,6 +89,15 @@ class AccessibilityNoticeTests(unittest.TestCase):
             qa.telemetry_samples_after(before, current, "players"),
             [{"x": 4.0}, {"x": 5.0}],
         )
+
+    def test_player_telemetry_records_physics_ticks_and_movement_lock(self):
+        telemetry = qa.parse_telemetry(
+            "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=0.000 "
+            "pos_x=1.000 pos_y=0.950 pos_z=2.000 "
+            "driving=false physics=true source=inputmap locked=true tick=81\\n"
+        )
+        self.assertEqual(telemetry["players"][0]["physics_tick"], 81)
+        self.assertTrue(telemetry["players"][0]["locked"])
 
     def test_player_telemetry_records_direct_mobile_input_source(self):
         telemetry = qa.parse_telemetry(

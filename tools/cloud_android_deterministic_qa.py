@@ -15,7 +15,8 @@ ADB = "adb"
 PLAYER_RE = re.compile(
     r"GTA_GHIBLI_QA_PLAYER input_x=(-?[0-9.]+) input_y=(-?[0-9.]+) "
     r"pos_x=(-?[0-9.]+) pos_y=(-?[0-9.]+) pos_z=(-?[0-9.]+)"
-    r"(?: driving=(true|false) physics=(true|false)(?: source=([a-z_]+))?)?"
+    r"(?: driving=(true|false) physics=(true|false)(?: source=([a-z_]+)"
+    r"(?: locked=(true|false) tick=(\\d+))?)?)?"
 )
 CAMERA_RE = re.compile(
     r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
@@ -62,7 +63,7 @@ def parse_telemetry(log_text):
             "z": float(m.group(5)),
             "driving": (m.group(6) == "true") if m.group(6) is not None else None,
             "physics": (m.group(7) == "true") if m.group(7) is not None else None,
-            "source": m.group(8),
+            "source": m.group(8),\n            "locked": (m.group(9) == "true") if m.group(9) is not None else None,\n            "physics_tick": int(m.group(10)) if m.group(10) is not None else None,
         }
         for m in PLAYER_RE.finditer(log_text)
     ]
@@ -474,6 +475,14 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
                 line.strip() for line in failure_log.splitlines()
                 if "GTA_GHIBLI_QA_MOBILE_INPUT" in line
             ][-40:],
+            "observed_player_lock_events": [
+                line.strip() for line in failure_log.splitlines()
+                if "GTA_GHIBLI_QA_PLAYER_LOCK" in line
+            ][-20:],
+            "observed_runtime_errors": [
+                line.strip() for line in failure_log.splitlines()
+                if "SCRIPT ERROR" in line or "ERROR:" in line or "E Godot" in line
+            ][-60:],
             "observed_control_state_events": [
                 line.strip() for line in failure_log.splitlines()
                 if "GTA_GHIBLI_QA_CONTROL_STATE" in line
@@ -823,6 +832,16 @@ def main():
     report["overall"] = "PASS" if statuses and all(s == "PASS" for s in statuses) else "FAIL"
     report["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     save_report(folder, report)
+    try:
+        logcat = adb("logcat", "-d", "-v", "time", timeout=30).stdout
+        if len(logcat) > 8 * 1024 * 1024:
+            logcat = logcat[-8 * 1024 * 1024:]
+        (folder / "logcat.txt").write_text(logcat, encoding="utf-8")
+    except Exception as log_error:
+        (folder / "logcat.txt").write_text(
+            "Unable to capture Android logcat: " + str(log_error),
+            encoding="utf-8",
+        )
     print("DETERMINISTIC_QA_FINAL=" + json.dumps(report, ensure_ascii=False))
     return 0 if report["overall"] == "PASS" else 1
 

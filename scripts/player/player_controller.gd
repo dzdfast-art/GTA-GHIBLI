@@ -12,6 +12,8 @@ var _jump_was_pressed := false
 var _qa_telemetry_elapsed := 0.0
 var _mobile_movement_input := Vector2.ZERO
 var _mobile_movement_active := false
+var _movement_locked := false
+var _qa_physics_tick_count := 0
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var player_camera: Camera3D = get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
@@ -22,9 +24,33 @@ func _ready() -> void:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 
+func set_movement_locked(locked: bool) -> void:
+	_movement_locked = locked
+	if locked:
+		_mobile_movement_input = Vector2.ZERO
+		_mobile_movement_active = false
+		velocity.x = 0.0
+		velocity.z = 0.0
+		for action in [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]:
+			Input.action_release(action)
+	if OS.is_debug_build():
+		print(
+			"GTA_GHIBLI_QA_PLAYER_LOCK locked=%s physics=%s"
+			% [_movement_locked, is_physics_processing()]
+		)
+
+
+func is_movement_locked() -> bool:
+	return _movement_locked
+
+
+func get_physics_tick_count() -> int:
+	return _qa_physics_tick_count
+
+
 func set_mobile_movement_input(value: Vector2) -> void:
-	_mobile_movement_input = value.limit_length(1.0)
-	_mobile_movement_active = _mobile_movement_input.length_squared() >= 0.0144
+	_mobile_movement_input = Vector2.ZERO if _movement_locked else value.limit_length(1.0)
+	_mobile_movement_active = not _movement_locked and _mobile_movement_input.length_squared() >= 0.0144
 	if OS.is_debug_build():
 		print(
 			"GTA_GHIBLI_QA_MOBILE_INPUT x=%.3f y=%.3f active=%s"
@@ -33,16 +59,19 @@ func set_mobile_movement_input(value: Vector2) -> void:
 
 
 func get_mobile_movement_input() -> Vector2:
-	return _mobile_movement_input if _mobile_movement_active else Vector2.ZERO
+	return _mobile_movement_input if _mobile_movement_active and not _movement_locked else Vector2.ZERO
 
 
 func _get_movement_input() -> Vector2:
+	if _movement_locked:
+		return Vector2.ZERO
 	if _mobile_movement_active:
 		return _mobile_movement_input
 	return Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 
 
 func _physics_process(delta: float) -> void:
+	_qa_physics_tick_count += 1
 	# Trace before the driving early-return so QA can distinguish disabled
 	# physics from a player that is intentionally being driven by a vehicle.
 	_log_qa_movement(delta)

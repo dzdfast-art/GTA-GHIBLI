@@ -48,8 +48,21 @@ func _run_cinematic_touch_test() -> void:
 	if not bool(director.get("_active")):
 		_fail("Opening cinematic did not start.")
 		return
-	if player.is_physics_processing():
-		_fail("Player physics should be paused while the opening cinematic is active.")
+	if not player.is_physics_processing():
+		_fail("Player physics must stay enabled while the opening cinematic is active.")
+		return
+	if not player.is_movement_locked():
+		_fail("Opening cinematic did not lock player movement.")
+		return
+	player.set_mobile_movement_input(Vector2(0.0, -1.0))
+	if not player.get_mobile_movement_input().is_zero_approx():
+		_fail("Player accepted joystick movement while the cinematic was active.")
+		return
+	var physics_ticks_before := player.get_physics_tick_count()
+	await physics_frame
+	await physics_frame
+	if player.get_physics_tick_count() <= physics_ticks_before:
+		_fail("Player physics callback stopped ticking during the cinematic.")
 		return
 	if not player_camera.is_set_as_top_level():
 		_fail("Cinematic camera did not temporarily detach from the player.")
@@ -72,7 +85,13 @@ func _run_cinematic_touch_test() -> void:
 		_fail("Cinematic did not advance through every story line.")
 		return
 	if not player.is_physics_processing():
-		_fail("Finishing the intro did not restore player physics.")
+		_fail("Finishing the intro did not keep player physics enabled.")
+		return
+	if player.is_movement_locked():
+		_fail("Finishing the intro did not unlock player movement.")
+		return
+	if not player.get_mobile_movement_input().is_zero_approx():
+		_fail("Finishing the intro left a stale joystick vector active.")
 		return
 	if player_camera.is_set_as_top_level() != camera_was_top_level:
 		_fail("Finishing the intro did not restore the camera parenting mode.")

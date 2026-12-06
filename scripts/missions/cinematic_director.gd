@@ -26,7 +26,6 @@ var _cinematic_camera: Camera3D
 var _camera_tween: Tween
 var _camera_original_top_level := false
 var _camera_original_local_transform := Transform3D.IDENTITY
-var _player_physics_was_enabled := true
 
 
 func _ready() -> void:
@@ -129,8 +128,11 @@ func start_opening() -> void:
 		return
 	_player = get_tree().get_first_node_in_group("player") as Node3D
 	if _player != null:
-		_player_physics_was_enabled = _player.is_physics_processing()
-		_player.set_physics_process(false)
+		# Keep the player's physics loop alive; lock movement rather than
+		# disabling _physics_process so Android can resume gameplay reliably.
+		_player.set_physics_process(true)
+		if _player.has_method("set_movement_locked"):
+			_player.call("set_movement_locked", true)
 		var camera := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
 		if camera != null:
 			_cinematic_camera = camera
@@ -202,7 +204,9 @@ func _finish() -> void:
 			_cinematic_camera.transform = _camera_original_local_transform
 		_cinematic_camera.current = true
 	if _player != null and is_instance_valid(_player):
-		_player.set_physics_process(_player_physics_was_enabled)
+		_player.set_physics_process(true)
+		if _player.has_method("set_movement_locked"):
+			_player.call("set_movement_locked", false)
 
 	# Emit only after camera and player-control restoration has completed.
 	print("GTA_GHIBLI_CINEMATIC_FINISHED")
