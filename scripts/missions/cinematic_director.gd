@@ -24,6 +24,7 @@ var _hint: Label
 var _player: Node3D
 var _cinematic_camera: Camera3D
 var _camera_original_top_level := false
+var _camera_original_local_transform := Transform3D.IDENTITY
 var _player_physics_was_enabled := true
 
 
@@ -133,6 +134,7 @@ func start_opening() -> void:
 		if camera != null:
 			_cinematic_camera = camera
 			_camera_original_top_level = camera.is_set_as_top_level()
+			_camera_original_local_transform = camera.transform
 			camera.set_as_top_level(true)
 			camera.current = true
 	_active = true
@@ -192,6 +194,8 @@ func _finish() -> void:
 
 	if _cinematic_camera != null and is_instance_valid(_cinematic_camera):
 		_cinematic_camera.set_as_top_level(_camera_original_top_level)
+		if not _camera_original_top_level:
+			_cinematic_camera.transform = _camera_original_local_transform
 		_cinematic_camera.current = true
 	if _player != null and is_instance_valid(_player):
 		_player.set_physics_process(_player_physics_was_enabled)
