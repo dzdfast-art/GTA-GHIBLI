@@ -437,16 +437,15 @@ def main():
         adb("shell", "monkey", "-p", args.package, "-c", "android.intent.category.LAUNCHER", "1")
         startup = wait_for_marker(
             lambda data: (
-                bool(data["renderer"]) and bool(data["joystick"])
-                and bool(data["players"]) and bool(data["cameras"])
+                bool(data["renderer"]) and bool(data["joystick"]) and bool(data["cameras"])
             ),
             timeout_seconds=30,
         )
-        if not startup["renderer"] or not startup["joystick"] or not startup["players"] or not startup["cameras"]:
+        if not startup["renderer"] or not startup["joystick"] or not startup["cameras"]:
             raise RuntimeError(
-                "Game did not finish startup within 30 seconds; "
+                "Game did not finish initial startup within 30 seconds; "
                 f"renderer={startup['renderer']}, joystick={bool(startup['joystick'])}, "
-                f"player_samples={len(startup['players'])}, camera_samples={len(startup['cameras'])}"
+                f"camera_samples={len(startup['cameras'])}"
             )
         report["evidence"]["effective_renderer"] = startup["renderer"]
         if startup["renderer"] != "gl_compatibility":
@@ -493,10 +492,13 @@ def main():
                 f"advance_events={intro_log['cinematic_advances']}"
             )
 
-        # Refresh in-game telemetry after the intro has restored player controls.
-        ready = parse_telemetry(read_logcat())
+        # Wait for player physics telemetry only after the intro has restored controls.
+        ready = wait_for_marker(
+            lambda data: bool(data["joystick"]) and bool(data["players"]) and bool(data["cameras"]),
+            timeout_seconds=12,
+        )
         if not ready["joystick"] or not ready["players"] or not ready["cameras"]:
-            raise RuntimeError("Gameplay HUD/player/camera telemetry disappeared after the intro")
+            raise RuntimeError("Player physics/HUD/camera telemetry did not resume after the intro")
         if ready["renderer"] != "gl_compatibility":
             report["test_status"]["renderer"] = "FAIL"
             raise RuntimeError("Effective Android renderer changed or is no longer GL Compatibility")
