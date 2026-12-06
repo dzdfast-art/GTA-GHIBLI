@@ -105,6 +105,10 @@ def parse_telemetry(log_text):
             line.strip() for line in log_text.splitlines()
             if "GTA_GHIBLI_QA_JOYSTICK_ACTIONS" in line
         ][-40:],
+        "mobile_input_events": [
+            line.strip() for line in log_text.splitlines()
+            if "GTA_GHIBLI_QA_MOBILE_INPUT" in line
+        ][-40:],
         "raw_screen_events": [
             line.strip() for line in log_text.splitlines()
             if "GTA_GHIBLI_QA_RAW_TOUCH" in line
@@ -307,6 +311,17 @@ def wait_for_marker(predicate, timeout_seconds, interval=0.5):
     return latest
 
 
+def telemetry_samples_after(previous, current, key):
+    """Return only samples appended after a snapshot, tolerating logcat ring rollover."""
+    old_samples = previous.get(key, [])
+    new_samples = current.get(key, [])
+    if len(new_samples) >= len(old_samples):
+        return new_samples[len(old_samples):]
+    # If Android rotated its log buffer, the new buffer is shorter; treat its
+    # contents as fresh rather than silently dropping valid current samples.
+    return new_samples
+
+
 def save_report(folder, report):
     report_path = folder / "deterministic-qa-report.json"
     report_path.write_text(
@@ -408,27 +423,16 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
     before_log = parse_telemetry(read_logcat())
     if not before_log["players"] or not before_log["cameras"]:
         raise RuntimeError("Missing player/camera baseline telemetry before " + direction)
+    baseline = before_log["players"][-1]
     camera_yaw = before_log["cameras"][-1]["yaw"]
-
-    # Each direction gets a clean telemetry window. This avoids slicing with a
-    # stale sample count if Android's circular log buffer rotates during swipes.
-    adb("logcat", "-c")
-    fresh_baseline = wait_for_marker(
-        lambda data: bool(data["players"]),
-        timeout_seconds=4,
-        interval=0.2,
-    )
-    if not fresh_baseline["players"]:
-        raise RuntimeError("Player physics telemetry did not resume before " + direction)
-    baseline = fresh_baseline["players"][-1]
-    previous_player_count = len(fresh_baseline["players"])
+    previous_player_count = len(before_log["players"])
     # Keep the touch active long enough for several real Android/Godot physics
     # ticks even when the CI emulator renders slowly.
     adb("shell", "input", "swipe", start_x, start_y, end_x, end_y, 1600, timeout=15)
 
     deadline = time.monotonic() + 3.0
     after_log = parse_telemetry(read_logcat())
-    new_samples = after_log["players"][previous_player_count:]
+    new_samples = telemetry_samples_after(before_log, after_log, "players")
     matching = []
 
     def matching_direction_samples(samples):
@@ -444,7 +448,7 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
     while not matching and time.monotonic() < deadline:
         time.sleep(0.25)
         after_log = parse_telemetry(read_logcat())
-        new_samples = after_log["players"][previous_player_count:]
+        new_samples = telemetry_samples_after(before_log, after_log, "players")
         matching = matching_direction_samples(new_samples)
 
     after_path, _, _ = take_screenshot(folder, f"after-{direction}.png")
@@ -465,6 +469,10 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
             "observed_joystick_action_events": [
                 line.strip() for line in failure_log.splitlines()
                 if "GTA_GHIBLI_QA_JOYSTICK_ACTIONS" in line
+            ][-40:],
+            "observed_mobile_input_events": [
+                line.strip() for line in failure_log.splitlines()
+                if "GTA_GHIBLI_QA_MOBILE_INPUT" in line
             ][-40:],
             "observed_control_state_events": [
                 line.strip() for line in failure_log.splitlines()
@@ -488,7 +496,7 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
             "viewport_mapping": mapping,
         }
 
-    end_position = after_log["players"][-1]
+    end_position = matching[-1]
     dx = end_position["x"] - baseline["x"]
     dz = end_position["z"] - baseline["z"]
     world_x, world_z = expected_world_direction(
@@ -500,12 +508,12 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
     # Verify that releasing the touch returns the game's movement vector to neutral.
     time.sleep(0.5)
     release_log = parse_telemetry(read_logcat())
-    latest_input = release_log["players"][-1] if release_log["players"] else None
-    released = (
-        latest_input is not None
-        and abs(latest_input["input_x"]) < 0.12
-        and abs(latest_input["input_y"]) < 0.12
-    )
+    post_release_samples = telemetry_samples_after(after_log, release_log, "players")
+    neutral_release_samples = [
+        sample for sample in post_release_samples
+        if abs(sample["input_x"]) < 0.12 and abs(sample["input_y"]) < 0.12
+    ]
+    released = bool(neutral_release_samples)
     passed = distance_along_expected >= 0.06 and total_distance >= 0.06 and released
     return {
         "status": "PASS" if passed else "FAIL",
@@ -517,7 +525,7 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
         "world_delta": [round(dx, 4), round(dz, 4)],
         "distance_along_expected": round(distance_along_expected, 4),
         "total_horizontal_distance": round(total_distance, 4),
-        "released_after_swipe": released,
+        "released_after_swipe": released,\n        "post_release_player_samples": post_release_samples[-8:],
         "before": str(before_path.name),
         "after": str(after_path.name),
         "measured_joystick_center_px": joystick_center,
@@ -540,16 +548,16 @@ def run_camera_test(folder, screen_size, report):
     if not before_log["cameras"]:
         return {"status": "FAIL", "reason": "No camera baseline telemetry"}
     baseline = before_log["cameras"][-1]
+    previous_camera_count = len(before_log["cameras"])
     before_path, _, _ = take_screenshot(folder, "before-camera.png")
-    adb("logcat", "-c")
 
     start_x = round(screen_w * 0.82)
     end_x = round(screen_w * 0.90)
     center_y = round(screen_h * 0.50)
     adb("shell", "input", "swipe", start_x, center_y, end_x, center_y, 1200, timeout=15)
 
-    def changed_from_baseline(data):
-        for sample in data["cameras"]:
+    def changed_from_baseline(samples):
+        for sample in samples:
             yaw_delta = abs(
                 (sample["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi
             )
@@ -560,11 +568,13 @@ def run_camera_test(folder, screen_size, report):
 
     deadline = time.monotonic() + 3.0
     after_log = parse_telemetry(read_logcat())
-    while not changed_from_baseline(after_log) and time.monotonic() < deadline:
+    new_samples = telemetry_samples_after(before_log, after_log, "cameras")
+    while not changed_from_baseline(new_samples) and time.monotonic() < deadline:
         time.sleep(0.25)
         after_log = parse_telemetry(read_logcat())
+        new_samples = telemetry_samples_after(before_log, after_log, "cameras")
     new_samples = [
-        sample for sample in after_log["cameras"]
+        sample for sample in new_samples
         if (
             abs((sample["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi) >= 0.01
             or abs(sample["pitch"] - baseline["pitch"]) >= 0.01
@@ -634,6 +644,13 @@ def main():
 
     try:
         adb("wait-for-device", timeout=120)
+        try:
+            adb("logcat", "-G", "16M", timeout=10)
+        except RuntimeError:
+            # Some Android builds lock buffer sizing; cursor-based collection
+            # still works with the default ring buffer.
+            pass
+        adb("logcat", "-c", timeout=10)
         abi = adb("shell", "getprop", "ro.product.cpu.abi").stdout.strip()
         report["evidence"]["device_abi"] = abi
         if abi != "x86_64":

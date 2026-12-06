@@ -66,6 +66,22 @@ class AccessibilityNoticeTests(unittest.TestCase):
         self.assertEqual(telemetry["renderer"], "gl_compatibility")
         self.assertEqual(telemetry["players"][-1]["x"], 1.0)
 
+    def test_telemetry_cursor_returns_only_new_samples_without_clearing_logcat(self):
+        before = {"players": [{"x": 1.0}, {"x": 2.0}]}
+        current = {"players": [{"x": 1.0}, {"x": 2.0}, {"x": 3.0}]}
+        self.assertEqual(
+            qa.telemetry_samples_after(before, current, "players"),
+            [{"x": 3.0}],
+        )
+
+    def test_telemetry_cursor_recovers_when_android_ring_buffer_rotates(self):
+        before = {"players": [{"x": 1.0}, {"x": 2.0}, {"x": 3.0}]}
+        current = {"players": [{"x": 4.0}, {"x": 5.0}]}
+        self.assertEqual(
+            qa.telemetry_samples_after(before, current, "players"),
+            [{"x": 4.0}, {"x": 5.0}],
+        )
+
     def test_player_telemetry_records_direct_mobile_input_source(self):
         telemetry = qa.parse_telemetry(
             "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=-0.900 "
