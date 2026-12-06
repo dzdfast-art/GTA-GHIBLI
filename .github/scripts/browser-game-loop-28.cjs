@@ -479,6 +479,7 @@ async function main() {
     assert.equal(mobileResponse && mobileResponse.status(), 200, "Mobile browser context failed to load the game");
     await mobilePage.waitForSelector("canvas", { state: "visible", timeout: 90000 });
     await waitForTelemetry(mobilePage);
+    fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
     const cdp = await mobileContext.newCDPSession(mobilePage);
     const yawBeforeTouch = (await readTelemetry(mobilePage)).player.camera_yaw;
     await cdp.send("Input.dispatchTouchEvent", {
