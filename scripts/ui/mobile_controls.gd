@@ -25,6 +25,19 @@ func _ready() -> void:
 	add_to_group("mobile_hud")
 	_register_actions()
 	_build_hud()
+	call_deferred("_log_qa_joystick_layout")
+
+
+func _log_qa_joystick_layout() -> void:
+	await get_tree().process_frame
+	if not OS.is_debug_build() or not is_instance_valid(_joystick):
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var joystick_center := _joystick.get_global_transform_with_canvas() * (_joystick.size * 0.5)
+	print(
+		"GTA_GHIBLI_QA_JOYSTICK center_x=%.2f center_y=%.2f viewport_w=%.2f viewport_h=%.2f"
+		% [joystick_center.x, joystick_center.y, viewport_size.x, viewport_size.y]
+	)
 
 
 func _process(_delta: float) -> void:
