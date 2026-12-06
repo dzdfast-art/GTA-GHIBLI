@@ -13,6 +13,7 @@ var _mouse_look_active: bool = false
 var _camera_yaw: float = 0.0
 var _camera_pitch: float = 0.0
 var _followed_body: Node3D
+var _qa_camera_event_id: int = 0
 
 
 func _ready() -> void:
@@ -26,8 +27,7 @@ func _ready() -> void:
 	_camera_pitch = global_rotation.x
 	_update_follow_position()
 	_apply_camera_rotation()
-	if OS.is_debug_build():
-		print("GTA_GHIBLI_QA_CAMERA yaw=%.5f pitch=%.5f source=ready" % [_camera_yaw, _camera_pitch])
+	_log_qa_camera_telemetry("ready")
 
 	var spring_arm := get_node_or_null("SpringArm3D") as SpringArm3D
 	if spring_arm != null and _followed_body is CollisionObject3D:
@@ -75,8 +75,17 @@ func _apply_look(pointer_delta: Vector2) -> void:
 		deg_to_rad(look_up_limit_degrees)
 	)
 	_apply_camera_rotation()
-	if OS.is_debug_build():
-		print("GTA_GHIBLI_QA_CAMERA yaw=%.5f pitch=%.5f source=input" % [_camera_yaw, _camera_pitch])
+	_log_qa_camera_telemetry("input")
+
+
+func _log_qa_camera_telemetry(source: String) -> void:
+	if not OS.is_debug_build():
+		return
+	_qa_camera_event_id += 1
+	print(
+		"GTA_GHIBLI_QA_CAMERA yaw=%.5f pitch=%.5f source=%s event_id=%d"
+		% [_camera_yaw, _camera_pitch, source, _qa_camera_event_id]
+	)
 
 
 func _apply_camera_rotation() -> void:
