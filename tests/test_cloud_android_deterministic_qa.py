@@ -119,9 +119,9 @@ class AccessibilityNoticeTests(unittest.TestCase):
                 )
                 command = run_mock.call_args.args[0]
                 self.assertEqual(command[:3], [qa.ADB, "exec-out", "sh"])
-                self.assertIn("uiautomator dump --compressed", command[3])
-                self.assertIn("cat /sdcard/cloud-qa-window-7.xml", command[3])
-                self.assertNotIn("adb pull", command[3])
+                self.assertIn("uiautomator dump --compressed", command[4])
+                self.assertIn("cat /sdcard/cloud-qa-window-7.xml", command[4])
+                self.assertNotIn("adb pull", command[4])
 
     def test_dump_hierarchy_retries_transient_uiautomator_failure(self):
         xml = b'<hierarchy><node text="GTA GHIBLI" /></hierarchy>'
