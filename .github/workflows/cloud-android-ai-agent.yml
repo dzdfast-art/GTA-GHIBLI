@@ -279,11 +279,7 @@ jobs:
             deterministic_exit=$?
             set -e
             echo "DETERMINISTIC_QA_EXIT_CODE=$deterministic_exit" > cloud-android-evidence/deterministic-qa-exit-code.txt
-            if [ "$deterministic_exit" -ne 0 ]; then
-              adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true
-              echo "::error::Deterministic Android gameplay QA did not pass every required category."
-              exit "$deterministic_exit"
-            fi
+            if [ "$deterministic_exit" -ne 0 ]; then adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true; echo "::error::Deterministic Android gameplay QA did not pass every required category."; exit "$deterministic_exit"; fi
             set +e
             python3 tools/cloud_android_agent.py --package "$PACKAGE_NAME" --goal "$QA_GOAL" --max-steps "$MAX_STEPS" --output cloud-android-evidence
             agent_exit=$?
