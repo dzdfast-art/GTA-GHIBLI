@@ -38,8 +38,14 @@ def snap(folder, n):
     if not b or len(b)>4_000_000: raise RuntimeError("Invalid screenshot size")
     return p,b
 
-def ask(key, prompt, png):
-    payload={"contents":[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/png","data":base64.b64encode(png).decode()}}]}],
+def ask(key, prompt, png, previous_png=None):
+    parts=[{"text":prompt}]
+    if previous_png:
+        parts.append({"text":"PREVIOUS screenshot (before the most recent UI action):"})
+        parts.append({"inline_data":{"mime_type":"image/png","data":base64.b64encode(previous_png).decode()}})
+    parts.append({"text":"CURRENT screenshot (inspect this state now):"})
+    parts.append({"inline_data":{"mime_type":"image/png","data":base64.b64encode(png).decode()}})
+    payload={"contents":[{"role":"user","parts":parts}],
              "generationConfig":{"temperature":0.15,"responseMimeType":"application/json"}}
     url=API.format(model=MODEL)+"?key="+key
     req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
@@ -80,9 +86,13 @@ def main():
     report={"package":a.package,"model":MODEL,"goal":a.goal,"steps":[],"overall":"NOT_VERIFIABLE",
             "test_status":{k:"NOT_VERIFIABLE" for k in ("intro","up","down","left","right","camera","stability")}}
     prompt=RULES.replace("{goal}", a.goal)
+    previous_png=None
     for n in range(1,max(1,min(a.max_steps,60))+1):
         try:
-            path,png=snap(folder,n); d=ask(key,prompt,png)
+            path,png=snap(folder,n)
+            history=json.dumps(report["steps"][-4:],ensure_ascii=False)
+            d=ask(key,prompt+"\nRecent actions and observations (for continuity): "+history,png,previous_png)
+            previous_png=png
             e={"step":n,"screenshot":path.name,"action":d.get("action"),"reason":str(d.get("reason",""))[:400],
                "observations":str(d.get("observations",""))[:800],"test_status":d.get("test_status",{})}
             report["steps"].append(e)
