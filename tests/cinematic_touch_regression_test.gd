@@ -1,5 +1,6 @@
 extends SceneTree
 
+const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const CINEMATIC_DIRECTOR_SCRIPT = preload("res://scripts/missions/cinematic_director.gd")
 
 
@@ -8,15 +9,25 @@ func _initialize() -> void:
 
 
 func _run_cinematic_touch_test() -> void:
+	var world := Node3D.new()
+	root.add_child(world)
+	var player := PLAYER_SCENE.instantiate() as CharacterBody3D
+	player.name = "Player"
+	player.add_to_group("player")
+	player.position = Vector3(0.0, 0.95, 0.0)
+	world.add_child(player)
+	await process_frame
+
+	var player_camera := player.get_node("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+	var camera_was_top_level := player_camera.is_set_as_top_level()
 	var director := CINEMATIC_DIRECTOR_SCRIPT.new() as CanvasLayer
-	root.add_child(director)
+	world.add_child(director)
 	await process_frame
 
 	var lines: Array = director.get("_lines")
 	if lines.is_empty():
 		_fail("Opening story lines were not loaded.")
 		return
-
 	for node_name in ["_top_bar", "_bottom_bar", "_chapter", "_title", "_subtitle", "_hint"]:
 		var control := director.get(node_name) as Control
 		if control == null:
@@ -29,6 +40,12 @@ func _run_cinematic_touch_test() -> void:
 	if not bool(director.get("_active")):
 		_fail("Opening cinematic did not start.")
 		return
+	if player.is_physics_processing():
+		_fail("Player physics should be paused while the opening cinematic is active.")
+		return
+	if not player_camera.is_set_as_top_level():
+		_fail("Cinematic camera did not temporarily detach from the player.")
+
 	for touch_number in range(lines.size()):
 		var touch := InputEventScreenTouch.new()
 		touch.index = 1
@@ -41,10 +58,16 @@ func _run_cinematic_touch_test() -> void:
 		await process_frame
 
 	if bool(director.get("_active")):
-		_fail("Touch skip did not finish all opening lines and restore gameplay.")
+		_fail("Touch skip did not finish all opening lines.")
 		return
 	if int(director.get("_index")) < lines.size():
 		_fail("Cinematic did not advance through every story line.")
+		return
+	if not player.is_physics_processing():
+		_fail("Finishing the intro did not restore player physics.")
+		return
+	if player_camera.is_set_as_top_level() != camera_was_top_level:
+		_fail("Finishing the intro did not restore the camera parenting mode.")
 		return
 
 	print("CINEMATIC_TOUCH_REGRESSION_PASS")
