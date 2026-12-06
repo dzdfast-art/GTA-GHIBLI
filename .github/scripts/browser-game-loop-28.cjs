@@ -327,6 +327,7 @@ async function main() {
     const seenRegions = [];
     const memoryByRegion = [];
     const traversalSamples = [];
+    let lastSampleAt = 0;
     let lastForwardProgressAt = Date.now();
     let lastForwardX = directionAfterOrbit.player.player_position[0];
     const traversalStartedAt = Date.now();
@@ -344,7 +345,8 @@ async function main() {
             lastForwardX = currentX;
             lastForwardProgressAt = Date.now();
           }
-          if (traversalSamples.length === 0 || Date.now() - traversalSamples[traversalSamples.length - 1].elapsed_ms > 1000) {
+          if (Date.now() - lastSampleAt >= 1000) {
+            lastSampleAt = Date.now();
             traversalSamples.push({
               elapsed_ms: Date.now() - traversalStartedAt,
               position: state.player.player_position,
