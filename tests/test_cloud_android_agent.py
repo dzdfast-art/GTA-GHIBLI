@@ -12,6 +12,11 @@ SPEC = importlib.util.spec_from_file_location("cloud_android_agent", AGENT_PATH)
 agent = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(agent)
 
+QA_PATH = ROOT / "tools" / "cloud_android_deterministic_qa.py"
+QA_SPEC = importlib.util.spec_from_file_location("cloud_android_deterministic_qa", QA_PATH)
+qa = importlib.util.module_from_spec(QA_SPEC)
+QA_SPEC.loader.exec_module(qa)
+
 
 def png_bytes(draw_patch=False):
     image = Image.new("RGB", (320, 180), (24, 24, 24))
@@ -209,8 +214,8 @@ class TelemetryTests(unittest.TestCase):
     SAMPLE_LOG = """
 GTA_GHIBLI_QA_PLAYER input_x=-1.000 input_y=0.000 pos_x=-0.100 pos_y=0.950 pos_z=0.000 driving=false physics=true source=mobile locked=false tick=8 release_buffer=5
 GTA_GHIBLI_QA_PLAYER input_x=-1.000 input_y=0.000 pos_x=-0.350 pos_y=0.950 pos_z=0.000 driving=false physics=true source=mobile locked=false tick=9 release_buffer=4
-GTA_GHIBLI_QA_CAMERA yaw=0.00000 pitch=0.00000 source=ready
-GTA_GHIBLI_QA_CAMERA yaw=0.18000 pitch=0.02000 source=input
+GTA_GHIBLI_QA_CAMERA yaw=0.00000 pitch=0.00000 source=ready event_id=1
+GTA_GHIBLI_QA_CAMERA yaw=0.18000 pitch=0.02000 source=input event_id=2
 GTA_GHIBLI_QA_JOYSTICK center_x=110.00 center_y=430.00 viewport_w=1170.00 viewport_h=540.00
 GTA_GHIBLI_CINEMATIC_FINISHED
 """
@@ -225,8 +230,35 @@ GTA_GHIBLI_CINEMATIC_FINISHED
         self.assertEqual(telemetry["player_samples"][-1]["release_buffer"], 4)
         self.assertEqual(len(telemetry["camera_samples"]), 2)
         self.assertAlmostEqual(telemetry["camera_samples"][-1]["yaw"], 0.18)
+        self.assertEqual(telemetry["camera_samples"][-1]["event_id"], 2)
         self.assertEqual(telemetry["joystick"]["center_norm"], [110 / 1170 * 1000, 430 / 540 * 1000])
         self.assertTrue(telemetry["cinematic_finished"])
+
+    def test_deterministic_parser_reads_monotonic_camera_event_id(self):
+        telemetry = qa.parse_telemetry(
+            "GTA_GHIBLI_QA_CAMERA yaw=-3.14159 pitch=0.00000 "
+            "source=ready event_id=7\n"
+            "GTA_GHIBLI_QA_CAMERA yaw=2.39826 pitch=0.00000 "
+            "source=input event_id=8\n"
+        )
+        self.assertEqual(telemetry["cameras"][-1]["event_id"], 8)
+        changed = qa.camera_input_samples_with_rotation(
+            telemetry["cameras"], telemetry["cameras"][0]
+        )
+        self.assertEqual([sample["event_id"] for sample in changed], [8])
+
+    def test_deterministic_camera_gate_rejects_old_event_id(self):
+        baseline = {
+            "yaw": -3.14159, "pitch": 0.0,
+            "source": "ready", "event_id": 8,
+        }
+        old_input = {
+            "yaw": 2.39826, "pitch": 0.0,
+            "source": "input", "event_id": 7,
+        }
+        self.assertEqual(
+            qa.camera_input_samples_with_rotation([old_input], baseline), []
+        )
 
     def test_joystick_swipe_must_start_near_measured_center(self):
         center = [374, 860]
@@ -345,7 +377,7 @@ class VisualEvidenceTests(unittest.TestCase):
             "joystick_center_px": [374, 860],
             "camera_sample_count": 1,
             "camera_baseline_samples": [
-                {"yaw": 0.0, "pitch": 0.0, "source": "ready"}
+                {"yaw": 0.0, "pitch": 0.0, "source": "ready", "event_id": 1}
             ],
             "camera_yaw": 0.0,
             "camera_pitch": 0.0,
@@ -353,8 +385,8 @@ class VisualEvidenceTests(unittest.TestCase):
         runtime = {
             "player_samples": [],
             "camera_samples": [
-                {"yaw": 0.0, "pitch": 0.0, "source": "ready"},
-                {"yaw": 0.18, "pitch": 0.02, "source": "input"},
+                {"yaw": 0.0, "pitch": 0.0, "source": "ready", "event_id": 1},
+                {"yaw": 0.18, "pitch": 0.02, "source": "input", "event_id": 2},
             ],
         }
         verified, reason = agent.verify_pass_claim(
@@ -371,8 +403,8 @@ class VisualEvidenceTests(unittest.TestCase):
             # records, including the new source=input event.
             "camera_sample_count": 2,
             "camera_baseline_samples": [
-                {"yaw": -3.14159, "pitch": 0.0, "source": "ready"},
-                {"yaw": -3.14159, "pitch": 0.0, "source": "ready"},
+                {"yaw": -3.14159, "pitch": 0.0, "source": "ready", "event_id": 10},
+                {"yaw": -3.14159, "pitch": 0.0, "source": "ready", "event_id": 11},
             ],
             "camera_yaw": -3.14159,
             "camera_pitch": 0.0,
@@ -380,8 +412,8 @@ class VisualEvidenceTests(unittest.TestCase):
         runtime = {
             "player_samples": [],
             "camera_samples": [
-                {"yaw": -3.14159, "pitch": 0.0, "source": "ready"},
-                {"yaw": 2.39608, "pitch": 0.0, "source": "input"},
+                {"yaw": -3.14159, "pitch": 0.0, "source": "ready", "event_id": 11},
+                {"yaw": 2.39608, "pitch": 0.0, "source": "input", "event_id": 12},
             ],
         }
         verified, reason = agent.verify_pass_claim(
@@ -390,9 +422,34 @@ class VisualEvidenceTests(unittest.TestCase):
         self.assertTrue(verified, reason)
         self.assertIn("source=input", reason)
 
+    def test_camera_event_id_verifies_new_event_without_list_overlap(self):
+        previous = {
+            "applied_action": {
+                "kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]
+            },
+            "joystick_center_px": [374, 860],
+            "camera_yaw": -3.14159,
+            "camera_pitch": 0.0,
+            "camera_baseline_samples": [
+                {"yaw": -3.14159, "pitch": 0.0, "source": "ready", "event_id": 40},
+                {"yaw": 2.0, "pitch": 0.0, "source": "input", "event_id": 41},
+            ],
+        }
+        runtime = {
+            "player_samples": [],
+            "camera_samples": [
+                {"yaw": 2.39826, "pitch": 0.0, "source": "input", "event_id": 42},
+            ],
+        }
+        verified, reason = agent.verify_pass_claim(
+            "camera", previous, runtime, 2340, 1080, False, True
+        )
+        self.assertTrue(verified, reason)
+        self.assertIn("yaw delta", reason)
+
     def test_stale_camera_input_from_before_gesture_cannot_verify_new_gesture(self):
-        old_ready = {"yaw": 0.2, "pitch": 0.0, "source": "ready"}
-        old_input = {"yaw": 0.8, "pitch": 0.0, "source": "input"}
+        old_ready = {"yaw": 0.2, "pitch": 0.0, "source": "ready", "event_id": 4}
+        old_input = {"yaw": 0.8, "pitch": 0.0, "source": "input", "event_id": 5}
         previous = {
             "applied_action": {
                 "kind": "swipe",
@@ -427,8 +484,8 @@ class VisualEvidenceTests(unittest.TestCase):
         runtime = {
             "player_samples": [],
             "camera_samples": [
-                {"yaw": 0.0, "pitch": 0.0, "source": "ready"},
-                {"yaw": 0.0, "pitch": 0.0, "source": "input"},
+                {"yaw": 0.0, "pitch": 0.0, "source": "ready", "event_id": 1},
+                {"yaw": 0.0, "pitch": 0.0, "source": "input", "event_id": 2},
             ],
         }
         verified, reason = agent.verify_pass_claim(
