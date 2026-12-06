@@ -67,6 +67,36 @@ class AccessibilityNoticeTests(unittest.TestCase):
         telemetry = qa.parse_telemetry("GTA GHIBLI startup without renderer marker")
         self.assertIsNone(telemetry["renderer"])
 
+    def test_maps_joystick_coordinates_with_horizontal_letterboxing(self):
+        viewport = (1280.0, 720.0)
+        screen = (2340, 1080)
+        mapping = qa.viewport_fit_transform(viewport, screen)
+        self.assertAlmostEqual(mapping["scale"], 1.5)
+        self.assertAlmostEqual(mapping["offset"][0], 210.0)
+        self.assertAlmostEqual(mapping["offset"][1], 0.0)
+        # Measured joystick center from the cloud build: (110, 610) viewport px.
+        self.assertEqual(
+            qa.viewport_to_screen_point((110.0, 610.0), viewport, screen),
+            [375, 915],
+        )
+
+    def test_maps_joystick_coordinates_with_vertical_letterboxing(self):
+        viewport = (1280.0, 720.0)
+        screen = (1080, 2340)
+        mapping = qa.viewport_fit_transform(viewport, screen)
+        self.assertAlmostEqual(mapping["scale"], 1080.0 / 1280.0)
+        self.assertAlmostEqual(mapping["offset"][0], 0.0)
+        self.assertGreater(mapping["offset"][1], 0.0)
+        point = qa.viewport_to_screen_point((640.0, 360.0), viewport, screen)
+        self.assertEqual(point[0], 540)
+        self.assertEqual(point[1], 1170)
+
+    def test_no_letterbox_when_aspect_ratios_match(self):
+        self.assertEqual(
+            qa.viewport_to_screen_point((640.0, 360.0), (1280.0, 720.0), (1920, 1080)),
+            [960, 540],
+        )
+
 class GameplayMathTests(unittest.TestCase):
     def test_world_direction_respects_camera_yaw(self):
         forward_x, forward_z = qa.expected_world_direction(0.0, 0.0, -1.0)
