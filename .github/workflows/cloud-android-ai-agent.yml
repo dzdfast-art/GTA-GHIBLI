@@ -274,17 +274,9 @@ jobs:
             cp cloud-branch-x86_64-badging.txt cloud-android-evidence/
             cp cloud-branch-x86_64-permissions.txt cloud-android-evidence/
             cp cloud-branch-x86_64-manifest.xml cloud-android-evidence/
-            set +e
-            python3 tools/cloud_android_deterministic_qa.py --package "$PACKAGE_NAME" --output cloud-android-evidence
-            deterministic_exit=$?
-            set -e
-            echo "DETERMINISTIC_QA_EXIT_CODE=$deterministic_exit" > cloud-android-evidence/deterministic-qa-exit-code.txt
-            if [ "$deterministic_exit" -ne 0 ]; then adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true; echo "::error::Deterministic Android gameplay QA did not pass every required category."; exit "$deterministic_exit"; fi
-            set +e
-            python3 tools/cloud_android_agent.py --package "$PACKAGE_NAME" --goal "$QA_GOAL" --max-steps "$MAX_STEPS" --output cloud-android-evidence
-            agent_exit=$?
-            set -e
-            echo "GEMINI_AGENT_EXIT_CODE=$agent_exit" > cloud-android-evidence/gemini-agent-exit-code.txt
+            python3 tools/cloud_android_deterministic_qa.py --package "$PACKAGE_NAME" --output cloud-android-evidence || { qa_status=$?; printf 'DETERMINISTIC_QA_EXIT_CODE=%s\n' "$qa_status" > cloud-android-evidence/deterministic-qa-exit-code.txt; adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true; echo "::error::Deterministic Android gameplay QA did not pass every required category."; exit "$qa_status"; }
+            printf 'DETERMINISTIC_QA_EXIT_CODE=0\n' > cloud-android-evidence/deterministic-qa-exit-code.txt
+            python3 -c 'import pathlib,subprocess,sys; cmd=[sys.executable,"tools/cloud_android_agent.py","--package",sys.argv[1],"--goal",sys.argv[2],"--max-steps",sys.argv[3],"--output",sys.argv[4]]; result=subprocess.run(cmd,check=False); pathlib.Path(sys.argv[5]).write_text("GEMINI_AGENT_EXIT_CODE="+str(result.returncode)+chr(10),encoding="utf-8"); print("GEMINI_AGENT_EXIT_CODE="+str(result.returncode))' "$PACKAGE_NAME" "$QA_GOAL" "$MAX_STEPS" cloud-android-evidence cloud-android-evidence/gemini-agent-exit-code.txt
             adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true
             echo "Deterministic QA passed all categories; Gemini visual review is supplemental."
             exit 0
