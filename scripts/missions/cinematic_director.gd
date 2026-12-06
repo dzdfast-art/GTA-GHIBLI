@@ -196,5 +196,9 @@ func _finish() -> void:
 	if _player != null and is_instance_valid(_player):
 		_player.set_physics_process(_player_physics_was_enabled)
 	var tween := create_tween()
-	tween.tween_property(self, "modulate:a", 0.0, 0.6)
+	tween.set_parallel(true)
+	for control in [_top_bar, _bottom_bar, _chapter, _title, _subtitle, _hint]:
+		if is_instance_valid(control):
+			tween.tween_property(control, "modulate:a", 0.0, 0.6)
+	tween.set_parallel(false)
 	tween.tween_callback(queue_free)
