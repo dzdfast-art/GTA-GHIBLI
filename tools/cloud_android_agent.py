@@ -79,7 +79,7 @@ def main():
     time.sleep(15)
     report={"package":a.package,"model":MODEL,"goal":a.goal,"steps":[],"overall":"NOT_VERIFIABLE",
             "test_status":{k:"NOT_VERIFIABLE" for k in ("intro","up","down","left","right","camera","stability")}}
-    prompt=RULES.format(goal=a.goal)
+    prompt=RULES.replace("{goal}", a.goal)
     for n in range(1,max(1,min(a.max_steps,60))+1):
         try:
             path,png=snap(folder,n); d=ask(key,prompt,png)
