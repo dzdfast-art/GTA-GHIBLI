@@ -20,6 +20,7 @@ PLAYER_RE = re.compile(
 CAMERA_RE = re.compile(
     r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
 )
+RENDERER_RE = re.compile(r"GTA_GHIBLI_QA_RENDERER method=([A-Za-z0-9_]+)")
 JOYSTICK_RE = re.compile(
     r"GTA_GHIBLI_QA_JOYSTICK center_x=([0-9.]+) center_y=([0-9.]+) "
     r"viewport_w=([0-9.]+) viewport_h=([0-9.]+)"
@@ -70,6 +71,8 @@ def parse_telemetry(log_text):
         }
         for m in CAMERA_RE.finditer(log_text)
     ]
+    renderer_match = RENDERER_RE.search(log_text)
+    renderer = renderer_match.group(1) if renderer_match else None
     joystick_match = None
     for match in JOYSTICK_RE.finditer(log_text):
         joystick_match = match
@@ -87,6 +90,7 @@ def parse_telemetry(log_text):
     return {
         "players": players,
         "cameras": cameras,
+        "renderer": renderer,
         "joystick": joystick,
         "intro_finished": "GTA_GHIBLI_CINEMATIC_FINISHED" in log_text,
         "cinematic_advances": log_text.count("GTA_GHIBLI_CINEMATIC_ADVANCE"),
@@ -409,6 +413,7 @@ def main():
         "mode": "deterministic_adb_and_godot_runtime_telemetry",
         "test_status": {
             "system_notice": "NOT_VERIFIABLE",
+            "renderer": "NOT_VERIFIABLE",
             "intro": "NOT_VERIFIABLE",
             "world_visible": "NOT_VERIFIABLE",
             "up": "NOT_VERIFIABLE",
@@ -468,11 +473,23 @@ def main():
 
         # Wait for the HUD layout marker and gameplay movement telemetry.
         ready = wait_for_marker(
-            lambda data: bool(data["joystick"]) and bool(data["players"]) and bool(data["cameras"]),
+            lambda data: (
+                bool(data["joystick"]) and bool(data["players"])
+                and bool(data["cameras"]) and bool(data["renderer"])
+            ),
             timeout_seconds=12,
         )
-        if not ready["joystick"] or not ready["players"] or not ready["cameras"]:
-            raise RuntimeError("The game did not publish joystick/player/camera runtime telemetry")
+        if not ready["joystick"] or not ready["players"] or not ready["cameras"] or not ready["renderer"]:
+            raise RuntimeError("The game did not publish renderer/joystick/player/camera runtime telemetry")
+        report["evidence"]["effective_renderer"] = ready["renderer"]
+        if ready["renderer"] != "gl_compatibility":
+            report["test_status"]["renderer"] = "FAIL"
+            raise RuntimeError(
+                "Effective Android renderer is "
+                + str(ready["renderer"])
+                + "; expected gl_compatibility"
+            )
+        report["test_status"]["renderer"] = "PASS"
 
         world_path, _, screen_size = take_screenshot(folder, "screen-free-gameplay.png")
         visible, visual_metrics = assert_gameplay_visible(world_path)
