@@ -28,6 +28,8 @@ const PLAYER_STATUS_SCRIPT = preload("res://scripts/systems/player_status.gd")
 const REFERENCE_HUD_SCRIPT = preload("res://scripts/ui/reference_hud_overlay.gd")
 
 func _ready() -> void:
+	if OS.is_debug_build():
+		print("GTA_GHIBLI_QA_RENDERER method=", RenderingServer.get_current_rendering_method())
 	_create_world()
 	_create_world_clock()
 	_create_village()
