@@ -51,8 +51,11 @@ func _physics_process(delta: float) -> void:
 	if _driven_vehicle != null:
 		global_position = _driven_vehicle.global_position
 		velocity = Vector3.ZERO
+		_camera_pivot.global_position = global_position + Vector3(0.0, 1.55, 0.0)
 		return
 
+	# Keep the orbit pivot translated with the player but independent of player yaw.
+	_camera_pivot.global_position = global_position + Vector3(0.0, 1.55, 0.0)
 	var input_axis := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if _left_touch_index >= 0:
 		input_axis = _touch_axis
@@ -85,6 +88,7 @@ func _physics_process(delta: float) -> void:
 		var target_angle := atan2(-move_direction.x, -move_direction.z)
 		rotation.y = lerp_angle(rotation.y, target_angle, clampf(13.0 * delta, 0.0, 1.0))
 	move_and_slide()
+	_camera_pivot.global_position = global_position + Vector3(0.0, 1.55, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -151,8 +155,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func get_browser_telemetry() -> Dictionary:
+	var camera_forward := -_camera_pivot.global_basis.z
+	var camera_right := _camera_pivot.global_basis.x
+	camera_forward.y = 0.0
+	camera_right.y = 0.0
+	camera_forward = camera_forward.normalized()
+	camera_right = camera_right.normalized()
 	return {
 		"player_position": [global_position.x, global_position.y, global_position.z],
+		"camera_forward": [camera_forward.x, camera_forward.y, camera_forward.z],
+		"camera_right": [camera_right.x, camera_right.y, camera_right.z],
 		"player_velocity": [velocity.x, velocity.y, velocity.z],
 		"player_yaw": rotation.y,
 		"camera_yaw": _camera_pivot.rotation.y if _camera_pivot != null else 0.0,
@@ -270,7 +282,8 @@ func _create_character() -> void:
 func _create_camera() -> void:
 	_camera_pivot = Node3D.new()
 	_camera_pivot.name = "CameraPivot"
-	_camera_pivot.position = Vector3(0.0, 1.55, 0.0)
+	_camera_pivot.top_level = true
+	_camera_pivot.global_position = global_position + Vector3(0.0, 1.55, 0.0)
 	_camera_pivot.rotation.x = -0.16
 	add_child(_camera_pivot)
 
