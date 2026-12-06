@@ -26,6 +26,8 @@ func _ready() -> void:
 	_camera_pitch = global_rotation.x
 	_update_follow_position()
 	_apply_camera_rotation()
+	if OS.is_debug_build():
+		print("GTA_GHIBLI_QA_CAMERA yaw=%.5f pitch=%.5f source=ready" % [_camera_yaw, _camera_pitch])
 
 	var spring_arm := get_node_or_null("SpringArm3D") as SpringArm3D
 	if spring_arm != null and _followed_body is CollisionObject3D:
