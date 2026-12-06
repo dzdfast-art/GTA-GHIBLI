@@ -112,6 +112,7 @@ jobs:
           grep -q '^package:' "$RUNNER_TEMP/godot-template-badging.txt"
           mkdir -p "$HOME/.local/share/godot/export_templates/4.7.stable"
           install -m 0644 "$RUNNER_TEMP/$TEMPLATE_NAME" "$HOME/.local/share/godot/export_templates/4.7.stable/android_debug.apk"
+          printf '4.7.stable\\n' > "$HOME/.local/share/godot/export_templates/4.7.stable/version.txt"
           test -s "$HOME/.local/share/godot/export_templates/4.7.stable/android_debug.apk"
           echo "Installed official Godot 4.7 Android Debug Perfetto export template."
       - name: Configure Godot Android SDK paths
