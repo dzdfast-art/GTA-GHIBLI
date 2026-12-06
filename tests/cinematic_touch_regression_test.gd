@@ -29,11 +29,6 @@ func _run_cinematic_touch_test() -> void:
 	if not bool(director.get("_active")):
 		_fail("Opening cinematic did not start.")
 		return
-	if not is_instance_valid(director.get("_player")) or director.get("_player") == null:
-		# The isolated test has no player, which is acceptable; the cinematic
-		# must still accept input and complete its subtitle sequence.
-		pass
-
 	for touch_number in range(lines.size()):
 		var touch := InputEventScreenTouch.new()
 		touch.index = 1
