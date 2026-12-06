@@ -144,21 +144,24 @@ def dump_android_window_hierarchy(folder, attempt):
 def inspect_android_notice_nodes(nodes):
     """Inspect accessibility nodes and return the notice state and Got it bounds."""
     got_it = None
-    notice_text_found = False
+    notice_present = False
+    got_it_label_found = False
     for node in nodes:
         attrs = node.attrib if hasattr(node, "attrib") else node
         text_value = (attrs.get("text", "") + " " + attrs.get("content-desc", "")).strip()
         normalized = text_value.casefold()
         if "viewing full screen" in normalized or "view full screen" in normalized:
-            notice_text_found = True
+            notice_present = True
         if normalized == "got it" or normalized.endswith(" got it"):
+            notice_present = True
+            got_it_label_found = True
             bounds = attrs.get("bounds", "")
             match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
             if match:
                 left, top, right, bottom = map(int, match.groups())
                 got_it = ((left + right) // 2, (top + bottom) // 2, bounds)
                 break
-    return notice_text_found, got_it
+    return notice_present, got_it
 
 
 def dismiss_android_fullscreen_notice(folder, screen_size):
