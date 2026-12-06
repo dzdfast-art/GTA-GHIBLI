@@ -435,7 +435,29 @@ def main():
             raise RuntimeError(f"Expected x86_64 emulator, found {abi}")
 
         adb("shell", "monkey", "-p", args.package, "-c", "android.intent.category.LAUNCHER", "1")
-        time.sleep(5)
+        startup = wait_for_marker(
+            lambda data: (
+                bool(data["renderer"]) and bool(data["joystick"])
+                and bool(data["players"]) and bool(data["cameras"])
+            ),
+            timeout_seconds=30,
+        )
+        if not startup["renderer"] or not startup["joystick"] or not startup["players"] or not startup["cameras"]:
+            raise RuntimeError(
+                "Game did not finish startup within 30 seconds; "
+                f"renderer={startup['renderer']}, joystick={bool(startup['joystick'])}, "
+                f"player_samples={len(startup['players'])}, camera_samples={len(startup['cameras'])}"
+            )
+        report["evidence"]["effective_renderer"] = startup["renderer"]
+        if startup["renderer"] != "gl_compatibility":
+            report["test_status"]["renderer"] = "FAIL"
+            raise RuntimeError(
+                "Effective Android renderer is "
+                + str(startup["renderer"])
+                + "; expected gl_compatibility"
+            )
+        report["test_status"]["renderer"] = "PASS"
+
         _, _, screen_size = take_screenshot(folder, "screen-launched.png")
         screen_w, screen_h = screen_size
         report["evidence"]["screen_size"] = [screen_w, screen_h]
@@ -471,25 +493,13 @@ def main():
                 f"advance_events={intro_log['cinematic_advances']}"
             )
 
-        # Wait for the HUD layout marker and gameplay movement telemetry.
-        ready = wait_for_marker(
-            lambda data: (
-                bool(data["joystick"]) and bool(data["players"])
-                and bool(data["cameras"]) and bool(data["renderer"])
-            ),
-            timeout_seconds=12,
-        )
-        if not ready["joystick"] or not ready["players"] or not ready["cameras"] or not ready["renderer"]:
-            raise RuntimeError("The game did not publish renderer/joystick/player/camera runtime telemetry")
-        report["evidence"]["effective_renderer"] = ready["renderer"]
+        # Refresh in-game telemetry after the intro has restored player controls.
+        ready = parse_telemetry(read_logcat())
+        if not ready["joystick"] or not ready["players"] or not ready["cameras"]:
+            raise RuntimeError("Gameplay HUD/player/camera telemetry disappeared after the intro")
         if ready["renderer"] != "gl_compatibility":
             report["test_status"]["renderer"] = "FAIL"
-            raise RuntimeError(
-                "Effective Android renderer is "
-                + str(ready["renderer"])
-                + "; expected gl_compatibility"
-            )
-        report["test_status"]["renderer"] = "PASS"
+            raise RuntimeError("Effective Android renderer changed or is no longer GL Compatibility")
 
         world_path, _, screen_size = take_screenshot(folder, "screen-free-gameplay.png")
         visible, visual_metrics = assert_gameplay_visible(world_path)
