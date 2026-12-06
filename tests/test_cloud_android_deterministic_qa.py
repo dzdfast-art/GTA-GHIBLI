@@ -129,6 +129,19 @@ class JoystickDiagnosticsTests(unittest.TestCase):
 
 
 class GameplayMathTests(unittest.TestCase):
+    def test_player_telemetry_records_driving_and_physics_flags(self):
+        telemetry = qa.parse_telemetry(
+            "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=-1.000 "
+            "pos_x=1.000 pos_y=0.950 pos_z=2.000 driving=false physics=true\\n"
+            "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=0.000 "
+            "pos_x=1.000 pos_y=0.950 pos_z=2.000 driving=true physics=true\\n"
+        )
+        self.assertEqual(len(telemetry["players"]), 2)
+        self.assertFalse(telemetry["players"][0]["driving"])
+        self.assertTrue(telemetry["players"][0]["physics"])
+        self.assertTrue(telemetry["players"][1]["driving"])
+
+
     def test_world_direction_respects_camera_yaw(self):
         forward_x, forward_z = qa.expected_world_direction(0.0, 0.0, -1.0)
         self.assertAlmostEqual(forward_x, 0.0, places=6)
