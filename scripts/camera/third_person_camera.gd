@@ -76,7 +76,7 @@ func _apply_look(pointer_delta: Vector2) -> void:
 	)
 	_apply_camera_rotation()
 	if OS.is_debug_build():
-		print("GTA_GHIBLI_QA_CAMERA yaw=%.5f pitch=%.5f" % [_camera_yaw, _camera_pitch])
+		print("GTA_GHIBLI_QA_CAMERA yaw=%.5f pitch=%.5f source=input" % [_camera_yaw, _camera_pitch])
 
 
 func _apply_camera_rotation() -> void:
