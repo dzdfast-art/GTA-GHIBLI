@@ -51,17 +51,17 @@ func _run_cinematic_touch_test() -> void:
 	if not player.is_physics_processing():
 		_fail("Player physics must stay enabled while the opening cinematic is active.")
 		return
-	if not player.is_movement_locked():
+	if not bool(player.call("is_movement_locked")):
 		_fail("Opening cinematic did not lock player movement.")
 		return
-	player.set_mobile_movement_input(Vector2(0.0, -1.0))
-	if not player.get_mobile_movement_input().is_zero_approx():
+	player.call("set_mobile_movement_input", Vector2(0.0, -1.0))
+	if not (player.call("get_mobile_movement_input") as Vector2).is_zero_approx():
 		_fail("Player accepted joystick movement while the cinematic was active.")
 		return
-	var physics_ticks_before := player.get_physics_tick_count()
+	var physics_ticks_before: int = int(player.call("get_physics_tick_count"))
 	await physics_frame
 	await physics_frame
-	if player.get_physics_tick_count() <= physics_ticks_before:
+	if int(player.call("get_physics_tick_count")) <= physics_ticks_before:
 		_fail("Player physics callback stopped ticking during the cinematic.")
 		return
 	if not player_camera.is_set_as_top_level():
