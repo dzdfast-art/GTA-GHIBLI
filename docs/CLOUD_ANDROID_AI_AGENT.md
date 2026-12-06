@@ -25,10 +25,13 @@ The new ARM64 branch QA APK does not replace the original release automatically.
 - Cinematic camera tweens are canceled before a new shot or finish. The gameplay camera's original local transform and parenting mode are restored when the intro ends.
 - The third-person camera pivot is top-level, follows the player after physics, and maintains world-space yaw/pitch independently of player facing.
 - Debug builds emit actual player input/world-position, camera yaw/pitch, and joystick center/viewport telemetry.
+- The virtual joystick converts every touch/drag/mouse event with Godot's `make_input_local(event)` API before hit-testing and vector calculation. This avoids mixing physical screenshot pixels with viewport-local Control coordinates under aspect-ratio letterboxing or canvas transforms.
+- Debug joystick traces record the original screen position, converted local position, hit-test, joystick vector, and resulting `ui_up/down/left/right` action states.
 
 ## Tests
 - `tests/test_cloud_android_agent.py`: coordinate scaling, telemetry parsing, gesture zones, verified movement, camera rotation, and strict success rules.
 - `tests/test_cloud_android_deterministic_qa.py`: Android accessibility-dialog detection, viewport-to-screen transforms with horizontal and vertical letterboxing, screenshot dimensions, renderer telemetry, and world-direction calculations.
+- `tests/mobile_controls_regression_test.gd` exercises the joystick through `make_input_local` using viewport-generated touch events and verifies actual action activation and player displacement.
 - `tests/cinematic_touch_regression_test.gd`: touch can advance every intro line; player physics and the original camera transform are restored.
 - `tests/mobile_controls_regression_test.gd`: UP, DOWN, LEFT, RIGHT joystick activation and displacement, release behavior, camera follow, camera isolation while walking, and camera look.
 - `tools/cloud_android_deterministic_qa.py`: real ADB touch actions on a cloud emulator plus Godot runtime telemetry.
