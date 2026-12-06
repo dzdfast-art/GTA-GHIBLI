@@ -28,7 +28,7 @@ The new ARM64 branch QA APK does not replace the original release automatically.
 
 ## Tests
 - `tests/test_cloud_android_agent.py`: coordinate scaling, telemetry parsing, gesture zones, verified movement, camera rotation, and strict success rules.
-- `tests/test_cloud_android_deterministic_qa.py`: Android accessibility-dialog detection, coordinate parsing, screenshot dimensions, and world-direction calculations.
+- `tests/test_cloud_android_deterministic_qa.py`: Android accessibility-dialog detection, viewport-to-screen transforms with horizontal and vertical letterboxing, screenshot dimensions, renderer telemetry, and world-direction calculations.
 - `tests/cinematic_touch_regression_test.gd`: touch can advance every intro line; player physics and the original camera transform are restored.
 - `tests/mobile_controls_regression_test.gd`: UP, DOWN, LEFT, RIGHT joystick activation and displacement, release behavior, camera follow, camera isolation while walking, and camera look.
 - `tools/cloud_android_deterministic_qa.py`: real ADB touch actions on a cloud emulator plus Godot runtime telemetry.
