@@ -243,6 +243,28 @@ GTA_GHIBLI_CINEMATIC_FINISHED
         self.assertEqual(agent.classify_swipe(inside, 2340, 1080, center), "camera")
 
 
+class TelemetryCursorTests(unittest.TestCase):
+    def test_returns_only_appended_samples(self):
+        old = [{"tick": 1}, {"tick": 2}]
+        current = old + [{"tick": 3}, {"tick": 4}]
+        self.assertEqual(
+            agent.telemetry_samples_after(old, current),
+            [{"tick": 3}, {"tick": 4}],
+        )
+
+    def test_equal_snapshot_has_no_new_samples(self):
+        old = [{"tick": 1}, {"tick": 2}]
+        self.assertEqual(agent.telemetry_samples_after(old, list(old)), [])
+
+    def test_ring_rotation_uses_longest_overlap(self):
+        old = [{"tick": 1}, {"tick": 2}, {"tick": 3}]
+        current = [{"tick": 3}, {"tick": 4}, {"tick": 5}]
+        self.assertEqual(
+            agent.telemetry_samples_after(old, current),
+            [{"tick": 4}, {"tick": 5}],
+        )
+
+
 class VisualEvidenceTests(unittest.TestCase):
     def test_identical_screenshots_have_zero_visual_change(self):
         same = png_bytes()
@@ -322,6 +344,9 @@ class VisualEvidenceTests(unittest.TestCase):
             "applied_action": {"kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]},
             "joystick_center_px": [374, 860],
             "camera_sample_count": 1,
+            "camera_baseline_samples": [
+                {"yaw": 0.0, "pitch": 0.0, "source": "ready"}
+            ],
             "camera_yaw": 0.0,
             "camera_pitch": 0.0,
         }
@@ -345,6 +370,10 @@ class VisualEvidenceTests(unittest.TestCase):
             # bounded Android logcat ring rotated and now contains only two
             # records, including the new source=input event.
             "camera_sample_count": 2,
+            "camera_baseline_samples": [
+                {"yaw": -3.14159, "pitch": 0.0, "source": "ready"},
+                {"yaw": -3.14159, "pitch": 0.0, "source": "ready"},
+            ],
             "camera_yaw": -3.14159,
             "camera_pitch": 0.0,
         }
@@ -360,6 +389,32 @@ class VisualEvidenceTests(unittest.TestCase):
         )
         self.assertTrue(verified, reason)
         self.assertIn("source=input", reason)
+
+    def test_stale_camera_input_from_before_gesture_cannot_verify_new_gesture(self):
+        old_ready = {"yaw": 0.2, "pitch": 0.0, "source": "ready"}
+        old_input = {"yaw": 0.8, "pitch": 0.0, "source": "input"}
+        previous = {
+            "applied_action": {
+                "kind": "swipe",
+                "from_px": [1919, 540],
+                "to_px": [2246, 540],
+            },
+            "joystick_center_px": [374, 860],
+            "camera_yaw": 0.8,
+            "camera_pitch": 0.0,
+            "camera_baseline_samples": [old_ready, old_input],
+        }
+        runtime = {
+            "player_samples": [],
+            # The current logcat dump contains exactly the same old camera
+            # events. No input event was recorded after the new gesture.
+            "camera_samples": [old_ready, old_input],
+        }
+        verified, reason = agent.verify_pass_claim(
+            "camera", previous, runtime, 2340, 1080, False, True
+        )
+        self.assertFalse(verified)
+        self.assertIn("No camera input event changed", reason)
 
     def test_camera_pass_is_rejected_without_rotation(self):
         previous = {
