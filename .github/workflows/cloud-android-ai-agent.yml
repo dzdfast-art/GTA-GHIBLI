@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 40
     env:
       APK_URL: https://github.com/dzdfast-art/GTA-GHIBLI/releases/download/build-839f78878cb2/GTA-GHIBLI-debug.apk
+      EXPECTED_APK_SHA256: 87b29d90e464da970ac390e487374a2dc107a7ac59b0424ccbadf9810d201b6c
+      EXPECTED_APK_BYTES: "250768178"
       PACKAGE_NAME: org.gtaghibli.game
       QA_GOAL: "Reach free gameplay, dismiss the Arabic introduction carefully, test the four joystick directions one at a time, verify stopping after release, and test independent camera movement. Save evidence. Never claim movement without visible proof."
       MAX_STEPS: "45"
@@ -48,8 +50,12 @@ jobs:
           curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/game-under-test.apk"
           test -s "$RUNNER_TEMP/game-under-test.apk"
           unzip -t "$RUNNER_TEMP/game-under-test.apk" >/dev/null
-          sha256sum "$RUNNER_TEMP/game-under-test.apk" | tee "$RUNNER_TEMP/apk-sha256.txt"
-          stat -c 'APK_BYTES=%s' "$RUNNER_TEMP/game-under-test.apk" | tee "$RUNNER_TEMP/apk-size.txt"
+          actual_sha256="$(sha256sum "$RUNNER_TEMP/game-under-test.apk" | awk '{print $1}')"
+          actual_bytes="$(stat -c '%s' "$RUNNER_TEMP/game-under-test.apk")"
+          printf '%s  %s\\n' "$actual_sha256" "$RUNNER_TEMP/game-under-test.apk" | tee "$RUNNER_TEMP/apk-sha256.txt"
+          printf 'APK_BYTES=%s\\n' "$actual_bytes" | tee "$RUNNER_TEMP/apk-size.txt"
+          test "$actual_sha256" = "$EXPECTED_APK_SHA256" || { echo "::error::APK SHA-256 mismatch"; exit 1; }
+          test "$actual_bytes" = "$EXPECTED_APK_BYTES" || { echo "::error::APK byte-size mismatch"; exit 1; }
 
       - name: Verify Gemini key is configured
         env:
