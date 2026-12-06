@@ -232,16 +232,23 @@ def verify_pass_claim(test_name, previous_step, runtime, screen_width, screen_he
         previous_yaw = previous_step.get("camera_yaw")
         previous_pitch = previous_step.get("camera_pitch")
         current_cameras = runtime.get("camera_samples", [])
-        previous_count = int(previous_step.get("camera_sample_count", 0))
-        new_samples = current_cameras[previous_count:]
-        if previous_yaw is None or previous_pitch is None or not new_samples:
-            return False, "No new in-game camera input telemetry was recorded"
-        latest = new_samples[-1]
-        yaw_delta = abs((latest["yaw"] - float(previous_yaw) + math.pi) % (2.0 * math.pi) - math.pi)
-        pitch_delta = abs(latest["pitch"] - float(previous_pitch))
-        if yaw_delta < 0.01 and pitch_delta < 0.01:
-            return False, "Camera yaw and pitch did not change after the right-side touch"
-        return True, f"In-game camera rotation verified: yaw delta {yaw_delta:.3f}, pitch delta {pitch_delta:.3f}"
+        if previous_yaw is None or previous_pitch is None:
+            return False, "Camera baseline yaw/pitch telemetry is missing"
+        # Do not slice by a prior list length: Android logcat is a bounded ring
+        # buffer and may rotate between the pre-touch and post-touch snapshots.
+        # The camera emits source=input only when a captured look gesture changes
+        # its world-space yaw/pitch, so compare those events directly to baseline.
+        input_samples = [sample for sample in current_cameras if sample.get("source") == "input"]
+        changed_samples = []
+        for sample in input_samples:
+            yaw_delta = abs((sample["yaw"] - float(previous_yaw) + math.pi) % (2.0 * math.pi) - math.pi)
+            pitch_delta = abs(sample["pitch"] - float(previous_pitch))
+            if yaw_delta >= 0.01 or pitch_delta >= 0.01:
+                changed_samples.append((sample, yaw_delta, pitch_delta))
+        if not changed_samples:
+            return False, "No camera input event changed yaw/pitch from the pre-touch baseline"
+        latest, yaw_delta, pitch_delta = changed_samples[-1]
+        return True, f"In-game camera rotation verified from source=input: yaw delta {yaw_delta:.3f}, pitch delta {pitch_delta:.3f}"
 
     return False, "No independent verifier exists for this test"
 
