@@ -7,15 +7,14 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
-  group: cloud-android-ai-android-agent-v3-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v4-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   android-ai-qa:
-    name: Fetch matching x86_64 APK and run AI vision QA
+    name: Build patched game APKs and run evidence-gated Android QA
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -77,30 +76,76 @@ jobs:
           cp cloud-arm64-reference-size.txt cloud-android-evidence/
           cp cloud-arm64-reference-badging.txt cloud-android-evidence/
 
-      - name: Download x86_64 companion APK from the exact ARM64 build run
+      - name: Install Godot 4.7 and Android export templates
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: true
+
+      - name: Configure Godot Android SDK paths
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh --version
+          mkdir -p "$HOME/.config/godot"
+          python3 - <<'PY'
+          import json, os
+          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+          java = os.environ["JAVA_HOME"]
+          if not sdk:
+              raise SystemExit("Android SDK path was not provided by setup-android")
+          content = "[gd_resource type=\\"EditorSettings\\" format=3]\\n[resource]\\n"
+          content += "export/android/android_sdk_path = " + json.dumps(sdk) + "\\n"
+          content += "export/android/java_sdk_path = " + json.dumps(java) + "\\n"
+          with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
+              f.write(content)
+          print("Configured Godot Android SDK and Java paths.")
+          PY
+
+      - name: Import current branch project resources
+        run: godot --headless --editor --path . --quit
+
+      - name: Install Pillow for screenshot evidence checks
+        run: python3 -m pip install --user "Pillow>=10,<13"
+
+      - name: Run cinematic touch regression test
+        run: godot --headless --path . --script tests/cinematic_touch_regression_test.gd
+
+      - name: Run four-direction movement and camera regression test
+        run: godot --headless --path . --script tests/mobile_controls_regression_test.gd
+
+      - name: Export current-branch ARM64 and x86_64 APKs
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p build
-          gh run download 47315487677 --repo "$GH_REPO" --name GTA-GHIBLI-Android-builds --dir build
-          test -s build/GTA-GHIBLI-qa-x86_64.apk
-          unzip -tq build/GTA-GHIBLI-qa-x86_64.apk
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/GTA-GHIBLI-qa-x86_64.apk > cloud-x86_64-qa-badging.txt
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions build/GTA-GHIBLI-qa-x86_64.apk > cloud-x86_64-qa-permissions.txt
-          grep -Fq "package: name='$PACKAGE_NAME'" cloud-x86_64-qa-badging.txt
-          unzip -Z1 build/GTA-GHIBLI-qa-x86_64.apk | grep -q '^lib/x86_64/'
-          sha256sum build/GTA-GHIBLI-qa-x86_64.apk | tee cloud-x86_64-qa-sha256.txt
-          stat -c 'APK_BYTES=%s' build/GTA-GHIBLI-qa-x86_64.apk | tee cloud-x86_64-qa-size.txt
-          cp build/GTA-GHIBLI-qa-x86_64.apk "$RUNNER_TEMP/game-under-test.apk"
-          cp cloud-x86_64-qa-sha256.txt cloud-android-evidence/
-          cp cloud-x86_64-qa-size.txt cloud-android-evidence/
-          cp cloud-x86_64-qa-badging.txt cloud-android-evidence/
-          cp cloud-x86_64-qa-permissions.txt cloud-android-evidence/
-          echo 'x86_64 companion APK downloaded from the same workflow run and source commit as the verified ARM64 release APK.' > cloud-android-evidence/apk-architecture-note.txt
+          godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-branch-arm64.apk
+          godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-branch-x86_64.apk
+          test -s build/GTA-GHIBLI-branch-arm64.apk
+          test -s build/GTA-GHIBLI-branch-x86_64.apk
+          unzip -tq build/GTA-GHIBLI-branch-arm64.apk
+          unzip -tq build/GTA-GHIBLI-branch-x86_64.apk
+          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          "$AAPT" dump badging build/GTA-GHIBLI-branch-arm64.apk > cloud-branch-arm64-badging.txt
+          "$AAPT" dump badging build/GTA-GHIBLI-branch-x86_64.apk > cloud-branch-x86_64-badging.txt
+          "$AAPT" dump permissions build/GTA-GHIBLI-branch-arm64.apk > cloud-branch-arm64-permissions.txt
+          "$AAPT" dump permissions build/GTA-GHIBLI-branch-x86_64.apk > cloud-branch-x86_64-permissions.txt
+          grep -Fq "package: name='$PACKAGE_NAME'" cloud-branch-arm64-badging.txt
+          grep -Fq "package: name='$PACKAGE_NAME'" cloud-branch-x86_64-badging.txt
+          unzip -Z1 build/GTA-GHIBLI-branch-arm64.apk | grep -q '^lib/arm64-v8a/'
+          unzip -Z1 build/GTA-GHIBLI-branch-x86_64.apk | grep -q '^lib/x86_64/'
+          for file in cloud-branch-arm64-permissions.txt cloud-branch-x86_64-permissions.txt; do
+            if grep -Eiq 'android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' "$file"; then
+              echo "::error::Unexpected sensitive Android permission in $file"
+              exit 1
+            fi
+          done
+          sha256sum build/GTA-GHIBLI-branch-arm64.apk | tee cloud-branch-arm64-sha256.txt
+          sha256sum build/GTA-GHIBLI-branch-x86_64.apk | tee cloud-branch-x86_64-sha256.txt
+          stat -c 'APK_BYTES=%s' build/GTA-GHIBLI-branch-arm64.apk | tee cloud-branch-arm64-size.txt
+          stat -c 'APK_BYTES=%s' build/GTA-GHIBLI-branch-x86_64.apk | tee cloud-branch-x86_64-size.txt
+          cp build/GTA-GHIBLI-branch-x86_64.apk "$RUNNER_TEMP/game-under-test.apk"
+          cp cloud-branch-arm64-*.txt cloud-android-evidence/
+          cp cloud-branch-x86_64-*.txt cloud-android-evidence/
 
       - name: Verify Gemini key is configured
         env:
