@@ -46,7 +46,9 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
 
       - name: Install Godot 4.7 and Android export templates
         uses: solarlabyrinth/action-setup-godot@v3
