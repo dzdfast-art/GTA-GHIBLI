@@ -82,13 +82,13 @@ class AppProcessTests(unittest.TestCase):
             "run",
             side_effect=agent.subprocess.TimeoutExpired("adb shell ps -A", 10),
         ):
-            self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
+            self.assertIsNone(agent.app_is_running("org.gtaghibli.game"))
 
 
     def test_returns_false_when_adb_process_probe_fails(self):
         result = self._ps_result("", returncode=1)
         with patch.object(agent.subprocess, "run", return_value=result):
-            self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
+            self.assertIsNone(agent.app_is_running("org.gtaghibli.game"))
 
     def test_returns_false_when_adb_executable_is_missing(self):
         with patch.object(
@@ -96,7 +96,7 @@ class AppProcessTests(unittest.TestCase):
             "run",
             side_effect=FileNotFoundError("adb executable not found"),
         ):
-            self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
+            self.assertIsNone(agent.app_is_running("org.gtaghibli.game"))
 
 
 class CoordinateMappingTests(unittest.TestCase):
@@ -147,6 +147,56 @@ class CoordinateMappingTests(unittest.TestCase):
         self.assertEqual(applied["from_px"], [1170, 540])
         self.assertEqual(applied["to_px"], [2105, 108])
 
+    def test_viewport_fit_transform_accounts_for_letterbox_offsets(self):
+        mapping = agent.viewport_fit_transform((1280, 720), (2340, 1080))
+        self.assertEqual(mapping["scale"], 1.5)
+        self.assertEqual(mapping["offset"], [210.0, 0.0])
+        self.assertEqual(
+            agent.viewport_to_screen_point((110, 610), (1280, 720), (2340, 1080)),
+            [375, 915],
+        )
+
+    def test_joystick_direction_gesture_uses_correct_screen_mapping(self):
+        gesture = agent.direction_swipe_coordinates(
+            "up", (375, 915), (1280, 720), (2340, 1080)
+        )
+        self.assertEqual(gesture["start_px"], [375, 867])
+        self.assertEqual(gesture["end_px"], [375, 837])
+        self.assertEqual(gesture["start"], [160, 803])
+        self.assertEqual(gesture["end"], [160, 775])
+        self.assertEqual(
+            agent.classify_swipe(
+                {"kind": "swipe", "from_px": gesture["start_px"], "to_px": gesture["end_px"]},
+                2340, 1080, [375, 915],
+            ),
+            "up",
+        )
+        self.assertIsNone(
+            agent.classify_swipe(
+                {"kind": "swipe", "from_px": [201, 867], "to_px": [201, 837]},
+                2340, 1080, [375, 915],
+            )
+        )
+
+    def test_all_direction_swipes_remain_inside_screen_and_are_classified(self):
+        for direction in ("up", "down", "left", "right"):
+            gesture = agent.direction_swipe_coordinates(
+                direction, (375, 915), (1280, 720), (2340, 1080)
+            )
+            self.assertEqual(
+                agent.classify_swipe(
+                    {"kind": "swipe", "from_px": gesture["start_px"], "to_px": gesture["end_px"]},
+                    2340, 1080, [375, 915],
+                ),
+                direction,
+            )
+            for x, y in (gesture["start_px"], gesture["end_px"]):
+                self.assertGreaterEqual(x, 0)
+                self.assertLess(x, 2340)
+                self.assertGreaterEqual(y, 0)
+                self.assertLess(y, 1080)
+
+
     def test_unknown_action_is_rejected(self):
         with self.assertRaises(RuntimeError):
             agent.act({"action": "shell"}, 2340, 1080)
@@ -154,8 +204,8 @@ class CoordinateMappingTests(unittest.TestCase):
 
 class TelemetryTests(unittest.TestCase):
     SAMPLE_LOG = """
-GTA_GHIBLI_QA_PLAYER input_x=-1.000 input_y=0.000 pos_x=-0.100 pos_y=0.950 pos_z=0.000
-GTA_GHIBLI_QA_PLAYER input_x=-1.000 input_y=0.000 pos_x=-0.350 pos_y=0.950 pos_z=0.000
+GTA_GHIBLI_QA_PLAYER input_x=-1.000 input_y=0.000 pos_x=-0.100 pos_y=0.950 pos_z=0.000 driving=false physics=true source=mobile locked=false tick=8 release_buffer=5
+GTA_GHIBLI_QA_PLAYER input_x=-1.000 input_y=0.000 pos_x=-0.350 pos_y=0.950 pos_z=0.000 driving=false physics=true source=mobile locked=false tick=9 release_buffer=4
 GTA_GHIBLI_QA_CAMERA yaw=0.00000 pitch=0.00000 source=ready
 GTA_GHIBLI_QA_CAMERA yaw=0.18000 pitch=0.02000 source=input
 GTA_GHIBLI_QA_JOYSTICK center_x=110.00 center_y=430.00 viewport_w=1170.00 viewport_h=540.00
@@ -166,6 +216,10 @@ GTA_GHIBLI_CINEMATIC_FINISHED
         telemetry = agent.parse_runtime_telemetry(self.SAMPLE_LOG)
         self.assertEqual(len(telemetry["player_samples"]), 2)
         self.assertEqual(telemetry["player_samples"][-1]["x"], -0.35)
+        self.assertEqual(telemetry["player_samples"][-1]["source"], "mobile")
+        self.assertTrue(telemetry["player_samples"][-1]["physics"])
+        self.assertEqual(telemetry["player_samples"][-1]["physics_tick"], 9)
+        self.assertEqual(telemetry["player_samples"][-1]["release_buffer"], 4)
         self.assertEqual(len(telemetry["camera_samples"]), 2)
         self.assertAlmostEqual(telemetry["camera_samples"][-1]["yaw"], 0.18)
         self.assertEqual(telemetry["joystick"]["center_norm"], [110 / 1170 * 1000, 430 / 540 * 1000])
@@ -204,14 +258,21 @@ class VisualEvidenceTests(unittest.TestCase):
             "applied_action": {"kind": "swipe", "from_px": start, "to_px": end},
             "joystick_center_px": [374, 860],
             "player_sample_count": 1,
+            "player_physics_tick": 1,
             "player_position": [0.0, 0.0],
             "camera_yaw": 0.0,
         }
         runtime = {
             "player_samples": [
-                {"input_x": 0.0, "input_y": 0.0, "x": 0.0, "z": 0.0},
-                {"input_x": input_x, "input_y": input_y, "x": end_x, "z": end_z},
-                {"input_x": 0.0, "input_y": 0.0, "x": end_x, "z": end_z},
+                {"input_x": 0.0, "input_y": 0.0, "x": 0.0, "z": 0.0,
+                 "source": "inputmap", "physics": True, "locked": False,
+                 "driving": False, "physics_tick": 1},
+                {"input_x": input_x, "input_y": input_y, "x": end_x, "z": end_z,
+                 "source": "mobile", "physics": True, "locked": False,
+                 "driving": False, "physics_tick": 2},
+                {"input_x": 0.0, "input_y": 0.0, "x": end_x, "z": end_z,
+                 "source": "inputmap", "physics": True, "locked": False,
+                 "driving": False, "physics_tick": 3},
             ],
             "camera_samples": [],
         }
@@ -328,6 +389,57 @@ class VisualEvidenceTests(unittest.TestCase):
             "intro", None, {}, 2340, 1080, True, True
         )
         self.assertTrue(verified)
+
+
+class ControllerEvidenceTests(unittest.TestCase):
+    def test_controller_accepts_only_a_fresh_mobile_physics_proof(self):
+        report = {
+            "test_status": {name: "NOT_VERIFIABLE" for name in agent.REQUIRED_TESTS},
+            "evidence_gates": [],
+            "steps": [{
+                "step": 1,
+                "screen_width": 2340,
+                "screen_height": 1080,
+                "joystick_center_px": [375, 915],
+                "player_physics_tick": 1,
+                "player_position": [0.0, 0.0],
+                "camera_yaw": 0.0,
+                "applied_action": {
+                    "kind": "swipe",
+                    "from_px": [375, 867],
+                    "to_px": [375, 837],
+                },
+            }],
+        }
+        runtime = {
+            "player_samples": [{
+                "input_x": 0.0, "input_y": -1.0,
+                "x": 0.0, "y": 0.9, "z": -0.1,
+                "source": "mobile", "physics": True,
+                "locked": False, "driving": False, "physics_tick": 2,
+            }],
+            "camera_samples": [],
+        }
+        events = agent.record_controller_evidence(
+            report, runtime, 2340, 1080, False, True, 2
+        )
+        self.assertEqual(report["test_status"]["up"], "PASS")
+        self.assertEqual(report["test_status"]["down"], "NOT_VERIFIABLE")
+        self.assertEqual(report["test_status"]["left"], "NOT_VERIFIABLE")
+        self.assertTrue(any(e["test"] == "up" and e["accepted"] for e in events))
+
+    def test_adb_unknown_state_does_not_become_a_false_stability_failure(self):
+        report = {
+            "test_status": {name: "NOT_VERIFIABLE" for name in agent.REQUIRED_TESTS},
+            "evidence_gates": [],
+            "steps": [],
+        }
+        events = agent.record_controller_evidence(
+            report, {"player_samples": [], "camera_samples": []},
+            2340, 1080, False, None, 1,
+        )
+        self.assertEqual(report["test_status"]["stability"], "NOT_VERIFIABLE")
+        self.assertTrue(any(e["test"] == "stability" and not e["accepted"] for e in events))
 
 
 class CompletionGateTests(unittest.TestCase):
