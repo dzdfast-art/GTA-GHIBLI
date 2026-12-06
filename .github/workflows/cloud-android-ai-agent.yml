@@ -32,6 +32,9 @@ jobs:
       - name: Prepare evidence directory
         run: mkdir -p cloud-android-evidence
 
+      - name: Install Pillow for screenshot evidence checks
+        run: python3 -m pip install --user "Pillow>=10,<13"
+
       - name: Unit-test coordinate mapping and strict pass criteria
         run: python3 -m unittest discover -s tests -p "test_cloud_android_agent.py" -v
 
@@ -103,9 +106,6 @@ jobs:
 
       - name: Import current branch project resources
         run: godot --headless --editor --path . --quit
-
-      - name: Install Pillow for screenshot evidence checks
-        run: python3 -m pip install --user "Pillow>=10,<13"
 
       - name: Run cinematic touch regression test
         run: godot --headless --path . --script tests/cinematic_touch_regression_test.gd
@@ -183,13 +183,18 @@ jobs:
             grep -Fxq "x86_64" cloud-android-evidence/device-abi.txt
             adb install -r "$RUNNER_TEMP/game-under-test.apk"
             adb shell pm list packages | grep -Fx "package:$PACKAGE_NAME"
+            adb logcat -c
             cp cloud-arm64-reference-sha256.txt cloud-android-evidence/
             cp cloud-arm64-reference-size.txt cloud-android-evidence/
             cp cloud-arm64-reference-badging.txt cloud-android-evidence/
-            cp cloud-x86_64-qa-sha256.txt cloud-android-evidence/
-            cp cloud-x86_64-qa-size.txt cloud-android-evidence/
-            cp cloud-x86_64-qa-badging.txt cloud-android-evidence/
-            cp cloud-x86_64-qa-permissions.txt cloud-android-evidence/
+            cp cloud-branch-arm64-sha256.txt cloud-android-evidence/
+            cp cloud-branch-arm64-size.txt cloud-android-evidence/
+            cp cloud-branch-arm64-badging.txt cloud-android-evidence/
+            cp cloud-branch-arm64-permissions.txt cloud-android-evidence/
+            cp cloud-branch-x86_64-sha256.txt cloud-android-evidence/
+            cp cloud-branch-x86_64-size.txt cloud-android-evidence/
+            cp cloud-branch-x86_64-badging.txt cloud-android-evidence/
+            cp cloud-branch-x86_64-permissions.txt cloud-android-evidence/
             set +e
             python3 tools/cloud_android_agent.py --package "$PACKAGE_NAME" --goal "$QA_GOAL" --max-steps "$MAX_STEPS" --output cloud-android-evidence
             agent_exit=$?
@@ -197,6 +202,19 @@ jobs:
             adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true
             printf 'AGENT_EXIT_CODE=%s\n' "$agent_exit" > cloud-android-evidence/agent-exit-code.txt
             exit "$agent_exit"
+
+      - name: Upload current-branch ARM64 and x86_64 installable APKs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-GHIBLI-Branch-APK-Builds-${{ github.run_number }}
+          path: |
+            build/GTA-GHIBLI-branch-arm64.apk
+            build/GTA-GHIBLI-branch-x86_64.apk
+            cloud-branch-arm64-*.txt
+            cloud-branch-x86_64-*.txt
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload screenshots, report, logs and both APK fingerprints
         if: always()
