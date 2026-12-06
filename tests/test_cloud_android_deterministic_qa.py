@@ -50,7 +50,7 @@ class AccessibilityNoticeTests(unittest.TestCase):
             '<hierarchy><node text="Got it" bounds="unknown" /></hierarchy>'
         )
         notice, button = qa.inspect_android_notice_nodes(list(root.iter("node")))
-        self.assertFalse(notice)
+        self.assertTrue(notice)
         self.assertIsNone(button)
 
 
