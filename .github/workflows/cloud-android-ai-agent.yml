@@ -86,7 +86,7 @@ jobs:
           GODOT_RELEASE="https://github.com/godotengine/godot/releases/download/4.7-stable"
           curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 "$GODOT_RELEASE/SHA512-SUMS.txt" -o "$RUNNER_TEMP/godot-SHA512-SUMS.txt"
           curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 "$GODOT_RELEASE/Godot_v4.7-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot-linux.zip"
-          expected="$(awk '$2 == "Godot_v4.7-stable_linux.x86_64.zip" {print $1}' "$RUNNER_TEMP/godot-SHA512-SUMS.txt")"
+          expected="$(grep -F 'Godot_v4.7-stable_linux.x86_64.zip' "$RUNNER_TEMP/godot-SHA512-SUMS.txt" | awk 'NR == 1 {print $1}')"
           test -n "$expected"
           printf '%s  %s\n' "$expected" "$RUNNER_TEMP/godot-linux.zip" | sha512sum -c -
           mkdir -p "$RUNNER_TEMP/godot"
