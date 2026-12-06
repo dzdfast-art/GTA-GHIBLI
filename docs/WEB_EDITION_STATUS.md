@@ -376,3 +376,45 @@ Obtain a Web CI run for the current branch head and inspect its complete job log
 ### Next technical step
 - Obtain a Web CI run for `ae0ba04` (or a later head containing it), inspect the full log, and verify the new off-road endpoint tests plus WebGL 2 runtime.
 - If that passes, replace straight endpoint connectors with bounded road-edge projection and obstacle-aware walkable connectors, with collision regressions before expanding the road network.
+
+
+---
+
+## Daily verification report — 2026-12-06
+
+### Repository state
+- Audited repository: `dzdfast-art/GTA-GHIBLI`.
+- `main`: `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`.
+- Web branch: `web/standalone-from-empty-2026-11-22`.
+- Tested branch head: `9978860a8acc7fec071810073c8ccc6625c04a27`.
+- Comparison: 13 commits ahead / 35 behind main; merge base `fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c`. No merge/rebase was performed.
+- PR #35 is confirmed **closed and merged** on 2026-11-22 (merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`). It is not Draft/open. This run did not reopen, edit or merge any PR and did not change main.
+
+### Validation completed
+- [Web CI run #512](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/47503483452) completed successfully on the exact tested SHA `9978860a8acc7fec071810073c8ccc6625c04a27`.
+- All 12 workflow steps passed: checkout, Godot 4.7 and Web export templates, JSON validation, research/helper validation, project import, gameplay foundation regression, WebAssembly export, HTML/JS/WASM/PCK checks, pinned Chromium installation, localhost WebGL 2 smoke, temporary package measurement and cleanup.
+- The 24 m endpoint snap limit and regression cases for both off-network start and destination are now **TESTED** by this run. This is bounded nearest-node snapping only; it is not obstacle-aware routing.
+- Chromium confirmed a 1280×720 canvas and WebGL 2, delivered WASD/right-mouse-drag/map-key input, and reported no external requests or browser runtime errors. The workflow explicitly notes that this is not full-game or cross-browser acceptance.
+- [Run jobs](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/47503483452) show the single Web validation job succeeded. The run has no Actions artifacts.
+
+### Temporary Web package measurements
+- Uncompressed export: 39,889,538 bytes = 38.042 MiB, 7 files.
+- Compressed ZIP: 10,288,580 bytes = 10.289 MB decimal = 9.812 MiB.
+- ZIP SHA-256: `79f83af6ca4158eb5cd63ee82272af78becba38c53ee35d042d8833c3622a28c`.
+- Export and ZIP were deleted after measurement on the ephemeral runner. No artifact or public download was created.
+- This remains far below the 4 GB unique usable content target; no padding or duplicate assets are counted.
+
+### System classifications
+| System | Status | Boundary |
+|---|---|---|
+| Godot 4.7 standalone Web import/export | TESTED | Exact head above |
+| Road graph topology and Dijkstra regression | TESTED | Prototype graph only |
+| 24 m endpoint snap rejection | TESTED | Off-network start and destination covered |
+| Collision-aware endpoint connectors | PLANNED | Straight connectors remain possible within 24 m |
+| Four regions / detailed world / streaming | PARTIALLY IMPLEMENTED | Connected blockout, not production environment |
+| Intro mission and save | PARTIALLY IMPLEMENTED | Mission 001 stage and wallet only |
+| Full campaign, characters, vehicles, combat, NPC/traffic/police, weather, audio, Arabic RTL | PLANNED / NOT VERIFIED | Major requirements remain incomplete |
+| 4 GB unique usable Web content | NOT REACHED | Current export is about 38 MiB |
+
+### Next technical step
+Implement collision-validated road-edge projection / walkable endpoint connectors, preserving the 24 m rejection boundary. Add deterministic regressions for blocked buildings/cliffs/water and reachable alternatives before expanding road coverage. Then rerun the full Web CI and inspect its logs.
