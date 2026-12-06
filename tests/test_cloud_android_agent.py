@@ -75,6 +75,40 @@ class CoordinateMappingTests(unittest.TestCase):
             agent.act({"action": "shell"}, 2340, 1080)
 
 
+class TelemetryTests(unittest.TestCase):
+    SAMPLE_LOG = """
+GTA_GHIBLI_QA_PLAYER input_x=-1.000 input_y=0.000 pos_x=-0.100 pos_y=0.950 pos_z=0.000
+GTA_GHIBLI_QA_PLAYER input_x=-1.000 input_y=0.000 pos_x=-0.350 pos_y=0.950 pos_z=0.000
+GTA_GHIBLI_QA_CAMERA yaw=0.00000 pitch=0.00000 source=ready
+GTA_GHIBLI_QA_CAMERA yaw=0.18000 pitch=0.02000 source=input
+GTA_GHIBLI_QA_JOYSTICK center_x=110.00 center_y=430.00 viewport_w=1170.00 viewport_h=540.00
+GTA_GHIBLI_CINEMATIC_FINISHED
+"""
+
+    def test_parser_extracts_player_camera_joystick_and_intro_markers(self):
+        telemetry = agent.parse_runtime_telemetry(self.SAMPLE_LOG)
+        self.assertEqual(len(telemetry["player_samples"]), 2)
+        self.assertEqual(telemetry["player_samples"][-1]["x"], -0.35)
+        self.assertEqual(len(telemetry["camera_samples"]), 2)
+        self.assertAlmostEqual(telemetry["camera_samples"][-1]["yaw"], 0.18)
+        self.assertEqual(telemetry["joystick"]["center_norm"], [110 / 1170 * 1000, 430 / 540 * 1000])
+        self.assertTrue(telemetry["cinematic_finished"])
+
+    def test_joystick_swipe_must_start_near_measured_center(self):
+        center = [374, 860]
+        valid = {"kind": "swipe", "from_px": center, "to_px": [374, 760]}
+        invalid = {"kind": "swipe", "from_px": [900, 600], "to_px": [900, 500]}
+        self.assertEqual(agent.classify_swipe(valid, 2340, 1080, center), "up")
+        self.assertIsNone(agent.classify_swipe(invalid, 2340, 1080, center))
+
+    def test_camera_swipe_requires_far_right_capture_zone(self):
+        center = [374, 860]
+        outside = {"kind": "swipe", "from_px": [1403, 540], "to_px": [1871, 540]}
+        inside = {"kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]}
+        self.assertIsNone(agent.classify_swipe(outside, 2340, 1080, center))
+        self.assertEqual(agent.classify_swipe(inside, 2340, 1080, center), "camera")
+
+
 class VisualEvidenceTests(unittest.TestCase):
     def test_identical_screenshots_have_zero_visual_change(self):
         same = png_bytes()
@@ -88,56 +122,109 @@ class VisualEvidenceTests(unittest.TestCase):
             agent.MIN_VISUAL_CHANGE_FRACTION,
         )
 
-    def test_left_and_right_gestures_are_classified_from_applied_pixels(self):
-        left = {"kind": "swipe", "from_px": [374, 915], "to_px": [140, 915]}
-        right = {"kind": "swipe", "from_px": [374, 915], "to_px": [608, 915]}
-        self.assertEqual(agent.classify_swipe(left, 2340), "left")
-        self.assertEqual(agent.classify_swipe(right, 2340), "right")
+    def _movement_case(self, direction, input_x, input_y, end_x, end_z, start, end):
+        previous = {
+            "applied_action": {"kind": "swipe", "from_px": start, "to_px": end},
+            "joystick_center_px": [374, 860],
+            "player_sample_count": 1,
+            "player_position": [0.0, 0.0],
+            "camera_yaw": 0.0,
+        }
+        runtime = {
+            "player_samples": [
+                {"input_x": 0.0, "input_y": 0.0, "x": 0.0, "z": 0.0},
+                {"input_x": input_x, "input_y": input_y, "x": end_x, "z": end_z},
+                {"input_x": 0.0, "input_y": 0.0, "x": end_x, "z": end_z},
+            ],
+            "camera_samples": [],
+        }
+        return agent.verify_pass_claim(
+            direction, previous, runtime, 2340, 1080, False, True
+        )
 
-    def test_camera_requires_starting_touch_inside_far_right_capture_zone(self):
-        rejected = {"kind": "swipe", "from_px": [1403, 540], "to_px": [1871, 540]}
-        accepted = {"kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]}
-        self.assertEqual(agent.classify_swipe(rejected, 2340), "right")
-        self.assertEqual(agent.classify_swipe(accepted, 2340), "camera")
+    def test_left_pass_requires_left_input_and_actual_displacement(self):
+        verified, reason = self._movement_case(
+            "left", -1.0, 0.0, -0.35, 0.0, [374, 860], [140, 860]
+        )
+        self.assertTrue(verified, reason)
+
+    def test_up_pass_requires_up_input_and_actual_displacement(self):
+        verified, reason = self._movement_case(
+            "up", 0.0, -1.0, 0.0, -0.35, [374, 860], [374, 760]
+        )
+        self.assertTrue(verified, reason)
+
+    def test_pass_is_rejected_when_player_does_not_move(self):
+        verified, reason = self._movement_case(
+            "left", -1.0, 0.0, 0.0, 0.0, [374, 860], [140, 860]
+        )
+        self.assertFalse(verified)
+        self.assertIn("displacement", reason)
 
     def test_left_pass_is_rejected_when_last_gesture_was_right(self):
-        previous = {"applied_action": {
-            "kind": "swipe", "from_px": [374, 915], "to_px": [608, 915]
-        }}
+        previous = {
+            "applied_action": {"kind": "swipe", "from_px": [374, 860], "to_px": [608, 860]},
+            "joystick_center_px": [374, 860],
+            "player_sample_count": 1,
+            "player_position": [0.0, 0.0],
+            "camera_yaw": 0.0,
+        }
+        runtime = {"player_samples": [], "camera_samples": []}
         verified, reason = agent.verify_pass_claim(
-            "left", previous, 0.25, 2340, False, True
+            "left", previous, runtime, 2340, 1080, False, True
         )
         self.assertFalse(verified)
-        self.assertIn("not 'left'", reason)
+        self.assertIn("did not start", reason)
 
-    def test_direction_pass_is_rejected_without_visible_pixel_change(self):
-        previous = {"applied_action": {
-            "kind": "swipe", "from_px": [374, 915], "to_px": [140, 915]
-        }}
+    def test_camera_pass_requires_real_rotation_telemetry(self):
+        previous = {
+            "applied_action": {"kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]},
+            "joystick_center_px": [374, 860],
+            "camera_sample_count": 1,
+            "camera_yaw": 0.0,
+            "camera_pitch": 0.0,
+        }
+        runtime = {
+            "player_samples": [],
+            "camera_samples": [
+                {"yaw": 0.0, "pitch": 0.0, "source": "ready"},
+                {"yaw": 0.18, "pitch": 0.02, "source": "input"},
+            ],
+        }
         verified, reason = agent.verify_pass_claim(
-            "left", previous, 0.0, 2340, False, True
+            "camera", previous, runtime, 2340, 1080, False, True
         )
-        self.assertFalse(verified)
-        self.assertIn("below required", reason)
+        self.assertTrue(verified, reason)
 
-    def test_camera_pass_is_rejected_for_swipe_outside_camera_zone(self):
-        previous = {"applied_action": {
-            "kind": "swipe", "from_px": [1403, 540], "to_px": [1871, 540]
-        }}
+    def test_camera_pass_is_rejected_without_rotation(self):
+        previous = {
+            "applied_action": {"kind": "swipe", "from_px": [1919, 540], "to_px": [2246, 540]},
+            "joystick_center_px": [374, 860],
+            "camera_sample_count": 1,
+            "camera_yaw": 0.0,
+            "camera_pitch": 0.0,
+        }
+        runtime = {
+            "player_samples": [],
+            "camera_samples": [
+                {"yaw": 0.0, "pitch": 0.0, "source": "ready"},
+                {"yaw": 0.0, "pitch": 0.0, "source": "input"},
+            ],
+        }
         verified, reason = agent.verify_pass_claim(
-            "camera", previous, 0.30, 2340, False, True
+            "camera", previous, runtime, 2340, 1080, False, True
         )
         self.assertFalse(verified)
-        self.assertIn("far-right", reason)
+        self.assertIn("did not change", reason)
 
     def test_intro_pass_requires_cinematic_completion_marker(self):
         verified, reason = agent.verify_pass_claim(
-            "intro", None, 0.50, 2340, False, True
+            "intro", None, {}, 2340, 1080, False, True
         )
         self.assertFalse(verified)
         self.assertIn("marker is absent", reason)
         verified, _ = agent.verify_pass_claim(
-            "intro", None, 0.0, 2340, True, True
+            "intro", None, {}, 2340, 1080, True, True
         )
         self.assertTrue(verified)
 
