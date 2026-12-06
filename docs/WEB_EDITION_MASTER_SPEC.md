@@ -257,3 +257,16 @@ This contract validates graph topology only. It does not prove that endpoint con
 - If either the start or destination is farther than this limit from every graph node, route status must be `unreachable`; do not draw a long straight connector across arbitrary off-road terrain.
 - This is a bounded nearest-node policy, not collision-aware pathfinding. It does not prove the connector avoids buildings, cliffs, water or other obstacles. A later milestone must replace the straight connector with validated road-edge projection / walkable connectors and add obstacle-aware tests.
 - Regression coverage must include off-network start and destination points, in addition to one-way traversal, closures and unreachable graph components.
+
+
+---
+
+## Validation record — 2026-12-06 endpoint-safety CI
+
+Web CI run [#512](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/47503483452) passed on exact branch head `9978860a8acc7fec071810073c8ccc6625c04a27`.
+
+- Godot 4.7 project import, JSON/research validation and gameplay foundation regression passed.
+- The regression gate now verifies that both a start and a destination more than 24.0 horizontal meters from every road node are rejected as `unreachable`. This validates bounded nearest-node snapping, not collision-aware pathfinding.
+- Web export checks confirmed index HTML, JavaScript, WASM and PCK outputs. Chromium 140 on localhost initialized a 1280×720 WebGL 2 canvas, received WASD, right-mouse drag and map-key events, and reported no external network requests or browser runtime errors.
+- Temporary export: 39,889,538 bytes (38.042 MiB; seven files). Temporary ZIP: 10,288,580 bytes (10.289 MB decimal / 9.812 MiB), SHA-256 `79f83af6ca4158eb5cd63ee82272af78becba38c53ee35d042d8833c3622a28c`. Both were deleted after measurement; the Actions artifact list was empty.
+- This is not full-game acceptance and does not establish Firefox/Safari compatibility or full visual review. The world remains blockout; collision-aware GPS connectors, detailed environments, campaign, complete save model, finished character/vehicle assets, AI, weather, original audio and Arabic voice acting remain incomplete. The 4 GB real-content target is not reached.
