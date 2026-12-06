@@ -489,6 +489,7 @@ def main():
             "renderer": "NOT_VERIFIABLE",
             "intro": "NOT_VERIFIABLE",
             "world_visible": "NOT_VERIFIABLE",
+            "gameplay_ready": "NOT_VERIFIABLE",
             "up": "NOT_VERIFIABLE",
             "down": "NOT_VERIFIABLE",
             "left": "NOT_VERIFIABLE",
@@ -559,19 +560,35 @@ def main():
             report["test_status"]["intro"] = "PASS"
             report["evidence"]["cinematic_advance_events"] = intro_log["cinematic_advances"]
         else:
+            report["test_status"]["intro"] = "FAIL"
             raise RuntimeError(
                 "Android full-screen notice/intro did not yield to game touch input; "
                 f"intro_finished={intro_log['intro_finished']}, "
                 f"advance_events={intro_log['cinematic_advances']}"
             )
 
-        # Wait for player physics telemetry only after the intro has restored controls.
+        # A pre-intro sample is not proof of resumed gameplay: require a NEW
+        # player physics sample emitted after the cinematic-finished marker.
+        player_samples_before_resume = len(intro_log["players"])
         ready = wait_for_marker(
-            lambda data: bool(data["joystick"]) and bool(data["players"]) and bool(data["cameras"]),
+            lambda data: (
+                bool(data["joystick"]) and bool(data["cameras"])
+                and len(data["players"]) > player_samples_before_resume
+            ),
             timeout_seconds=12,
         )
-        if not ready["joystick"] or not ready["players"] or not ready["cameras"]:
-            raise RuntimeError("Player physics/HUD/camera telemetry did not resume after the intro")
+        report["evidence"]["player_samples_before_intro_finish"] = player_samples_before_resume
+        report["evidence"]["player_samples_after_intro_finish"] = len(ready["players"])
+        resumed_samples = ready["players"][player_samples_before_resume:]
+        report["evidence"]["post_intro_player_physics_samples"] = resumed_samples[-8:]
+        if not ready["joystick"] or not ready["cameras"] or len(ready["players"]) <= player_samples_before_resume:
+            report["test_status"]["gameplay_ready"] = "FAIL"
+            raise RuntimeError(
+                "Intro marker appeared but player physics did not emit a fresh sample after it; "
+                f"before={player_samples_before_resume}, after={len(ready['players'])}, "
+                f"latest={ready['players'][-3:]}"
+            )
+        report["test_status"]["gameplay_ready"] = "PASS"
         if ready["renderer"] != "gl_compatibility":
             report["test_status"]["renderer"] = "FAIL"
             raise RuntimeError("Effective Android renderer changed or is no longer GL Compatibility")
