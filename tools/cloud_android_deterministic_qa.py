@@ -16,7 +16,7 @@ PLAYER_RE = re.compile(
     r"GTA_GHIBLI_QA_PLAYER input_x=(-?[0-9.]+) input_y=(-?[0-9.]+) "
     r"pos_x=(-?[0-9.]+) pos_y=(-?[0-9.]+) pos_z=(-?[0-9.]+)"
     r"(?: driving=(true|false) physics=(true|false)(?: source=([a-z_]+)"
-    r"(?: locked=(true|false) tick=(\d+))?)?)?"
+    r"(?: locked=(true|false) tick=(\d+)(?: release_buffer=(\d+))?)?)?"
 )
 CAMERA_RE = re.compile(
     r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
@@ -66,6 +66,7 @@ def parse_telemetry(log_text):
             "source": m.group(8),
             "locked": (m.group(9) == "true") if m.group(9) is not None else None,
             "physics_tick": int(m.group(10)) if m.group(10) is not None else None,
+            "release_buffer": int(m.group(11)) if m.group(11) is not None else None,
         }
         for m in PLAYER_RE.finditer(log_text)
     ]
@@ -447,7 +448,7 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
     # ticks even when the CI emulator renders slowly.
     adb("shell", "input", "swipe", start_x, start_y, end_x, end_y, 1600, timeout=15)
 
-    deadline = time.monotonic() + 3.0
+    deadline = time.monotonic() + 30.0
     after_log = parse_telemetry(read_logcat())
     new_samples = telemetry_samples_after(before_log, after_log, "players")
     matching = []
@@ -530,14 +531,23 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
     distance_along_expected = dx * world_x + dz * world_z
     total_distance = math.hypot(dx, dz)
 
-    # Verify that releasing the touch returns the game's movement vector to neutral.
-    time.sleep(0.5)
+    # Wait for the player to consume the short physics-tick buffer after
+    # Android touch-up, then verify a fresh neutral physics sample.
+    release_deadline = time.monotonic() + 45.0
     release_log = parse_telemetry(read_logcat())
     post_release_samples = telemetry_samples_after(after_log, release_log, "players")
     neutral_release_samples = [
         sample for sample in post_release_samples
         if abs(sample["input_x"]) < 0.12 and abs(sample["input_y"]) < 0.12
     ]
+    while not neutral_release_samples and time.monotonic() < release_deadline:
+        time.sleep(0.4)
+        release_log = parse_telemetry(read_logcat())
+        post_release_samples = telemetry_samples_after(after_log, release_log, "players")
+        neutral_release_samples = [
+            sample for sample in post_release_samples
+            if abs(sample["input_x"]) < 0.12 and abs(sample["input_y"]) < 0.12
+        ]
     released = bool(neutral_release_samples)
     passed = distance_along_expected >= 0.06 and total_distance >= 0.06 and released
     return {
@@ -552,6 +562,8 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
         "total_horizontal_distance": round(total_distance, 4),
         "released_after_swipe": released,
         "post_release_player_samples": post_release_samples[-8:],
+        "player_physics_tick": end_position.get("physics_tick"),
+        "release_buffer_remaining_at_last_direction_sample": matching[-1].get("release_buffer"),
         "before": str(before_path.name),
         "after": str(after_path.name),
         "measured_joystick_center_px": joystick_center,

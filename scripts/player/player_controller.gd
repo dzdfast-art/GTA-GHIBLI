@@ -14,6 +14,9 @@ var _mobile_movement_input := Vector2.ZERO
 var _mobile_movement_active := false
 var _movement_locked := false
 var _qa_physics_tick_count := 0
+const MOBILE_RELEASE_BUFFER_TICKS := 6
+var _mobile_release_pending := false
+var _mobile_release_ticks_remaining := 0
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var player_camera: Camera3D = get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
@@ -27,8 +30,7 @@ func _ready() -> void:
 func set_movement_locked(locked: bool) -> void:
 	_movement_locked = locked
 	if locked:
-		_mobile_movement_input = Vector2.ZERO
-		_mobile_movement_active = false
+		clear_mobile_movement_input()
 		velocity.x = 0.0
 		velocity.z = 0.0
 		for action in [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]:
@@ -40,6 +42,17 @@ func set_movement_locked(locked: bool) -> void:
 		)
 
 
+func clear_mobile_movement_input() -> void:
+	_mobile_movement_input = Vector2.ZERO
+	_mobile_movement_active = false
+	_mobile_release_pending = false
+	_mobile_release_ticks_remaining = 0
+
+
+func get_mobile_release_buffer_ticks() -> int:
+	return _mobile_release_ticks_remaining
+
+
 func is_movement_locked() -> bool:
 	return _movement_locked
 
@@ -49,12 +62,26 @@ func get_physics_tick_count() -> int:
 
 
 func set_mobile_movement_input(value: Vector2) -> void:
-	_mobile_movement_input = Vector2.ZERO if _movement_locked else value.limit_length(1.0)
-	_mobile_movement_active = not _movement_locked and _mobile_movement_input.length_squared() >= 0.0144
+	var next_input := Vector2.ZERO if _movement_locked else value.limit_length(1.0)
+	if _movement_locked:
+		clear_mobile_movement_input()
+	elif next_input.length_squared() >= 0.0144:
+		_mobile_movement_input = next_input
+		_mobile_movement_active = true
+		_mobile_release_pending = false
+		_mobile_release_ticks_remaining = MOBILE_RELEASE_BUFFER_TICKS
+	elif _mobile_movement_active:
+		# Keep the last analog direction until physics has consumed the touch.
+		# Android can deliver down/drag/up together after a long frame stall.
+		_mobile_release_pending = true
+		_mobile_release_ticks_remaining = MOBILE_RELEASE_BUFFER_TICKS
+	else:
+		clear_mobile_movement_input()
 	if OS.is_debug_build():
 		print(
-			"GTA_GHIBLI_QA_MOBILE_INPUT x=%.3f y=%.3f active=%s"
-			% [_mobile_movement_input.x, _mobile_movement_input.y, _mobile_movement_active]
+			"GTA_GHIBLI_QA_MOBILE_INPUT x=%.3f y=%.3f active=%s release_buffer=%d"
+			% [_mobile_movement_input.x, _mobile_movement_input.y,
+				_mobile_movement_active, _mobile_release_ticks_remaining]
 		)
 
 
@@ -112,19 +139,25 @@ func _physics_process(delta: float) -> void:
 		var target_angle: float = atan2(-move_direction.x, -move_direction.z)
 		rotation.y = lerp_angle(rotation.y, target_angle, clampf(turn_speed * delta, 0.0, 1.0))
 	move_and_slide()
+	if _mobile_release_pending:
+		_mobile_release_ticks_remaining -= 1
+		if _mobile_release_ticks_remaining <= 0:
+			clear_mobile_movement_input()
 
 
 func _log_qa_movement(delta: float) -> void:
 	if not OS.is_debug_build():
 		return
 	_qa_telemetry_elapsed += delta
-	if _qa_telemetry_elapsed < 0.25:
+	var input_vector := _get_movement_input()
+	# Record every active physics tick. Idle telemetry remains rate-limited.
+	if input_vector.length_squared() <= 0.0144 and _qa_telemetry_elapsed < 0.25:
 		return
 	_qa_telemetry_elapsed = 0.0
-	var input_vector := _get_movement_input()
 	print(
-		"GTA_GHIBLI_QA_PLAYER input_x=%.3f input_y=%.3f pos_x=%.3f pos_y=%.3f pos_z=%.3f driving=%s physics=%s source=%s"
+		"GTA_GHIBLI_QA_PLAYER input_x=%.3f input_y=%.3f pos_x=%.3f pos_y=%.3f pos_z=%.3f driving=%s physics=%s source=%s locked=%s tick=%d release_buffer=%d"
 		% [input_vector.x, input_vector.y, global_position.x, global_position.y,
 			global_position.z, is_driving, is_physics_processing(),
-			"mobile" if _mobile_movement_active else "inputmap"]
+			"mobile" if _mobile_movement_active else "inputmap",
+			_movement_locked, _qa_physics_tick_count, _mobile_release_ticks_remaining]
 	)

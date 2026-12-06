@@ -90,6 +90,14 @@ class AccessibilityNoticeTests(unittest.TestCase):
             [{"x": 4.0}, {"x": 5.0}],
         )
 
+    def test_player_telemetry_records_release_buffer_ticks(self):
+        telemetry = qa.parse_telemetry(
+            "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=-0.900 "
+            "pos_x=1.000 pos_y=0.950 pos_z=-2.000 driving=false physics=true "
+            "source=mobile locked=false tick=82 release_buffer=6\\n"
+        )
+        self.assertEqual(telemetry["players"][0]["release_buffer"], 6)
+
     def test_player_telemetry_records_physics_ticks_and_movement_lock(self):
         telemetry = qa.parse_telemetry(
             "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=0.000 "

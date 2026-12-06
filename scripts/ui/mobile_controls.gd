@@ -337,7 +337,11 @@ func _on_joystick_vector_changed(value: Vector2) -> void:
 
 func _clear_player_mobile_input() -> void:
 	var player := get_tree().get_first_node_in_group("player")
-	if player != null and player.has_method("set_mobile_movement_input"):
+	if player == null:
+		return
+	if player.has_method("clear_mobile_movement_input"):
+		player.call("clear_mobile_movement_input")
+	elif player.has_method("set_mobile_movement_input"):
 		player.call("set_mobile_movement_input", Vector2.ZERO)
 
 

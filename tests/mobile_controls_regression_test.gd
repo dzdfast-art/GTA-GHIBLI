@@ -122,8 +122,13 @@ func _run_mobile_controls_test() -> void:
 		if Input.is_action_pressed(direction["action"]):
 			_fail("Releasing joystick %s left its movement action stuck." % direction["name"])
 			return
+		if player.get_mobile_release_buffer_ticks() != 6:
+			_fail("Releasing joystick %s did not arm the six-tick movement safety buffer." % direction["name"])
+			return
+		for release_tick in range(6):
+			await physics_frame
 		if not player.get_mobile_movement_input().is_zero_approx():
-			_fail("Releasing joystick %s did not clear the direct player movement vector." % direction["name"])
+			_fail("The buffered joystick vector was not cleared after six physics ticks for %s." % direction["name"])
 			return
 		touch_index += 1
 
