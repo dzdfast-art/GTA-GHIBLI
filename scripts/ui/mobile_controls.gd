@@ -308,6 +308,13 @@ func _on_joystick_vector_changed(value: Vector2) -> void:
 	_set_action(&"ui_right", value.x > 0.12)
 	_set_action(&"ui_up", value.y < -0.12)
 	_set_action(&"ui_down", value.y > 0.12)
+	if OS.is_debug_build():
+		print(
+			"GTA_GHIBLI_QA_JOYSTICK_ACTIONS x=%.3f y=%.3f up=%s down=%s left=%s right=%s"
+			% [value.x, value.y, Input.is_action_pressed("ui_up"),
+				Input.is_action_pressed("ui_down"), Input.is_action_pressed("ui_left"),
+				Input.is_action_pressed("ui_right")]
+		)
 
 
 func _on_brake_down() -> void:
