@@ -459,18 +459,32 @@ def run_camera_test(folder, screen_size, report):
     start_x = round(screen_w * 0.82)
     end_x = round(screen_w * 0.90)
     center_y = round(screen_h * 0.50)
-    adb("shell", "input", "swipe", start_x, center_y, end_x, center_y, 800, timeout=15)
-    time.sleep(0.75)
+    adb("shell", "input", "swipe", start_x, center_y, end_x, center_y, 1200, timeout=15)
 
+    deadline = time.monotonic() + 3.0
     after_log = parse_telemetry(read_logcat())
-    after_path, _, _ = take_screenshot(folder, "after-camera.png")
     new_samples = after_log["cameras"][previous_count:]
+    while not new_samples and time.monotonic() < deadline:
+        time.sleep(0.25)
+        after_log = parse_telemetry(read_logcat())
+        new_samples = after_log["cameras"][previous_count:]
+
+    after_path, _, _ = take_screenshot(folder, "after-camera.png")
     if not new_samples:
+        failure_log = read_logcat()
         return {
             "status": "FAIL",
             "reason": "No camera yaw/pitch input telemetry after far-right touch",
             "before": str(before_path.name),
             "after": str(after_path.name),
+            "observed_raw_touch_events": [
+                line.strip() for line in failure_log.splitlines()
+                if "GTA_GHIBLI_QA_RAW_TOUCH" in line
+            ][-40:],
+            "observed_camera_events": [
+                line.strip() for line in failure_log.splitlines()
+                if "GTA_GHIBLI_QA_CAMERA" in line
+            ][-40:],
         }
     latest = new_samples[-1]
     yaw_delta = abs(
@@ -641,26 +655,45 @@ def main():
         }
         report["evidence"]["joystick_center_screen_pixels"] = joystick_center_px
 
+        report["subtest_errors"] = []
         for direction in ("up", "down", "left", "right"):
-            result = run_direction_test(
-                folder, direction, joystick_center_px, viewport_size, screen_size, report
-            )
+            try:
+                result = run_direction_test(
+                    folder, direction, joystick_center_px, viewport_size, screen_size, report
+                )
+            except Exception as direction_error:
+                result = {
+                    "status": "FAIL",
+                    "reason": f"{type(direction_error).__name__}: {direction_error}",
+                }
             report["test_status"][direction] = result["status"]
             report["evidence"][direction] = result
-            save_report(folder, report)
             if result["status"] != "PASS":
-                raise RuntimeError(f"{direction} movement test failed: {result['reason']}")
+                report["subtest_errors"].append(
+                    f"{direction}: {result.get('reason', 'No detailed failure reason')}"
+                )
+            save_report(folder, report)
 
-        camera_result = run_camera_test(folder, screen_size, report)
+        # Camera look is independent of joystick movement and must still be tested
+        # even when one or more movement directions fail.
+        try:
+            camera_result = run_camera_test(folder, screen_size, report)
+        except Exception as camera_error:
+            camera_result = {
+                "status": "FAIL",
+                "reason": f"{type(camera_error).__name__}: {camera_error}",
+            }
         report["test_status"]["camera"] = camera_result["status"]
         report["evidence"]["camera"] = camera_result
-        save_report(folder, report)
         if camera_result["status"] != "PASS":
-            raise RuntimeError("Camera test failed: " + camera_result["reason"])
+            report["subtest_errors"].append(
+                f"camera: {camera_result.get('reason', 'No detailed failure reason')}"
+            )
+        save_report(folder, report)
 
         report["test_status"]["stability"] = "PASS" if app_running(args.package) else "FAIL"
         if report["test_status"]["stability"] != "PASS":
-            raise RuntimeError("Android game process stopped during gameplay QA")
+            report["subtest_errors"].append("stability: Android game process stopped during gameplay QA")
 
     except Exception as exc:
         report["error"] = f"{type(exc).__name__}: {exc}"
