@@ -186,6 +186,11 @@ jobs:
             app_id="$("$ANALYZER" manifest application-id "$apk")"
             printf "package: name='%s'\n" "$app_id" > "cloud-branch-$arch-badging.txt"
             "$ANALYZER" manifest permissions "$apk" > "cloud-branch-$arch-permissions.txt"
+            "$ANALYZER" manifest print "$apk" > "cloud-branch-$arch-manifest.xml"
+            if grep -Eiq 'android[.]hardware[.]vulkan' "cloud-branch-$arch-manifest.xml"; then
+              echo "::error::Vulkan feature leaked into a GL Compatibility Android build."
+              exit 1
+            fi
           done
           grep -Fq "package: name='$PACKAGE_NAME'" cloud-branch-arm64-badging.txt
           grep -Fq "package: name='$PACKAGE_NAME'" cloud-branch-x86_64-badging.txt
@@ -249,10 +254,12 @@ jobs:
             cp cloud-branch-arm64-size.txt cloud-android-evidence/
             cp cloud-branch-arm64-badging.txt cloud-android-evidence/
             cp cloud-branch-arm64-permissions.txt cloud-android-evidence/
+            cp cloud-branch-arm64-manifest.xml cloud-android-evidence/
             cp cloud-branch-x86_64-sha256.txt cloud-android-evidence/
             cp cloud-branch-x86_64-size.txt cloud-android-evidence/
             cp cloud-branch-x86_64-badging.txt cloud-android-evidence/
             cp cloud-branch-x86_64-permissions.txt cloud-android-evidence/
+            cp cloud-branch-x86_64-manifest.xml cloud-android-evidence/
             set +e
             python3 tools/cloud_android_deterministic_qa.py --package "$PACKAGE_NAME" --output cloud-android-evidence
             deterministic_exit=$?
@@ -290,7 +297,9 @@ jobs:
             build/GTA-GHIBLI-branch-arm64.apk
             build/GTA-GHIBLI-branch-x86_64.apk
             cloud-branch-arm64-*.txt
+            cloud-branch-arm64-manifest.xml
             cloud-branch-x86_64-*.txt
+            cloud-branch-x86_64-manifest.xml
           if-no-files-found: warn
           retention-days: 14
 
