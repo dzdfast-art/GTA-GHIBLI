@@ -201,7 +201,8 @@ def parse_runtime_telemetry(log_text):
         r"(?: release_buffer=(\d+))?"
     )
     camera_pattern = re.compile(
-        r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
+        r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) "
+        r"source=([a-z]+) event_id=(\d+)"
     )
     joystick_pattern = re.compile(
         r"GTA_GHIBLI_QA_JOYSTICK center_x=([0-9.]+) center_y=([0-9.]+) "
@@ -224,7 +225,12 @@ def parse_runtime_telemetry(log_text):
         for m in player_pattern.finditer(log_text)
     ]
     cameras = [
-        {"yaw": float(m.group(1)), "pitch": float(m.group(2)), "source": m.group(3)}
+        {
+            "yaw": float(m.group(1)),
+            "pitch": float(m.group(2)),
+            "source": m.group(3),
+            "event_id": int(m.group(4)),
+        }
         for m in camera_pattern.finditer(log_text)
     ]
     joystick_match = None
@@ -316,6 +322,26 @@ def telemetry_samples_after(previous_samples, current_samples):
     return new_samples
 
 
+def camera_samples_after_event_id(baseline_samples, current_samples):
+    """Select camera records newer than the baseline event, independent of logcat rotation."""
+    event_ids = [
+        int(sample["event_id"])
+        for sample in (baseline_samples or [])
+        if sample.get("event_id") is not None
+    ]
+    if not event_ids:
+        # Backward-compatible fallback for old synthetic fixtures/logs. Current
+        # Android builds always emit event_id, so production verification uses
+        # the sequence-based path above.
+        return telemetry_samples_after(baseline_samples, current_samples)
+    baseline_event_id = max(event_ids)
+    return [
+        sample for sample in (current_samples or [])
+        if sample.get("event_id") is not None
+        and int(sample["event_id"]) > baseline_event_id
+    ]
+
+
 def verify_pass_claim(test_name, previous_step, runtime, screen_width, screen_height, cinematic_done, app_running):
     """Accept a control only when its exact preceding gesture has matching Android/Godot telemetry."""
     if test_name == "intro":
@@ -398,7 +424,9 @@ def verify_pass_claim(test_name, previous_step, runtime, screen_width, screen_he
         # Compare only camera events appended after this gesture's own snapshot;
         # old source=input events from earlier tests must never verify a retry.
         baseline_cameras = previous_step.get("camera_baseline_samples", [])
-        new_camera_samples = telemetry_samples_after(baseline_cameras, current_cameras)
+        new_camera_samples = camera_samples_after_event_id(
+            baseline_cameras, current_cameras
+        )
         changed_samples = []
         for sample in new_camera_samples:
             if sample.get("source") != "input":
