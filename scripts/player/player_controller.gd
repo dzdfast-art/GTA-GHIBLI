@@ -9,6 +9,7 @@ extends CharacterBody3D
 
 var is_driving := false
 var _jump_was_pressed := false
+var _qa_telemetry_elapsed := 0.0
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var player_camera: Camera3D = get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
@@ -56,3 +57,18 @@ func _physics_process(delta: float) -> void:
 		var target_angle: float = atan2(-move_direction.x, -move_direction.z)
 		rotation.y = lerp_angle(rotation.y, target_angle, clampf(turn_speed * delta, 0.0, 1.0))
 	move_and_slide()
+	_log_qa_movement(delta)
+
+
+func _log_qa_movement(delta: float) -> void:
+	if not OS.is_debug_build():
+		return
+	_qa_telemetry_elapsed += delta
+	if _qa_telemetry_elapsed < 0.25:
+		return
+	_qa_telemetry_elapsed = 0.0
+	var input_vector := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	print(
+		"GTA_GHIBLI_QA_PLAYER input_x=%.3f input_y=%.3f pos_x=%.3f pos_y=%.3f pos_z=%.3f"
+		% [input_vector.x, input_vector.y, global_position.x, global_position.y, global_position.z]
+	)
