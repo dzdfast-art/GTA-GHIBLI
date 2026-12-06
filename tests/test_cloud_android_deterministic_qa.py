@@ -97,6 +97,25 @@ class AccessibilityNoticeTests(unittest.TestCase):
             [960, 540],
         )
 
+class JoystickDiagnosticsTests(unittest.TestCase):
+    def test_parser_collects_received_touch_and_vector_action_trace(self):
+        telemetry = qa.parse_telemetry(
+            "GTA_GHIBLI_QA_JOYSTICK_EVENT kind=down index=0 "
+            "screen_x=375.00 screen_y=915.00 local_x=88.00 local_y=88.00 "
+            "width=176.00 height=176.00 inside=true\\n"
+            "GTA_GHIBLI_QA_JOYSTICK_EVENT kind=drag index=0 "
+            "screen_x=375.00 screen_y=818.00 local_x=88.00 local_y=23.00 "
+            "vector_x=0.000 vector_y=-1.000\\n"
+            "GTA_GHIBLI_QA_JOYSTICK_ACTIONS x=0.000 y=-1.000 "
+            "up=true down=false left=false right=false\\n"
+        )
+        self.assertEqual(len(telemetry["joystick_touch_events"]), 2)
+        self.assertIn("inside=true", telemetry["joystick_touch_events"][0])
+        self.assertIn("vector_y=-1.000", telemetry["joystick_touch_events"][1])
+        self.assertEqual(len(telemetry["joystick_action_events"]), 1)
+        self.assertIn("up=true", telemetry["joystick_action_events"][0])
+
+
 class GameplayMathTests(unittest.TestCase):
     def test_world_direction_respects_camera_yaw(self):
         forward_x, forward_z = qa.expected_world_direction(0.0, 0.0, -1.0)
