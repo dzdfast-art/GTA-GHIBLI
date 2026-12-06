@@ -158,8 +158,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed and not event.canceled:
 		print("GTA_GHIBLI_CINEMATIC_ADVANCE index=", _index + 1)
 		_advance()
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER]:
 		_advance()
+		get_viewport().set_input_as_handled()
 
 
 func _advance() -> void:
