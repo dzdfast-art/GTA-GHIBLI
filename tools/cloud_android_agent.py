@@ -75,6 +75,88 @@ def normalized_to_pixel(value, extent):
     return round(num(value, 0, 1000, 500) * (extent - 1) / 1000)
 
 
+def screenshot_change_fraction(previous_png, current_png):
+    """Return the fraction of downsampled pixels that visibly changed."""
+    from PIL import Image, ImageChops
+
+    with Image.open(io.BytesIO(previous_png)) as previous_image:
+        previous = previous_image.convert("RGB").resize((320, 180), Image.Resampling.BILINEAR)
+    with Image.open(io.BytesIO(current_png)) as current_image:
+        current = current_image.convert("RGB").resize((320, 180), Image.Resampling.BILINEAR)
+    difference = ImageChops.difference(previous, current).convert("L")
+    histogram = difference.histogram()
+    changed_pixels = sum(histogram[17:])
+    return changed_pixels / float(320 * 180)
+
+
+def classify_swipe(applied_action, screen_width):
+    """Classify a touch gesture using the game camera's 72% right-side capture boundary."""
+    if not isinstance(applied_action, dict) or applied_action.get("kind") != "swipe":
+        return None
+    start = applied_action.get("from_px")
+    end = applied_action.get("to_px")
+    if not isinstance(start, list) or not isinstance(end, list) or len(start) != 2 or len(end) != 2:
+        return None
+    x1, y1 = int(start[0]), int(start[1])
+    x2, y2 = int(end[0]), int(end[1])
+    dx, dy = x2 - x1, y2 - y1
+    if x1 >= round(screen_width * 0.72) and abs(dx) + abs(dy) >= 24:
+        return "camera"
+    if abs(dx) >= abs(dy) and abs(dx) >= 24:
+        return "right" if dx > 0 else "left"
+    if abs(dy) > abs(dx) and abs(dy) >= 24:
+        return "down" if dy > 0 else "up"
+    return None
+
+
+def cinematic_finished():
+    """Read the explicit marker printed when the intro restores player physics."""
+    try:
+        p = subprocess.run(
+            [ADB, "logcat", "-d", "-v", "raw"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        return "GTA_GHIBLI_CINEMATIC_FINISHED" in (p.stdout + p.stderr)
+    except (subprocess.SubprocessError, OSError):
+        return False
+
+
+def app_is_running(package):
+    try:
+        p = subprocess.run(
+            [ADB, "shell", "pidof", package],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return p.returncode == 0 and bool(p.stdout.strip())
+    except (subprocess.SubprocessError, OSError):
+        return False
+
+
+def verify_pass_claim(test_name, previous_step, visual_change, screen_width, cinematic_done, app_running):
+    """Reject model PASS claims unless the matching gesture and visible result are proven."""
+    if test_name == "intro":
+        return cinematic_done, "Cinematic finish marker present" if cinematic_done else "Intro completion marker is absent"
+    if test_name == "stability":
+        return app_running, "Android app process is running" if app_running else "Android app process is not running"
+    if previous_step is None:
+        return False, "No preceding action exists to support this PASS claim"
+
+    direction = classify_swipe(previous_step.get("applied_action", {}), screen_width)
+    if test_name in DIRECTION_TESTS and direction != test_name:
+        return False, f"Last gesture was {direction!r}, not {test_name!r}"
+    if test_name == "camera" and direction != "camera":
+        return False, "Camera swipe did not start in the far-right 28% capture zone"
+    if test_name in DIRECTION_TESTS or test_name == "camera":
+        if visual_change < MIN_VISUAL_CHANGE_FRACTION:
+            return False, f"Only {visual_change:.4%} of screenshot pixels changed; required {MIN_VISUAL_CHANGE_FRACTION:.4%}"
+        return True, f"Matching gesture with {visual_change:.4%} screenshot change"
+    return False, "No independent verifier exists for this test"
+
+
 def snap(folder, n):
     p = folder / f"screen-{n:03d}.png"
     adb("shell", "screencap", "-p", "/sdcard/agent-screen.png")
