@@ -2,12 +2,16 @@
 
 ## Authoritative platform decision
 
-The current delivery target is **a standalone Godot 4.7 Web game**. The user explicitly changed the immediate target to a Web version and said not to depend on a phone. Therefore:
-- Do not require or request a physical phone.
-- Do not use APK size, Android export, Android permissions, Android installation, touch feel, phone RAM, phone FPS or phone temperature as Web acceptance gates.
-- Keep the Web experience playable by keyboard and mouse.
-- Browser-based touch support may be considered later, but no physical-device test is required.
-- Do not deploy publicly or create a public download URL without a separate explicit instruction.
+The authoritative delivery target is **a complete, standalone Godot 4.7 browser game**. The user has replaced the Infinix/physical-phone acceptance requirement with the Web Edition. The finished game must be playable in a desktop or mobile browser, with no native APK required.
+
+- Do not require, request or gate acceptance on a physical Infinix or another physical phone. Android APK export, installation, phone RAM/FPS/temperature and native touch feel are out of scope for this Web-first delivery.
+- The browser game must support keyboard + mouse on desktop and responsive touch controls on mobile browsers. Touch support is a product requirement, even though physical-device testing is not an acceptance gate.
+- The finished single-player game must not depend on cloud gaming, a remote game server, a hosted database, online accounts, cloud saves, multiplayer servers, external asset CDNs, remote gameplay APIs, ads, analytics SDKs, paid APIs or subscription services.
+- Gameplay assets, code, sound and world data must be bundled with the Web delivery. Saving must be local to the browser/device; no cloud synchronization is required.
+- The user must be able to complete an initial local package transfer/cache step, then launch and play offline. Prefer a PWA/service-worker cache for repeat launches after the first successful load. Browser storage may be evicted, so provide a way to retain/reinstall the original local package and never claim that browser cache is permanent.
+- Godot Web exports must be served from a valid HTTP(S) or localhost origin; opening the export directly with `file://` is not an accepted launch method. A localhost static file server is a local delivery mechanism, not a cloud backend. Explain the one-time setup honestly; do not imply that a browser can execute a multi-file WebAssembly export from an arbitrary ZIP without serving it.
+- Build and browser QA may use the repository's CI runner as a developer verification tool, but the game itself must not call or depend on CI, GitHub, a cloud runner or any remote service at runtime. No paid CI/browser-testing subscription is required.
+- Do not deploy publicly, publish a hosted play URL or retain game-build artifacts in cloud storage without a separate explicit instruction.
 
 ## Clean-start rule
 
@@ -202,3 +206,21 @@ This is a GTA GHIBLI proposal, not a claim about Rockstar's internal tools.
 Every system follows the status vocabulary used in `docs/WEB_EDITION_STATUS.md`. A feature is `TESTED` only after a repeatable automated or documented manual test. The first browser gate remains Chromium/WebGL2; Firefox and Safari are separate unverified gates until runners and actual jobs exist. A green foundation CI run never means that the full open world, every feature, final art, complete character census or complete historical encyclopedia is finished.
 
 The long-term target for the Web package is real, unique, useful content approaching the requested 4 GB milestone. Track source bytes, uncompressed Web export bytes, and compressed package bytes separately. No duplicate or filler data. Large packages require staged/streamed loading and measured browser compatibility; do not claim 4 GB reached until actual authored content and export measurements prove it.
+
+
+## User-approved browser-only and offline-first decision — 2026-12-06
+
+This decision supersedes any older Android/physical-phone test expectation for the Web Edition:
+
+1. **Primary and only required game delivery:** a complete single-player browser game built with Godot 4.7 WebAssembly and WebGL 2. No Android APK is required for acceptance.
+2. **Browser input:** desktop keyboard/mouse and mobile-browser touch controls are both required. Responsive layout must cover narrow portrait and landscape screens. Automated browser device emulation and pointer/touch-event tests replace the physical Infinix test gate.
+3. **No paid services or subscriptions:** no paid API, game hosting plan, cloud gaming service, third-party analytics, ads, remote save service or subscription may be required to play.
+4. **No cloud gameplay dependency:** no remote game server, login, account, multiplayer backend, remote asset request or hosted database. The shipped game must be self-contained for single-player use.
+5. **Offline use:** after the user has the complete package locally and completes the local-origin/PWA installation step, the game must load and remain playable without an internet connection. Enable and test the PWA/service-worker offline cache; provide a local package fallback because browser-managed cache can be cleared by the browser.
+6. **Local launch rule:** browser security requires the exported Web files to be served from HTTP(S) or localhost, not opened as a raw `file://` page. A local static server on the player's own device is acceptable and is not a cloud service. The first transfer of the package is distinct from runtime: explain that files must first be downloaded/copied to the device.
+7. **Privacy and network gate:** automated browser tests must fail if game runtime requests any non-local host. Save data stays in browser-local storage/IndexedDB; when storage is blocked, the UI must clearly disclose session-only saving.
+8. **No public deployment by default:** no GitHub Pages, public static host, remote build artifact, Vercel or other hosted game URL unless the user separately authorizes it.
+9. **Definition of complete:** completion requires the approved world, story/campaign, missions, vehicles, player/camera, NPC/traffic/police, combat where scoped, map/GPS, time/weather, complete UI, original audio and Arabic localization to be implemented and tested in the browser. The current blockout foundation is not a complete game.
+10. **Acceptance evidence:** Godot Web export, PWA registration, offline reload after first cache, no external runtime requests, local save/reload, desktop controls, touch emulation, viewport sizes, browser runtime error checks and repeatable gameplay tests. Chromium is the first required browser; Firefox and Safari remain separate compatibility gates until tested.
+
+The browser platform has real constraints: Godot 4 Web requires WebAssembly and WebGL 2, and the single-threaded export is preferred for broad compatibility. PWA offline use begins only after the first successful load and the browser can evict cached data. Therefore this requirement means **no internet or cloud service is required during subsequent gameplay**, not that the browser can execute a raw export ZIP without a local origin or initial file transfer.
