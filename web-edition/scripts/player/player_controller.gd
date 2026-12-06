@@ -295,10 +295,13 @@ func _create_character() -> void:
 func _create_camera() -> void:
 	_camera_pivot = Node3D.new()
 	_camera_pivot.name = "CameraPivot"
-	_camera_pivot.top_level = true
-	_camera_pivot.global_position = global_position + Vector3(0.0, 1.55, 0.0)
+	_camera_pivot.position = Vector3(0.0, 1.55, 0.0)
 	_camera_pivot.rotation.x = -0.16
 	add_child(_camera_pivot)
+	# Set top_level only after the pivot enters the scene tree. This avoids
+	# querying global_position/global_transform before it has a world transform.
+	_camera_pivot.top_level = true
+	_camera_pivot.global_position = global_position + Vector3(0.0, 1.55, 0.0)
 
 	_spring_arm = SpringArm3D.new()
 	_spring_arm.spring_length = 6.5
