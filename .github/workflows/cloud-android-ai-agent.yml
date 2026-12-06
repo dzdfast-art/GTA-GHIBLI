@@ -52,8 +52,8 @@ jobs:
           unzip -t "$RUNNER_TEMP/game-under-test.apk" >/dev/null
           actual_sha256="$(sha256sum "$RUNNER_TEMP/game-under-test.apk" | awk '{print $1}')"
           actual_bytes="$(stat -c '%s' "$RUNNER_TEMP/game-under-test.apk")"
-          printf '%s  %s\\n' "$actual_sha256" "$RUNNER_TEMP/game-under-test.apk" | tee "$RUNNER_TEMP/apk-sha256.txt"
-          printf 'APK_BYTES=%s\\n' "$actual_bytes" | tee "$RUNNER_TEMP/apk-size.txt"
+          printf '%s  %s\n' "$actual_sha256" "$RUNNER_TEMP/game-under-test.apk" | tee "$RUNNER_TEMP/apk-sha256.txt"
+          printf 'APK_BYTES=%s\n' "$actual_bytes" | tee "$RUNNER_TEMP/apk-size.txt"
           test "$actual_sha256" = "$EXPECTED_APK_SHA256" || { echo "::error::APK SHA-256 mismatch"; exit 1; }
           test "$actual_bytes" = "$EXPECTED_APK_BYTES" || { echo "::error::APK byte-size mismatch"; exit 1; }
 
