@@ -404,13 +404,38 @@ def main():
             path, png = snap(folder, step_number)
             screen_width, screen_height = png_dimensions(png)
             visual_change = screenshot_change_fraction(previous_png, png) if previous_png else 0.0
-            intro_done = cinematic_finished()
+            runtime = read_runtime_telemetry()
+            intro_done = bool(runtime.get("cinematic_finished"))
             running = app_is_running(args.package)
             previous_step = report["steps"][-1] if report["steps"] else None
+            joystick = runtime.get("joystick")
+            joystick_center_px = None
+            joystick_instruction = "Joystick coordinates have not been reported yet; do not attempt movement until the HUD marker appears."
+            if joystick:
+                norm = joystick["center_norm"]
+                joystick_center_px = [
+                    round(norm[0] * screen_width / 1000.0),
+                    round(norm[1] * screen_height / 1000.0),
+                ]
+                center_x, center_y = round(norm[0]), round(norm[1])
+                joystick_instruction = (
+                    f"Exact joystick center is normalized ({center_x},{center_y}). "
+                    f"Test UP from ({center_x},{center_y}) to ({center_x},{center_y - 90}); "
+                    f"DOWN to ({center_x},{center_y + 90}); "
+                    f"LEFT to ({center_x - 90},{center_y}); "
+                    f"RIGHT to ({center_x + 90},{center_y}). "
+                    "Use only one gesture per step and release before the next direction."
+                )
+            player_samples = runtime.get("player_samples", [])
+            camera_samples = runtime.get("camera_samples", [])
+            latest_player = player_samples[-1] if player_samples else None
+            latest_camera = camera_samples[-1] if camera_samples else None
             controller_state = (
-                f"Controller verification: cinematic_finished={intro_done}; "
-                f"app_process_running={running}; visible_pixel_change={visual_change:.4%}. "
-                "Camera input capture requires a starting x coordinate in the far-right 28% of the full screen."
+                f"Controller evidence: cinematic_finished={intro_done}; app_process_running={running}; "
+                f"visual_pixel_change={visual_change:.4%}; player_telemetry_samples={len(player_samples)}; "
+                f"camera_telemetry_samples={len(camera_samples)}. "
+                + joystick_instruction
+                + " Camera look requires a new touch starting at x>=720 normalized, preferably (820,500)->(940,500)."
             )
             history = json.dumps(report["steps"][-4:], ensure_ascii=False)
             decision = ask(
@@ -435,6 +460,12 @@ def main():
                 "visual_change_fraction_since_previous_action": visual_change,
                 "cinematic_finished_marker": intro_done,
                 "app_process_running": running,
+                "player_sample_count": len(player_samples),
+                "player_position": [latest_player["x"], latest_player["z"]] if latest_player else None,
+                "camera_sample_count": len(camera_samples),
+                "camera_yaw": latest_camera["yaw"] if latest_camera else None,
+                "camera_pitch": latest_camera["pitch"] if latest_camera else None,
+                "joystick_center_px": joystick_center_px,
                 "evidence_gate_rejections": [],
             }
             report["steps"].append(entry)
@@ -449,7 +480,7 @@ def main():
                             report["test_status"][name] = "NOT_VERIFIABLE"
                     elif value == "PASS" and report["test_status"][name] != "PASS":
                         verified, reason = verify_pass_claim(
-                            name, previous_step, visual_change, screen_width, intro_done, running
+                            name, previous_step, runtime, screen_width, screen_height, intro_done, running
                         )
                         if verified:
                             report["test_status"][name] = "PASS"
@@ -469,6 +500,9 @@ def main():
                 "cinematic_finished": intro_done,
                 "app_process_running": running,
                 "visual_change_fraction": visual_change,
+                "player_telemetry_samples": len(player_samples),
+                "camera_telemetry_samples": len(camera_samples),
+                "joystick_center_normalized": joystick["center_norm"] if joystick else None,
             }
             should_continue, applied_action = act(decision, screen_width, screen_height)
             entry["applied_action"] = applied_action
