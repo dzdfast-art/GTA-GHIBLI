@@ -102,6 +102,10 @@ def parse_telemetry(log_text):
             line.strip() for line in log_text.splitlines()
             if "GTA_GHIBLI_QA_JOYSTICK_ACTIONS" in line
         ][-40:],
+        "raw_screen_events": [
+            line.strip() for line in log_text.splitlines()
+            if "GTA_GHIBLI_QA_RAW_TOUCH" in line
+        ][-80:],
     }
 
 
@@ -360,10 +364,15 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
             line.strip() for line in read_logcat().splitlines()
             if "GTA_GHIBLI_QA_JOYSTICK_EVENT" in line
         ][-40:]
+        failure_log = read_logcat()
         action_events = [
-            line.strip() for line in read_logcat().splitlines()
+            line.strip() for line in failure_log.splitlines()
             if "GTA_GHIBLI_QA_JOYSTICK_ACTIONS" in line
         ][-40:]
+        raw_screen_events = [
+            line.strip() for line in failure_log.splitlines()
+            if "GTA_GHIBLI_QA_RAW_TOUCH" in line
+        ][-80:]
         return {
             "status": "FAIL",
             "reason": f"No runtime joystick telemetry matched the {direction} input",
@@ -372,6 +381,7 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
             "new_player_samples": len(new_samples),
             "observed_joystick_touch_events": joystick_events,
             "observed_joystick_action_events": action_events,
+            "observed_raw_screen_events": raw_screen_events,
             "measured_joystick_center_px": joystick_center,
             "swipe_start_px": [start_x, start_y],
             "swipe_end_px": [end_x, end_y],
