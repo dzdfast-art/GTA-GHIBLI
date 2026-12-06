@@ -1,6 +1,29 @@
 extends CanvasLayer
 class_name GhibliWebHUD
 
+class TouchControlsOverlay extends Control:
+	func _draw() -> void:
+		if size.x >= 900.0:
+			return
+		var font := get_theme_default_font()
+		var joystick_center := Vector2(86.0, size.y - 112.0)
+		draw_circle(joystick_center, 58.0, Color(0.02, 0.04, 0.06, 0.28))
+		draw_arc(joystick_center, 58.0, 0.0, TAU, 48, Color(0.88, 0.82, 0.66, 0.62), 2.0)
+		draw_circle(joystick_center, 22.0, Color(0.78, 0.82, 0.86, 0.28))
+		draw_arc(joystick_center, 22.0, 0.0, TAU, 32, Color(0.92, 0.92, 0.86, 0.72), 1.5)
+		draw_string(font, joystick_center + Vector2(-25.0, 76.0), "MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, Color(0.95, 0.94, 0.88, 0.9))
+
+		var use_center := Vector2(size.x - 74.0, size.y - 250.0)
+		var jump_center := Vector2(size.x - 74.0, size.y - 118.0)
+		draw_circle(use_center, 37.0, Color(0.02, 0.04, 0.06, 0.34))
+		draw_arc(use_center, 37.0, 0.0, TAU, 40, Color(0.88, 0.82, 0.66, 0.70), 2.0)
+		draw_string(font, use_center + Vector2(-20.0, 5.0), "USE", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, Color(0.98, 0.95, 0.86, 0.95))
+		draw_circle(jump_center, 37.0, Color(0.02, 0.04, 0.06, 0.34))
+		draw_arc(jump_center, 37.0, 0.0, TAU, 40, Color(0.88, 0.82, 0.66, 0.70), 2.0)
+		draw_string(font, jump_center + Vector2(-23.0, 5.0), "JUMP", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, Color(0.98, 0.95, 0.86, 0.95))
+		draw_string(font, Vector2(size.x * 0.52, size.y - 58.0), "DRAG TO LOOK", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, Color(0.98, 0.95, 0.86, 0.70))
+
+
 class MinimapCanvas extends Control:
 	var player_world_position := Vector3(-114.0, 0.0, 0.0)
 	var player_heading: float = 0.0
@@ -168,6 +191,12 @@ func _ready() -> void:
 	_map_panel.offset_bottom = 175.0
 	_map_panel.visible = false
 	root.add_child(_map_panel)
+
+	var touch_overlay := TouchControlsOverlay.new()
+	touch_overlay.name = "TouchControlsOverlay"
+	touch_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	touch_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(touch_overlay)
 
 	var map_column := VBoxContainer.new()
 	_map_panel.add_child(map_column)
