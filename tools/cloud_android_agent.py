@@ -41,7 +41,7 @@ If intro prompt does not advance after two careful taps, mark it NOT_VERIFIABLE 
 If black/loading, wait. If frozen/crashed, at most one safe relaunch is permitted.
 Only use PASS, FAIL, NOT_VERIFIABLE. Never claim PASS without comparing screenshots and citing visible evidence in observations.
 Choose exactly one action: tap, swipe, wait, press_back, stop.
-IMPORTANT: coordinates x/y are normalized integers from 0 to 1000 across the CURRENT FULL SCREENSHOT, not pixels. (0,0) is top-left and (1000,1000) is bottom-right. This controller converts them to the screenshot's real pixel dimensions before sending touch input.
+IMPORTANT: coordinates x/y are normalized values (integers or decimals) from 0 to 1000 across the CURRENT FULL SCREENSHOT, not pixels. (0,0) is top-left and (1000,1000) is bottom-right. Preserve supplied decimal coordinates; the controller converts them to physical screenshot pixels before sending touch input.
 Swipe duration 700..1200ms. Wait 1..8 seconds.
 Return only JSON:
 {"action":"tap|swipe|wait|press_back|stop","x":0,"y":0,"x2":0,"y2":0,"duration_ms":500,"seconds":2,"reason":"...","observations":"...","test_status":{"intro":"NOT_VERIFIABLE","up":"NOT_VERIFIABLE","down":"NOT_VERIFIABLE","left":"NOT_VERIFIABLE","right":"NOT_VERIFIABLE","camera":"NOT_VERIFIABLE","stability":"NOT_VERIFIABLE"},"final_report":"..."}
@@ -76,6 +76,8 @@ def normalized_to_pixel(value, extent):
     try:
         normalized = float(value)
     except (TypeError, ValueError):
+        normalized = 500.0
+    if not math.isfinite(normalized):
         normalized = 500.0
     normalized = max(0.0, min(1000.0, normalized))
     return round(normalized * (extent - 1) / 1000)
