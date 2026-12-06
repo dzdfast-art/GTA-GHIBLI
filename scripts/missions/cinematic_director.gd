@@ -193,7 +193,6 @@ func _advance() -> void:
 
 func _finish() -> void:
 	_active = false
-	print("GTA_GHIBLI_CINEMATIC_FINISHED")
 	if _camera_tween != null and _camera_tween.is_running():
 		_camera_tween.kill()
 
@@ -204,6 +203,9 @@ func _finish() -> void:
 		_cinematic_camera.current = true
 	if _player != null and is_instance_valid(_player):
 		_player.set_physics_process(_player_physics_was_enabled)
+
+	# Emit only after camera and player-control restoration has completed.
+	print("GTA_GHIBLI_CINEMATIC_FINISHED")
 	var tween := create_tween()
 	tween.set_parallel(true)
 	for control in [_top_bar, _bottom_bar, _chapter, _title, _subtitle, _hint]:
