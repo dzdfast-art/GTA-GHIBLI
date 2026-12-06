@@ -66,6 +66,37 @@ The two-finger test uses Chromium's CDP touch-event emulation. This proves the b
 
 An earlier PWA/offline smoke attempt on another branch failed at offline page reload with `net::ERR_FAILED`. That result is a failure, not a pass, and is not concealed by this 28-check runner. PWA/offline caching must be fixed and verified as a separate acceptance gate before claiming offline delivery.
 
-## Latest run ledger
+## Latest verified run — region traversal repair
 
-No Browser Game Loop 28 run is recorded for this branch until the workflow triggered by this implementation finishes. The earlier run `47710934392` is **FAILED** during the prior PWA offline-reload smoke test; its successful import/export stages do not certify this new test harness.
+**Browser Game Loop result:** PASS  
+**GitHub Actions run:** [#47713759594](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/47713759594)  
+**Tested code commit:** `03fb7b60a91185439225e9bbfa25ed076449aa7d`  
+**Run outcome:** 27 `PASS`, 1 `NOT_VERIFIABLE`, 0 `FAIL`.
+
+### Failed check #22 — repaired and verified
+
+The earlier run #47713034801 failed because the player reached Harbor City, Sapphire Coast and Pine Highlands but did not cross into Amber Valley during the route assertion.
+
+The repair changed the world collision layout:
+- Replaced four adjacent per-region collision floor bodies with one `ContinuousWorldFloor` collider.
+- The continuous floor spans 256 metres across the four region blockouts, removing the collision seam at the Pine Highlands / Amber Valley boundary (`x = 64)).
+- Kept each region's visual ground mesh separate, so the district color treatment remains intact.
+- Added a Godot foundation regression assertion that the continuous collision floor exists and covers at least 256 × 64 metres.
+- Updated the browser route test to sprint through the real player input and physics path, record position/velocity/region samples, detect stalls, and assert that the player's world X coordinate physically crosses `64.0`.
+
+**Evidence from the successful run:**
+- Godot printed: `PASS: all four regions share one continuous 256m collision floor without a seam at x=64.`
+- Browser check `BGL28-E22` printed `[PASS]`: all four regions were observed in the required order.
+- Browser check `BGL28-E21` printed `[PASS]`: memory was sampled at all four region visits.
+- The route assertion only passes when the observed sequence exactly matches Harbor City → Sapphire Coast → Pine Highlands → Amber Valley, and the final player X coordinate is at least 64.
+
+### Exact evidence and boundaries from run #47713759594
+
+- Checks `01–14`, `16–28` were `PASS`.
+- Check `15` (host operating-system Swap / system memory pressure) was `NOT_VERIFIABLE`; page JavaScript has no standards-based access to that host OS metric. It is not counted as a failure or a green PASS.
+- FPS on the Chromium software-rendered runner was 4.74, with p95 frame time 233.3 ms. This is a measured CI-browser performance result, not a claim that the game currently meets a smooth-play target on user hardware.
+- Temporary Web package: 10,278,794 bytes.
+- SHA-256: `c928426b5ad632e768cb58e7800ff00df1f53212e28a31e35d51163a838f865f`.
+- The test report and screenshots were created on the ephemeral runner and then removed by the workflow. The exact check results, evidence IDs and package hash remain in the Actions log; no persistent cloud artifact was uploaded.
+
+This result proves the 28-check browser loop against the current Web foundation on the pinned Chromium runner. It does not prove the entire open-world game is complete, nor physical-device touch feel, Firefox/Safari compatibility, or offline PWA launch.
