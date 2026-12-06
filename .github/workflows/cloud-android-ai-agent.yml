@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: cloud-android-ai-android-agent-v2-${{ github.ref }}
@@ -53,6 +54,29 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           set -o pipefail
 
+      - name: Verify the exact ARM64 reference APK and preserve its identity
+        shell: bash
+        env:
+          APK_URL: \${{ env.ARM64_APK_URL }}
+          EXPECTED_SHA256: \${{ env.EXPECTED_ARM64_APK_SHA256 }}
+          EXPECTED_BYTES: \${{ env.EXPECTED_ARM64_APK_BYTES }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/arm64-reference.apk"
+          test -s "$RUNNER_TEMP/arm64-reference.apk"
+          unzip -tq "$RUNNER_TEMP/arm64-reference.apk"
+          actual_sha256="$(sha256sum "$RUNNER_TEMP/arm64-reference.apk" | awk '{print $1}')"
+          actual_bytes="$(stat -c '%s' "$RUNNER_TEMP/arm64-reference.apk")"
+          printf '%s  %s\n' "$actual_sha256" "$RUNNER_TEMP/arm64-reference.apk" | tee cloud-arm64-reference-sha256.txt
+          printf 'APK_BYTES=%s\n' "$actual_bytes" | tee cloud-arm64-reference-size.txt
+          test "$actual_sha256" = "$EXPECTED_SHA256" || { echo "::error::ARM64 reference APK SHA-256 mismatch"; exit 1; }
+          test "$actual_bytes" = "$EXPECTED_BYTES" || { echo "::error::ARM64 reference APK size mismatch"; exit 1; }
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$RUNNER_TEMP/arm64-reference.apk" > cloud-arm64-reference-badging.txt
+          grep -Fq "package: name='$PACKAGE_NAME'" cloud-arm64-reference-badging.txt
+          cp cloud-arm64-reference-sha256.txt cloud-android-evidence/
+          cp cloud-arm64-reference-size.txt cloud-android-evidence/
+          cp cloud-arm64-reference-badging.txt cloud-android-evidence/
+
       - name: Download x86_64 companion APK from the exact ARM64 build run
         shell: bash
         env:
@@ -76,7 +100,7 @@ jobs:
           cp cloud-x86_64-qa-size.txt cloud-android-evidence/
           cp cloud-x86_64-qa-badging.txt cloud-android-evidence/
           cp cloud-x86_64-qa-permissions.txt cloud-android-evidence/
-          printf '%s\\n' 'x86_64 companion APK downloaded from the same workflow run and source commit as the verified ARM64 release APK.' > cloud-android-evidence/apk-architecture-note.txt
+          echo 'x86_64 companion APK downloaded from the same workflow run and source commit as the verified ARM64 release APK.' > cloud-android-evidence/apk-architecture-note.txt
 
       - name: Verify Gemini key is configured
         env:
