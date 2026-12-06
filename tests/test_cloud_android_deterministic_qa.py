@@ -1,5 +1,6 @@
 import importlib.util
 import pathlib
+import tempfile
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -97,6 +98,62 @@ class AccessibilityNoticeTests(unittest.TestCase):
             qa.viewport_to_screen_point((640.0, 360.0), (1280.0, 720.0), (1920, 1080)),
             [960, 540],
         )
+
+    def test_dump_hierarchy_streams_fresh_xml_without_adb_pull(self):
+        xml = (
+            b'<hierarchy><node text="Got it" '
+            b'bounds="[10,20][110,120]" /></hierarchy>'
+        )
+        completed = qa.subprocess.CompletedProcess(
+            args=["adb", "exec-out"], returncode=0, stdout=xml, stderr=b""
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(qa.subprocess, "run", return_value=completed) as run_mock:
+                nodes, error = qa.dump_android_window_hierarchy(pathlib.Path(temporary), 7)
+                self.assertIsNone(error)
+                self.assertEqual(len(nodes), 1)
+                self.assertEqual(nodes[0].attrib["text"], "Got it")
+                self.assertEqual(
+                    (pathlib.Path(temporary) / "android-window-7.xml").read_bytes(),
+                    xml,
+                )
+                command = run_mock.call_args.args[0]
+                self.assertEqual(command[:3], [qa.ADB, "exec-out", "sh"])
+                self.assertIn("uiautomator dump --compressed", command[3])
+                self.assertIn("cat /sdcard/cloud-qa-window-7.xml", command[3])
+                self.assertNotIn("adb pull", command[3])
+
+    def test_dump_hierarchy_retries_transient_uiautomator_failure(self):
+        xml = b'<hierarchy><node text="GTA GHIBLI" /></hierarchy>'
+        failed = qa.subprocess.CompletedProcess(
+            args=["adb", "exec-out"], returncode=1, stdout=b"",
+            stderr=b"uiautomator is waiting for the window to become idle",
+        )
+        succeeded = qa.subprocess.CompletedProcess(
+            args=["adb", "exec-out"], returncode=0, stdout=xml, stderr=b""
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(
+                qa.subprocess, "run", side_effect=[failed, succeeded]
+            ) as run_mock, patch.object(qa.time, "sleep") as sleep_mock:
+                nodes, error = qa.dump_android_window_hierarchy(pathlib.Path(temporary), 2)
+        self.assertIsNone(error)
+        self.assertEqual(len(nodes), 1)
+        self.assertEqual(run_mock.call_count, 2)
+        sleep_mock.assert_called_once_with(0.4)
+
+    def test_dump_hierarchy_rejects_invalid_xml_after_bounded_retries(self):
+        invalid = qa.subprocess.CompletedProcess(
+            args=["adb", "exec-out"], returncode=0, stdout=b"not xml", stderr=b""
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(
+                qa.subprocess, "run", return_value=invalid
+            ) as run_mock, patch.object(qa.time, "sleep"):
+                nodes, error = qa.dump_android_window_hierarchy(pathlib.Path(temporary), 3)
+        self.assertIsNone(nodes)
+        self.assertIn("after 3 attempts", error)
+        self.assertEqual(run_mock.call_count, 3)
 
     @patch.object(qa.time, "sleep")
     @patch.object(qa, "adb")

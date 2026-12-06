@@ -159,30 +159,56 @@ def take_screenshot(folder, name):
 
 
 def dump_android_window_hierarchy(folder, attempt):
-    """Return parsed Android UI nodes without relying on OCR."""
+    """Read the Android accessibility hierarchy over one ADB stream.
+
+    Avoid a separate adb pull: the previous implementation occasionally
+    received a successful uiautomator exit code but the remote XML file had
+    disappeared before the pull. Streaming the freshly-created XML through
+    adb exec-out removes that race and lets us retry transient UI-idle
+    failures without ever guessing a tap location.
+    """
     remote_xml = f"/sdcard/cloud-qa-window-{attempt}.xml"
     local_xml = folder / f"android-window-{attempt}.xml"
-    result = subprocess.run(
-        [ADB, "shell", "uiautomator", "dump", remote_xml],
-        capture_output=True,
-        text=True,
-        timeout=20,
+    shell_command = (
+        f"rm -f {remote_xml}; "
+        f"uiautomator dump --compressed {remote_xml} >/dev/null 2>&1 && "
+        f"cat {remote_xml}"
     )
-    if result.returncode != 0:
-        return None, f"uiautomator dump failed: {result.stderr[-500:]}"
-    pulled = subprocess.run(
-        [ADB, "pull", remote_xml, str(local_xml)],
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    if pulled.returncode != 0 or not local_xml.exists():
-        return None, f"uiautomator pull failed: {pulled.stderr[-500:]}"
-    try:
-        root = ET.parse(local_xml).getroot()
-    except (ET.ParseError, OSError) as exc:
-        return None, f"Android window XML parse failed: {exc}"
-    return list(root.iter("node")), None
+    last_error = "uiautomator returned no XML"
+    for retry in range(1, 4):
+        try:
+            result = subprocess.run(
+                [ADB, "exec-out", "sh", "-c", shell_command],
+                capture_output=True,
+                timeout=18,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            last_error = f"ADB accessibility stream failed: {exc}"
+        else:
+            if result.returncode != 0:
+                stderr = result.stderr or b""
+                if isinstance(stderr, bytes):
+                    stderr = stderr.decode("utf-8", errors="replace")
+                last_error = f"remote uiautomator/cat exited {result.returncode}: {str(stderr)[-500:]}"
+            elif not result.stdout:
+                last_error = "remote uiautomator hierarchy stream was empty"
+            else:
+                try:
+                    root = ET.fromstring(result.stdout)
+                    if root.tag != "hierarchy":
+                        raise ET.ParseError(
+                            f"expected hierarchy root, received {root.tag!r}"
+                        )
+                    local_xml.parent.mkdir(parents=True, exist_ok=True)
+                    local_xml.write_bytes(result.stdout)
+                    return list(root.iter("node")), None
+                except (ET.ParseError, OSError) as exc:
+                    last_error = f"Android window XML stream parse failed: {exc}"
+
+        if retry < 3:
+            time.sleep(0.4)
+
+    return None, f"uiautomator hierarchy stream failed after 3 attempts: {last_error}"
 
 
 def inspect_android_notice_nodes(nodes):
