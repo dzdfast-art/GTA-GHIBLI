@@ -335,7 +335,7 @@ def verify_pass_claim(test_name, previous_step, runtime, screen_width, screen_he
         joystick_center,
     )
     if test_name in DIRECTION_TESTS and direction != test_name:
-        return False, f"Last verified gesture was not a {test_name} joystick swipe"
+        return False, f"Last verified gesture did not start as a {test_name} joystick swipe"
     if test_name == "camera" and direction != "camera":
         return False, "Camera swipe did not start in the far-right 28% capture zone"
 
@@ -735,7 +735,7 @@ def main():
                 "player_physics_tick": latest_player.get("physics_tick") if latest_player else None,
                 "player_position": [latest_player["x"], latest_player["z"]] if latest_player else None,
                 "camera_sample_count": len(camera_samples),
-                "camera_baseline_samples": camera_samples[-64:],
+                "camera_baseline_samples": camera_samples,
                 "camera_yaw": latest_camera["yaw"] if latest_camera else None,
                 "camera_pitch": latest_camera["pitch"] if latest_camera else None,
                 "joystick_center_px": joystick_center_px,
