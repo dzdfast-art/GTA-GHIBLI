@@ -16,6 +16,7 @@ var spawn_position := Vector3(-114.0, 0.05, 0.0)
 
 
 func build_world() -> void:
+	_create_continuous_ground_collision()
 	for index in range(REGION_NAMES.size()):
 		_create_region(index)
 	_create_connected_road()
@@ -29,6 +30,20 @@ func get_region_name_at(position: Vector3) -> String:
 	return REGION_NAMES[index]
 
 
+func _create_continuous_ground_collision() -> void:
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "ContinuousWorldFloor"
+	floor_body.position = Vector3(0.0, -0.25, 0.0)
+	add_child(floor_body)
+
+	var floor_collision := CollisionShape3D.new()
+	floor_collision.name = "ContinuousFloorCollision"
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(256.0, 0.5, 64.0)
+	floor_collision.shape = floor_shape
+	floor_body.add_child(floor_collision)
+
+
 func _create_region(index: int) -> void:
 	var center_x: float = REGION_CENTERS[index]
 	var colors := [
@@ -37,23 +52,16 @@ func _create_region(index: int) -> void:
 		Color(0.25, 0.38, 0.29),
 		Color(0.57, 0.43, 0.27)
 	]
-	var ground := StaticBody3D.new()
-	ground.name = REGION_NAMES[index].replace(" ", "") + "Ground"
-	ground.position = Vector3(center_x, -0.25, 0.0)
-	add_child(ground)
-
+	# Region visuals are separate, but the collision floor is a single
+	# continuous body created once for the whole four-region corridor.
 	var ground_mesh := MeshInstance3D.new()
+	ground_mesh.name = REGION_NAMES[index].replace(" ", "") + "GroundVisual"
 	var ground_box := BoxMesh.new()
 	ground_box.size = Vector3(64.0, 0.5, 64.0)
 	ground_mesh.mesh = ground_box
+	ground_mesh.position = Vector3(center_x, -0.25, 0.0)
 	ground_mesh.material_override = _make_material(colors[index])
-	ground.add_child(ground_mesh)
-
-	var collision := CollisionShape3D.new()
-	var floor_shape := BoxShape3D.new()
-	floor_shape.size = ground_box.size
-	collision.shape = floor_shape
-	ground.add_child(collision)
+	add_child(ground_mesh)
 
 	var title := Label3D.new()
 	title.text = REGION_NAMES[index]
