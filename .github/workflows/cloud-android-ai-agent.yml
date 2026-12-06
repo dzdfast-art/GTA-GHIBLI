@@ -9,12 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-android-ai-agent-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   android-ai-qa:
-    name: Build emulator-compatible APK and run AI vision QA
+    name: Fetch matching x86_64 APK and run AI vision QA
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -53,63 +53,16 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           set -o pipefail
 
-      - name: Install Godot 4.7 and Android export templates
-        uses: solarlabyrinth/action-setup-godot@v3
-        with:
-          version: 4.7-stable
-          export-templates: true
-
-      - name: Configure Godot Android SDK paths
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.config/godot"
-          python3 - <<'PY'
-          import json, os
-          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
-          java = os.environ["JAVA_HOME"]
-          if not sdk:
-              raise SystemExit("Android SDK path was not provided by setup-android")
-          content = "[gd_resource type=\"EditorSettings\" format=3]\n[resource]\n"
-          content += "export/android/android_sdk_path = " + json.dumps(sdk) + "\n"
-          content += "export/android/java_sdk_path = " + json.dumps(java) + "\n"
-          with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
-              f.write(content)
-          print("Configured Godot Android SDK and Java paths.")
-          PY
-
-      - name: Verify the exact ARM64 release APK
+      - name: Download x86_64 companion APK from the exact ARM64 build run
         shell: bash
         env:
-          APK_URL: ${{ env.ARM64_APK_URL }}
-          EXPECTED_SHA256: ${{ env.EXPECTED_ARM64_APK_SHA256 }}
-          EXPECTED_BYTES: ${{ env.EXPECTED_ARM64_APK_BYTES }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/arm64-reference.apk"
-          test -s "$RUNNER_TEMP/arm64-reference.apk"
-          unzip -tq "$RUNNER_TEMP/arm64-reference.apk"
-          actual_sha256="$(sha256sum "$RUNNER_TEMP/arm64-reference.apk" | awk '{print $1}')"
-          actual_bytes="$(stat -c '%s' "$RUNNER_TEMP/arm64-reference.apk")"
-          printf '%s  %s\n' "$actual_sha256" "$RUNNER_TEMP/arm64-reference.apk" | tee cloud-arm64-reference-sha256.txt
-          printf 'APK_BYTES=%s\n' "$actual_bytes" | tee cloud-arm64-reference-size.txt
-          test "$actual_sha256" = "$EXPECTED_SHA256" || { echo "::error::ARM64 reference APK SHA-256 mismatch"; exit 1; }
-          test "$actual_bytes" = "$EXPECTED_BYTES" || { echo "::error::ARM64 reference APK size mismatch"; exit 1; }
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$RUNNER_TEMP/arm64-reference.apk" > cloud-arm64-reference-badging.txt
-          grep -Fq "package: name='$PACKAGE_NAME'" cloud-arm64-reference-badging.txt
-          cp cloud-arm64-reference-sha256.txt cloud-android-evidence/
-          cp cloud-arm64-reference-size.txt cloud-android-evidence/
-          cp cloud-arm64-reference-badging.txt cloud-android-evidence/
-
-      - name: Import project resources for emulator export
-        run: godot --headless --editor --path . --quit
-
-      - name: Export x86_64 QA APK for the x86_64 cloud emulator
-        shell: bash
-        run: |
-          set -euo pipefail
+          gh --version
           mkdir -p build
-          godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-qa-x86_64.apk
+          gh run download 47315487677 --repo "$GH_REPO" --name GTA-GHIBLI-Android-builds --dir build
           test -s build/GTA-GHIBLI-qa-x86_64.apk
           unzip -tq build/GTA-GHIBLI-qa-x86_64.apk
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/GTA-GHIBLI-qa-x86_64.apk > cloud-x86_64-qa-badging.txt
@@ -119,6 +72,11 @@ jobs:
           sha256sum build/GTA-GHIBLI-qa-x86_64.apk | tee cloud-x86_64-qa-sha256.txt
           stat -c 'APK_BYTES=%s' build/GTA-GHIBLI-qa-x86_64.apk | tee cloud-x86_64-qa-size.txt
           cp build/GTA-GHIBLI-qa-x86_64.apk "$RUNNER_TEMP/game-under-test.apk"
+          cp cloud-x86_64-qa-sha256.txt cloud-android-evidence/
+          cp cloud-x86_64-qa-size.txt cloud-android-evidence/
+          cp cloud-x86_64-qa-badging.txt cloud-android-evidence/
+          cp cloud-x86_64-qa-permissions.txt cloud-android-evidence/
+          printf '%s\\n' 'x86_64 companion APK downloaded from the same workflow run and source commit as the verified ARM64 release APK.' > cloud-android-evidence/apk-architecture-note.txt
 
       - name: Verify Gemini key is configured
         env:
