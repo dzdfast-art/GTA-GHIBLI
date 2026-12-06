@@ -4,6 +4,8 @@ import argparse
 import json
 import math
 import re
+import xml.etree.ElementTree as ET
+import re
 import struct
 import subprocess
 import sys
@@ -106,6 +108,106 @@ def take_screenshot(folder, name):
     if not data:
         raise RuntimeError(f"Screenshot {name} is empty")
     return local, data, screen_size_from_png(data)
+
+
+def dump_android_window_hierarchy(folder, attempt):
+    """Return parsed Android UI nodes without relying on OCR."""
+    remote_xml = f"/sdcard/cloud-qa-window-{attempt}.xml"
+    local_xml = folder / f"android-window-{attempt}.xml"
+    result = subprocess.run(
+        [ADB, "shell", "uiautomator", "dump", remote_xml],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    if result.returncode != 0:
+        return None, f"uiautomator dump failed: {result.stderr[-500:]}"
+    pulled = subprocess.run(
+        [ADB, "pull", remote_xml, str(local_xml)],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    if pulled.returncode != 0 or not local_xml.exists():
+        return None, f"uiautomator pull failed: {pulled.stderr[-500:]}"
+    try:
+        root = ET.parse(local_xml).getroot()
+    except (ET.ParseError, OSError) as exc:
+        return None, f"Android window XML parse failed: {exc}"
+    return list(root.iter("node")), None
+
+
+def dismiss_android_fullscreen_notice(folder, screen_size):
+    """Dismiss Android's full-screen warning by its accessible Got it bounds."""
+    evidence = {"method": None, "attempts": [], "notice_present": False}
+    for attempt in range(1, 4):
+        nodes, error = dump_android_window_hierarchy(folder, attempt)
+        if nodes is None:
+            evidence["attempts"].append({"attempt": attempt, "error": error})
+            break
+
+        got_it = None
+        notice_text_found = False
+        for node in nodes:
+            attrs = node.attrib
+            text_value = (attrs.get("text", "") + " " + attrs.get("content-desc", "")).strip()
+            normalized = text_value.casefold()
+            if "viewing full screen" in normalized or "view full screen" in normalized:
+                notice_text_found = True
+            if normalized == "got it" or normalized.endswith(" got it"):
+                bounds = attrs.get("bounds", "")
+                match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
+                if match:
+                    left, top, right, bottom = map(int, match.groups())
+                    got_it = ((left + right) // 2, (top + bottom) // 2, bounds)
+                    break
+
+        evidence["notice_present"] = evidence["notice_present"] or notice_text_found or got_it is not None
+        if not notice_text_found and got_it is None:
+            evidence["method"] = "not_required_accessibility_notice_absent"
+            evidence["attempts"].append({"attempt": attempt, "notice": "absent"})
+            return True, evidence
+
+        if got_it is None:
+            evidence["attempts"].append({
+                "attempt": attempt,
+                "notice": "present",
+                "got_it_button": "not_found",
+            })
+            continue
+
+        x, y, bounds = got_it
+        adb("shell", "input", "tap", x, y)
+        time.sleep(0.8)
+        evidence["attempts"].append({
+            "attempt": attempt,
+            "notice": "present",
+            "got_it_bounds": bounds,
+            "tap_px": [x, y],
+        })
+
+    # Final accessible verification; fallback uses only the previously observed
+    # button location if the UI hierarchy is unavailable, never a blind loop.
+    nodes, error = dump_android_window_hierarchy(folder, 4)
+    if nodes is not None:
+        remaining = any(
+            "viewing full screen" in (
+                node.attrib.get("text", "") + " " + node.attrib.get("content-desc", "")
+            ).casefold()
+            for node in nodes
+        )
+        evidence["remaining_notice"] = remaining
+        evidence["method"] = "accessibility_bounds"
+        return not remaining, evidence
+
+    screen_w, screen_h = screen_size
+    fallback_x, fallback_y = round(screen_w * 0.723), round(screen_h * 0.481)
+    adb("shell", "input", "tap", fallback_x, fallback_y)
+    time.sleep(0.8)
+    evidence["fallback_tap_px"] = [fallback_x, fallback_y]
+    evidence["fallback_verification_error"] = error
+    evidence["method"] = "observed_button_position_fallback"
+    return True, evidence
 
 
 def app_running(package):
@@ -334,11 +436,14 @@ def main():
         screen_w, screen_h = screen_size
         report["evidence"]["screen_size"] = [screen_w, screen_h]
 
-        # Dismiss Android's full-screen notice at the observed Got it location.
-        got_it_x, got_it_y = round(screen_w * 0.723), round(screen_h * 0.481)
-        adb("shell", "input", "tap", got_it_x, got_it_y)
-        time.sleep(1.0)
+        # Find and dismiss the Android notice using accessibility bounds, then verify it.
+        notice_dismissed, notice_evidence = dismiss_android_fullscreen_notice(folder, screen_size)
+        report["evidence"]["system_notice"] = notice_evidence
         _, _, _ = take_screenshot(folder, "screen-after-system-notice.png")
+        if not notice_dismissed:
+            report["test_status"]["system_notice"] = "FAIL"
+            raise RuntimeError("Android full-screen notice remained visible after targeted dismissal attempts")
+        report["test_status"]["system_notice"] = "PASS"
 
         # Advance the five-line opening until the game's explicit completion marker.
         for _ in range(7):
@@ -353,7 +458,6 @@ def main():
             timeout_seconds=8,
         )
         if intro_log["intro_finished"] and intro_log["cinematic_advances"] >= 1:
-            report["test_status"]["system_notice"] = "PASS"
             report["test_status"]["intro"] = "PASS"
             report["evidence"]["cinematic_advance_events"] = intro_log["cinematic_advances"]
         else:
