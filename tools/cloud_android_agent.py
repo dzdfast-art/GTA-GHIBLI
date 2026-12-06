@@ -55,7 +55,7 @@ def adb(*args, timeout=25):
 
 def png_dimensions(png):
     """Read screenshot dimensions directly from the PNG IHDR header."""
-    if len(png) < 24 or png[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or png[12:16] != b"IHDR":
+    if len(png) < 24 or png[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)) or png[12:16] != b"IHDR":
         raise RuntimeError("Screenshot is not a valid PNG with an IHDR header")
     width, height = struct.unpack(">II", png[16:24])
     if width < 1 or height < 1 or width > 12000 or height > 12000:
@@ -188,7 +188,7 @@ def main():
     parser.add_argument("--max-steps", type=int, default=45)
     parser.add_argument("--output", default="cloud-android-evidence")
     args = parser.parse_args()
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*){1,8}", args.package):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:[.][A-Za-z][A-Za-z0-9_]*){1,8}", args.package):
         raise SystemExit("Invalid package")
     if not 1 <= args.max_steps <= 60:
         raise SystemExit("max-steps must be 1..60")
@@ -226,7 +226,7 @@ def main():
             history = json.dumps(report["steps"][-4:], ensure_ascii=False)
             decision = ask(
                 key,
-                prompt + "\\nRecent actions and observations (for continuity): " + history,
+                prompt + chr(10) + "Recent actions and observations (for continuity): " + history,
                 png,
                 previous_png,
             )
