@@ -24,6 +24,7 @@ var _left_touch_index: int = -1
 var _right_touch_index: int = -1
 var _left_touch_origin: Vector2 = Vector2.ZERO
 var _touch_axis: Vector2 = Vector2.ZERO
+var _right_touch_mode: String = "camera"
 
 
 func _ready() -> void:
@@ -102,12 +103,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				_touch_axis = Vector2.ZERO
 			elif touch.position.x >= half_width and _right_touch_index == -1:
 				_right_touch_index = touch.index
+				var viewport_size := get_viewport().get_visible_rect().size
+				if touch.position.x >= viewport_size.x - 112.0 and touch.position.y >= viewport_size.y - 168.0:
+					_right_touch_mode = "jump"
+					Input.action_press("jump")
+				elif touch.position.x >= viewport_size.x - 112.0 and touch.position.y >= viewport_size.y - 286.0:
+					_right_touch_mode = "interact"
+					_try_interact()
+				else:
+					_right_touch_mode = "camera"
 		else:
 			if touch.index == _left_touch_index:
 				_left_touch_index = -1
 				_touch_axis = Vector2.ZERO
 			if touch.index == _right_touch_index:
+				if _right_touch_mode == "jump":
+					Input.action_release("jump")
 				_right_touch_index = -1
+				_right_touch_mode = "camera"
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
@@ -120,7 +133,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _touch_axis.length_squared() > 1.0:
 				_touch_axis = _touch_axis.normalized()
 			get_viewport().set_input_as_handled()
-		elif drag.index == _right_touch_index:
+		elif drag.index == _right_touch_index and _right_touch_mode == "camera":
 			_camera_pivot.rotate_y(-drag.relative.x * _camera_sensitivity)
 			_camera_pivot.rotation.x = clampf(
 				_camera_pivot.rotation.x - drag.relative.y * _camera_sensitivity,
