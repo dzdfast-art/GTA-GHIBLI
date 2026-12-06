@@ -45,6 +45,12 @@ func _run_mobile_controls_test() -> void:
 
 	var camera_pivot := player.get_node("CameraPivot") as Node3D
 	var player_camera := player.get_node("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+	if not camera_pivot.is_set_as_top_level():
+		_fail("The camera pivot must be top-level so player yaw cannot rotate its world basis.")
+		return
+	if camera_pivot.process_physics_priority <= player.process_physics_priority:
+		_fail("The camera pivot must follow the player after its physics step.")
+		return
 	var joystick_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
 	var touch_index := 40
 
@@ -91,6 +97,10 @@ func _run_mobile_controls_test() -> void:
 			_fail("The player did not move in the %s direction." % direction["name"])
 			return
 
+		var expected_camera_position := player.global_position + Vector3(0.0, 1.75, 0.0)
+		if camera_pivot.global_position.distance_to(expected_camera_position) > 0.02:
+			_fail("The camera pivot did not follow the player after %s movement." % direction["name"])
+			return
 		var camera_after_walk: Vector3 = camera_pivot.global_rotation
 		var camera_yaw_changed := not is_equal_approx(
 			wrapf(camera_after_walk.y - camera_before.y, -PI, PI), 0.0
