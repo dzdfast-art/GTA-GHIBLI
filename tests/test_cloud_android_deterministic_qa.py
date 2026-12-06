@@ -131,6 +131,34 @@ class AccessibilityNoticeTests(unittest.TestCase):
             [{"x": 4.0}, {"x": 5.0}],
         )
 
+    def test_camera_qa_accepts_changed_input_event_after_logcat_rotation(self):
+        baseline = {"yaw": -3.14159, "pitch": 0.0, "source": "ready"}
+        before = {"cameras": [baseline]}
+        current = {
+            "cameras": [
+                {"yaw": -3.14159, "pitch": 0.0, "source": "ready"},
+                {"yaw": 2.39484, "pitch": 0.0, "source": "input"},
+            ]
+        }
+        # Exercise the same ring-buffer cursor used by the Android camera QA.
+        candidates = qa.telemetry_samples_after(before, current, "cameras")
+        changed = qa.camera_input_samples_with_rotation(candidates, baseline)
+        self.assertEqual(len(changed), 1)
+        yaw_delta = abs(
+            (changed[0]["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi
+        )
+        self.assertAlmostEqual(yaw_delta, 0.74675, places=4)
+
+    def test_camera_qa_rejects_unchanged_input_event(self):
+        baseline = {"yaw": -3.14159, "pitch": 0.0, "source": "ready"}
+        samples = [{"yaw": -3.14159, "pitch": 0.0, "source": "input"}]
+        self.assertEqual(qa.camera_input_samples_with_rotation(samples, baseline), [])
+
+    def test_camera_qa_requires_an_actual_input_source_event(self):
+        baseline = {"yaw": -3.14159, "pitch": 0.0, "source": "ready"}
+        samples = [{"yaw": 2.39484, "pitch": 0.0, "source": "ready"}]
+        self.assertEqual(qa.camera_input_samples_with_rotation(samples, baseline), [])
+
     def test_player_telemetry_records_release_buffer_ticks(self):
         telemetry = qa.parse_telemetry(
             "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=-0.900 "
