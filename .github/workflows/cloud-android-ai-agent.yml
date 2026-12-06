@@ -10,7 +10,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: cloud-android-ai-android-agent-v2-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v3-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -57,9 +57,9 @@ jobs:
       - name: Verify the exact ARM64 reference APK and preserve its identity
         shell: bash
         env:
-          APK_URL: \${{ env.ARM64_APK_URL }}
-          EXPECTED_SHA256: \${{ env.EXPECTED_ARM64_APK_SHA256 }}
-          EXPECTED_BYTES: \${{ env.EXPECTED_ARM64_APK_BYTES }}
+          APK_URL: ${{ env.ARM64_APK_URL }}
+          EXPECTED_SHA256: ${{ env.EXPECTED_ARM64_APK_SHA256 }}
+          EXPECTED_BYTES: ${{ env.EXPECTED_ARM64_APK_BYTES }}
         run: |
           set -euo pipefail
           curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/arm64-reference.apk"
