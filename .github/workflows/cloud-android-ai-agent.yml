@@ -96,9 +96,9 @@ jobs:
           java = os.environ["JAVA_HOME"]
           if not sdk:
               raise SystemExit("Android SDK path was not provided by setup-android")
-          content = "[gd_resource type=\\"EditorSettings\\" format=3]\\n[resource]\\n"
-          content += "export/android/android_sdk_path = " + json.dumps(sdk) + "\\n"
-          content += "export/android/java_sdk_path = " + json.dumps(java) + "\\n"
+          content = '[gd_resource type="EditorSettings" format=3]\\n[resource]\\n'
+          content += 'export/android/android_sdk_path = ' + json.dumps(sdk) + chr(10)
+          content += 'export/android/java_sdk_path = ' + json.dumps(java) + chr(10)
           with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
               f.write(content)
           print("Configured Godot Android SDK and Java paths.")
