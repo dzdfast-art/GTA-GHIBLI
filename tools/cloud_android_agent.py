@@ -298,6 +298,24 @@ def _direction_matches_input(test_name, sample):
     return False
 
 
+def telemetry_samples_after(previous_samples, current_samples):
+    """Return only telemetry appended since a snapshot, including logcat ring rotations."""
+    old_samples = previous_samples or []
+    new_samples = current_samples or []
+    if not new_samples:
+        return []
+    if not old_samples:
+        return new_samples
+    if len(new_samples) >= len(old_samples) and new_samples[:len(old_samples)] == old_samples:
+        return new_samples[len(old_samples):]
+    if new_samples == old_samples:
+        return []
+    for overlap in range(min(len(old_samples), len(new_samples)), 0, -1):
+        if old_samples[-overlap:] == new_samples[:overlap]:
+            return new_samples[overlap:]
+    return new_samples
+
+
 def verify_pass_claim(test_name, previous_step, runtime, screen_width, screen_height, cinematic_done, app_running):
     """Accept a control only when its exact preceding gesture has matching Android/Godot telemetry."""
     if test_name == "intro":
@@ -377,10 +395,12 @@ def verify_pass_claim(test_name, previous_step, runtime, screen_width, screen_he
         current_cameras = runtime.get("camera_samples", [])
         if previous_yaw is None or previous_pitch is None:
             return False, "Camera baseline yaw/pitch telemetry is missing"
-        # The camera logs source=input only after a real captured look gesture
-        # changes yaw/pitch. Compare to the pre-gesture world-space baseline.
+        # Compare only camera events appended after this gesture's own snapshot;
+        # old source=input events from earlier tests must never verify a retry.
+        baseline_cameras = previous_step.get("camera_baseline_samples", [])
+        new_camera_samples = telemetry_samples_after(baseline_cameras, current_cameras)
         changed_samples = []
-        for sample in current_cameras:
+        for sample in new_camera_samples:
             if sample.get("source") != "input":
                 continue
             yaw_delta = abs(
@@ -715,6 +735,7 @@ def main():
                 "player_physics_tick": latest_player.get("physics_tick") if latest_player else None,
                 "player_position": [latest_player["x"], latest_player["z"]] if latest_player else None,
                 "camera_sample_count": len(camera_samples),
+                "camera_baseline_samples": camera_samples[-64:],
                 "camera_yaw": latest_camera["yaw"] if latest_camera else None,
                 "camera_pitch": latest_camera["pitch"] if latest_camera else None,
                 "joystick_center_px": joystick_center_px,
