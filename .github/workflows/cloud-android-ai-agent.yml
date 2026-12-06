@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-android-ai-android-agent-v15-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v16-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -163,6 +163,12 @@ jobs:
           set -o pipefail
           mkdir -p build
           timeout --signal=TERM 20m "$GODOT_BIN" --headless --editor --path . --quit 2>&1 | tee build/godot-import.log
+
+      - name: Run full main scene startup regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout --signal=TERM 120s "$GODOT_BIN" --headless --path . --script tests/main_startup_regression_test.gd 2>&1 | tee build/main-startup-test.log
 
       - name: Run cinematic touch regression test
         shell: bash
