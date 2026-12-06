@@ -281,6 +281,8 @@ def main():
         raise SystemExit("max-steps must be 1..60")
     if MIN_REQUEST_INTERVAL_SECONDS < 4.0:
         raise SystemExit("GEMINI_MIN_REQUEST_INTERVAL_SECONDS must be at least 4 seconds")
+    if not 0.001 <= MIN_VISUAL_CHANGE_FRACTION <= 0.10:
+        raise SystemExit("MIN_VISUAL_CHANGE_FRACTION must be between 0.001 and 0.10")
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         raise SystemExit("Missing GEMINI_API_KEY secret")
@@ -297,6 +299,8 @@ def main():
         "screen_coordinate_system": "normalized_0_to_1000_scaled_to_png_dimensions",
         "gemini_min_request_interval_seconds": MIN_REQUEST_INTERVAL_SECONDS,
         "test_status": {name: "NOT_VERIFIABLE" for name in REQUIRED_TESTS},
+        "visual_change_threshold": MIN_VISUAL_CHANGE_FRACTION,
+        "evidence_gates": [],
     }
     report_path = folder / "agent-report.json"
     prompt = RULES.replace("{goal}", args.goal)
@@ -310,10 +314,20 @@ def main():
         for step_number in range(1, args.max_steps + 1):
             path, png = snap(folder, step_number)
             screen_width, screen_height = png_dimensions(png)
+            visual_change = screenshot_change_fraction(previous_png, png) if previous_png else 0.0
+            intro_done = cinematic_finished()
+            running = app_is_running(args.package)
+            previous_step = report["steps"][-1] if report["steps"] else None
+            controller_state = (
+                f"Controller verification: cinematic_finished={intro_done}; "
+                f"app_process_running={running}; visible_pixel_change={visual_change:.4%}. "
+                "Camera input capture requires a starting x coordinate in the far-right 28% of the full screen."
+            )
             history = json.dumps(report["steps"][-4:], ensure_ascii=False)
             decision = ask(
                 key,
-                prompt + chr(10) + "Recent actions and observations (for continuity): " + history,
+                prompt + chr(10) + controller_state + chr(10)
+                + "Recent actions and observations (for continuity): " + history,
                 png,
                 previous_png,
             )
@@ -329,14 +343,44 @@ def main():
                 "reason": str(decision.get("reason", ""))[:400],
                 "observations": str(decision.get("observations", ""))[:800],
                 "test_status": test_status,
+                "visual_change_fraction_since_previous_action": visual_change,
+                "cinematic_finished_marker": intro_done,
+                "app_process_running": running,
+                "evidence_gate_rejections": [],
             }
             report["steps"].append(entry)
             if isinstance(test_status, dict):
                 for name, value in test_status.items():
-                    if name in report["test_status"] and value in ("PASS", "FAIL", "NOT_VERIFIABLE"):
-                        report["test_status"][name] = value
+                    if name not in report["test_status"] or value not in ("PASS", "FAIL", "NOT_VERIFIABLE"):
+                        continue
+                    if value == "FAIL":
+                        report["test_status"][name] = "FAIL"
+                    elif value == "NOT_VERIFIABLE":
+                        if report["test_status"][name] != "PASS":
+                            report["test_status"][name] = "NOT_VERIFIABLE"
+                    elif value == "PASS" and report["test_status"][name] != "PASS":
+                        verified, reason = verify_pass_claim(
+                            name, previous_step, visual_change, screen_width, intro_done, running
+                        )
+                        if verified:
+                            report["test_status"][name] = "PASS"
+                            report["evidence_gates"].append(
+                                {"step": step_number, "test": name, "accepted": True, "reason": reason}
+                            )
+                        else:
+                            report["test_status"][name] = "NOT_VERIFIABLE"
+                            rejection = {"test": name, "reason": reason}
+                            entry["evidence_gate_rejections"].append(rejection)
+                            report["evidence_gates"].append(
+                                {"step": step_number, "test": name, "accepted": False, "reason": reason}
+                            )
 
             report["latest_report"] = str(decision.get("final_report", ""))[:1500]
+            report["last_controller_state"] = {
+                "cinematic_finished": intro_done,
+                "app_process_running": running,
+                "visual_change_fraction": visual_change,
+            }
             should_continue, applied_action = act(decision, screen_width, screen_height)
             entry["applied_action"] = applied_action
             report["overall"] = determine_overall(report["test_status"])
