@@ -6,10 +6,12 @@ on:
     branches:
       - main
       - web/standalone-from-empty-2026-11-22
+      - feat/browser-game-loop-28
     paths:
       - "web-edition/**"
       - ".github/workflows/web-edition-ci.yml"
       - ".github/scripts/web-edition-browser-smoke.cjs"
+      - ".github/scripts/browser-game-loop-28.cjs"
       - "docs/WEB_EDITION_*.md"
   pull_request:
     branches:
@@ -87,47 +89,16 @@ jobs:
           npm install --prefix /tmp/gta-ghibli-playwright playwright@1.55.0
           /tmp/gta-ghibli-playwright/node_modules/.bin/playwright install --with-deps chromium
 
-      - name: Test Web runtime in Chromium on localhost
+      - name: Validate Browser Game Loop runner syntax
+        run: node --check .github/scripts/browser-game-loop-28.cjs
+
+      - name: Run all 28 browser Game Loop checks on localhost
         env:
           NODE_PATH: /tmp/gta-ghibli-playwright/node_modules
-        run: node .github/scripts/web-edition-browser-smoke.cjs
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node .github/scripts/browser-game-loop-28.cjs
 
-      - name: Package Web export and record exact size and hash
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p web-edition/build
-          (cd web-edition/build/web && zip -q -r ../GTA-GHIBLI-Web.zip .)
-          bytes="$(stat -c%s web-edition/build/GTA-GHIBLI-Web.zip)"
-          python3 - "$bytes" <<'PY' > web-edition/build/web-size.txt
-          import hashlib
-          import os
-          import sys
-          size = int(sys.argv[1])
-          print(f"WEB_ZIP_BYTES={size}")
-          print(f"WEB_ZIP_MB_DECIMAL={size / 1_000_000:.3f}")
-          print(f"WEB_ZIP_MIB={size / 1_048_576:.3f}")
-          with open("web-edition/build/GTA-GHIBLI-Web.zip", "rb") as handle:
-              print(f"WEB_ZIP_SHA256={hashlib.sha256(handle.read()).hexdigest()}")
-          total = 0
-          files = 0
-          for root, _, names in os.walk("web-edition/build/web"):
-              for name in names:
-                  total += os.path.getsize(os.path.join(root, name))
-                  files += 1
-          print(f"WEB_EXPORT_FILES={files}")
-          print(f"WEB_EXPORT_BYTES={total}")
-          print(f"WEB_EXPORT_MIB={total / 1_048_576:.3f}")
-          PY
-          cat web-edition/build/web-size.txt
-
-      - name: Upload playable Web Edition package
-        uses: actions/upload-artifact@v4
-        with:
-          name: GTA-GHIBLI-Web-Edition
-          path: |
-            web-edition/build/GTA-GHIBLI-Web.zip
-            web-edition/build/web-size.txt
-          if-no-files-found: error
-          retention-days: 14
-          compression-level: 0
+      - name: Remove temporary Web export and browser evidence
+        if: always()
+        run: rm -rf web-edition/build
