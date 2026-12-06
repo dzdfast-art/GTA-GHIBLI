@@ -57,6 +57,17 @@ func _run_startup_test() -> void:
 		_fail("Third-person camera pivot is not world-space independent.")
 		return
 
+	var terrain := main.get_node_or_null("TerrainExpansionRuntime")
+	if terrain == null:
+		_fail("Main startup did not create the terrain streaming controller.")
+		return
+	if int(terrain.call("get_tile_definition_count")) != 72:
+		_fail("Terrain streaming must retain all 72 world tile definitions.")
+		return
+	if int(terrain.call("get_attached_count")) > 2 or int(terrain.call("get_pending_count")) > 2:
+		_fail("Terrain streaming eagerly loaded too many distant chunks at village spawn.")
+		return
+
 	var cinematic := main.get_node("StoryCinematic")
 	if not bool(cinematic.get("_active")):
 		_fail("Opening cinematic did not activate during main startup.")
