@@ -56,9 +56,9 @@ class AccessibilityNoticeTests(unittest.TestCase):
 
     def test_runtime_telemetry_detects_effective_gl_compatibility_renderer(self):
         telemetry = qa.parse_telemetry(
-            "GTA_GHIBLI_QA_RENDERER method=gl_compatibility\\n"
+            "GTA_GHIBLI_QA_RENDERER method=gl_compatibility\n"
             "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=0.000 "
-            "pos_x=1.000 pos_y=0.950 pos_z=2.000\\n"
+            "pos_x=1.000 pos_y=0.950 pos_z=2.000\n"
         )
         self.assertEqual(telemetry["renderer"], "gl_compatibility")
         self.assertEqual(telemetry["players"][-1]["x"], 1.0)
@@ -102,12 +102,12 @@ class JoystickDiagnosticsTests(unittest.TestCase):
         telemetry = qa.parse_telemetry(
             "GTA_GHIBLI_QA_JOYSTICK_EVENT kind=down index=0 "
             "screen_x=375.00 screen_y=915.00 local_x=88.00 local_y=88.00 "
-            "width=176.00 height=176.00 inside=true\\n"
+            "width=176.00 height=176.00 inside=true\n"
             "GTA_GHIBLI_QA_JOYSTICK_EVENT kind=drag index=0 "
             "screen_x=375.00 screen_y=818.00 local_x=88.00 local_y=23.00 "
-            "vector_x=0.000 vector_y=-1.000\\n"
+            "vector_x=0.000 vector_y=-1.000\n"
             "GTA_GHIBLI_QA_JOYSTICK_ACTIONS x=0.000 y=-1.000 "
-            "up=true down=false left=false right=false\\n"
+            "up=true down=false left=false right=false\n"
         )
         self.assertEqual(len(telemetry["joystick_touch_events"]), 2)
         self.assertIn("inside=true", telemetry["joystick_touch_events"][0])
