@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-android-ai-android-agent-v8-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v9-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -138,13 +138,23 @@ jobs:
           PY
 
       - name: Import current branch project resources
-        run: $GODOT_BIN --headless --editor --path . --quit
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          timeout --signal=TERM 20m "$GODOT_BIN" --headless --editor --path . --quit 2>&1 | tee build/godot-import.log
 
       - name: Run cinematic touch regression test
-        run: $GODOT_BIN --headless --path . --script tests/cinematic_touch_regression_test.gd
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout --signal=TERM 120s "$GODOT_BIN" --headless --path . --script tests/cinematic_touch_regression_test.gd 2>&1 | tee build/cinematic-touch-test.log
 
       - name: Run four-direction movement and camera regression test
-        run: $GODOT_BIN --headless --path . --script tests/mobile_controls_regression_test.gd
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout --signal=TERM 180s "$GODOT_BIN" --headless --path . --script tests/mobile_controls_regression_test.gd 2>&1 | tee build/mobile-controls-test.log
 
       - name: Export current-branch ARM64 and x86_64 APKs
         shell: bash
@@ -246,6 +256,15 @@ jobs:
             adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true
             echo "Deterministic QA passed all categories; Gemini visual review is supplemental."
             exit 0
+
+      - name: Upload Godot import and regression-test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-GHIBLI-Godot-Regression-Logs-${{ github.run_number }}
+          path: build/*.log
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload current-branch ARM64 and x86_64 installable APKs
         if: always()
