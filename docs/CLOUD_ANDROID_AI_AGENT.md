@@ -6,7 +6,7 @@ Build current-branch ARM64 and x86_64 Android debug APKs from the same source re
 This does not connect to, control, or test the owner's physical phone.
 
 ## Renderer and Android export
-The base and mobile rendering methods are both explicitly `gl_compatibility`. This project targets low-end Android hardware and uses OpenGL ES rather than the Vulkan Mobile renderer. Godot 4.7's Android exporter adds Vulkan hardware feature declarations when the mobile rendering method is Mobile/Forward+ and the Android driver is Vulkan; the workflow checks both current-branch APK manifests and fails if a Vulkan feature appears.
+The base and mobile rendering methods are both explicitly `gl_compatibility`. This project targets low-end Android hardware and uses OpenGL ES rather than the Vulkan Mobile renderer. The game logs `RenderingServer.get_current_rendering_method()` at runtime, and deterministic QA requires the effective Android renderer to be `gl_compatibility`. Godot 4.7's Android exporter adds Vulkan hardware feature declarations when the mobile rendering method is Mobile/Forward+ and the Android driver is Vulkan; the workflow checks both current-branch APK manifests and fails if a Vulkan feature appears.
 
 The build installs Android Build-Tools 35.0.1 and removes preinstalled Build-Tools 37.0.0 because the previous Godot export selected 37.0.0 and failed while parsing the exported manifest's `android:required` attribute. The current workflow uses a stable, explicitly checked toolchain for export and auditing.
 
@@ -42,7 +42,7 @@ The deterministic report is authoritative:
 - Each direction also requires the joystick to return to neutral after release.
 - Camera PASS requires a swipe starting in the far-right 28% capture zone and a logged world-space yaw or pitch change.
 - Stability requires the Android process to remain alive through testing.
-- Workflow PASS requires all report categories (system notice, intro, world visible, four directions, camera, and stability) to pass. Missing evidence or an infrastructure error fails the run.
+- Workflow PASS requires all report categories (system notice, effective renderer, intro, world visible, four directions, camera, and stability) to pass. Missing evidence or an infrastructure error fails the run.
 - Gemini's own claims cannot override the deterministic result.
 
 ## Build and evidence
