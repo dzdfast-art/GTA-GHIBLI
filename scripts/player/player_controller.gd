@@ -20,6 +20,9 @@ func _ready() -> void:
 			InputMap.add_action(action)
 
 func _physics_process(delta: float) -> void:
+	# Trace before the driving early-return so QA can distinguish disabled
+	# physics from a player that is intentionally being driven by a vehicle.
+	_log_qa_movement(delta)
 	if is_driving:
 		velocity = Vector3.ZERO
 		_jump_was_pressed = false
@@ -57,7 +60,6 @@ func _physics_process(delta: float) -> void:
 		var target_angle: float = atan2(-move_direction.x, -move_direction.z)
 		rotation.y = lerp_angle(rotation.y, target_angle, clampf(turn_speed * delta, 0.0, 1.0))
 	move_and_slide()
-	_log_qa_movement(delta)
 
 
 func _log_qa_movement(delta: float) -> void:
@@ -69,6 +71,7 @@ func _log_qa_movement(delta: float) -> void:
 	_qa_telemetry_elapsed = 0.0
 	var input_vector := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	print(
-		"GTA_GHIBLI_QA_PLAYER input_x=%.3f input_y=%.3f pos_x=%.3f pos_y=%.3f pos_z=%.3f"
-		% [input_vector.x, input_vector.y, global_position.x, global_position.y, global_position.z]
+		"GTA_GHIBLI_QA_PLAYER input_x=%.3f input_y=%.3f pos_x=%.3f pos_y=%.3f pos_z=%.3f driving=%s physics=%s"
+		% [input_vector.x, input_vector.y, global_position.x, global_position.y,
+			global_position.z, is_driving, is_physics_processing()]
 	)
