@@ -84,6 +84,10 @@ func _run_mobile_controls_test() -> void:
 		if not Input.is_action_pressed(direction["action"]):
 			_fail("The joystick did not activate %s." % direction["name"])
 			return
+		var handed_off_input: Vector2 = player.get_mobile_movement_input()
+		if handed_off_input.dot(expected_input) < 0.80:
+			_fail("The mobile joystick vector was not handed directly to the player for %s." % direction["name"])
+			return
 		for other_direction in DIRECTION_CASES:
 			if other_direction["action"] != direction["action"] and Input.is_action_pressed(other_direction["action"]):
 				_fail("Joystick %s also activated %s." % [direction["name"], other_direction["name"]])
@@ -117,6 +121,9 @@ func _run_mobile_controls_test() -> void:
 		joystick.call("_input", release)
 		if Input.is_action_pressed(direction["action"]):
 			_fail("Releasing joystick %s left its movement action stuck." % direction["name"])
+			return
+		if not player.get_mobile_movement_input().is_zero_approx():
+			_fail("Releasing joystick %s did not clear the direct player movement vector." % direction["name"])
 			return
 		touch_index += 1
 

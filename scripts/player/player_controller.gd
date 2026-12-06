@@ -10,14 +10,37 @@ extends CharacterBody3D
 var is_driving := false
 var _jump_was_pressed := false
 var _qa_telemetry_elapsed := 0.0
+var _mobile_movement_input := Vector2.ZERO
+var _mobile_movement_active := false
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var player_camera: Camera3D = get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
 
 func _ready() -> void:
+	add_to_group("player")
 	for action in ["jump", "attack", "sprint"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
+
+func set_mobile_movement_input(value: Vector2) -> void:
+	_mobile_movement_input = value.limit_length(1.0)
+	_mobile_movement_active = _mobile_movement_input.length_squared() >= 0.0144
+	if OS.is_debug_build():
+		print(
+			"GTA_GHIBLI_QA_MOBILE_INPUT x=%.3f y=%.3f active=%s"
+			% [_mobile_movement_input.x, _mobile_movement_input.y, _mobile_movement_active]
+		)
+
+
+func get_mobile_movement_input() -> Vector2:
+	return _mobile_movement_input if _mobile_movement_active else Vector2.ZERO
+
+
+func _get_movement_input() -> Vector2:
+	if _mobile_movement_active:
+		return _mobile_movement_input
+	return Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+
 
 func _physics_process(delta: float) -> void:
 	# Trace before the driving early-return so QA can distinguish disabled
@@ -27,7 +50,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		_jump_was_pressed = false
 		return
-	var input_vector: Vector2 = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var input_vector: Vector2 = _get_movement_input()
 	var movement_basis: Basis = player_camera.global_basis if is_instance_valid(player_camera) else camera_pivot.global_basis
 	var camera_right: Vector3 = movement_basis.x
 	var camera_forward: Vector3 = -movement_basis.z
@@ -69,9 +92,10 @@ func _log_qa_movement(delta: float) -> void:
 	if _qa_telemetry_elapsed < 0.25:
 		return
 	_qa_telemetry_elapsed = 0.0
-	var input_vector := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var input_vector := _get_movement_input()
 	print(
-		"GTA_GHIBLI_QA_PLAYER input_x=%.3f input_y=%.3f pos_x=%.3f pos_y=%.3f pos_z=%.3f driving=%s physics=%s"
+		"GTA_GHIBLI_QA_PLAYER input_x=%.3f input_y=%.3f pos_x=%.3f pos_y=%.3f pos_z=%.3f driving=%s physics=%s source=%s"
 		% [input_vector.x, input_vector.y, global_position.x, global_position.y,
-			global_position.z, is_driving, is_physics_processing()]
+			global_position.z, is_driving, is_physics_processing(),
+			"mobile" if _mobile_movement_active else "inputmap"]
 	)

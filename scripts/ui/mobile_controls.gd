@@ -251,6 +251,8 @@ func set_bike_steering_mode(mode: String) -> void:
 
 
 func _refresh_controls() -> void:
+	if _is_car_mode or _is_bicycle_mode:
+		_clear_player_mobile_input()
 	if _mode_label == null:
 		return
 	if _is_bicycle_mode:
@@ -301,9 +303,16 @@ func _refresh_controls() -> void:
 
 func _on_joystick_vector_changed(value: Vector2) -> void:
 	if _is_bicycle_mode:
+		_clear_player_mobile_input()
 		_set_action(&"bike_steer_left", value.x < -0.12)
 		_set_action(&"bike_steer_right", value.x > 0.12)
 		return
+	if _is_car_mode:
+		_clear_player_mobile_input()
+	else:
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null and player.has_method("set_mobile_movement_input"):
+			player.call("set_mobile_movement_input", value)
 	_set_action(&"ui_left", value.x < -0.12)
 	_set_action(&"ui_right", value.x > 0.12)
 	_set_action(&"ui_up", value.y < -0.12)
@@ -324,6 +333,12 @@ func _on_joystick_vector_changed(value: Vector2) -> void:
 			% [get_tree().paused, is_instance_valid(player), player_physics,
 				player_process_mode, player_driving, Engine.time_scale]
 		)
+
+
+func _clear_player_mobile_input() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method("set_mobile_movement_input"):
+		player.call("set_mobile_movement_input", Vector2.ZERO)
 
 
 func _on_brake_down() -> void:
@@ -402,6 +417,7 @@ func _button_style(fill_color: Color) -> StyleBoxFlat:
 
 
 func _exit_tree() -> void:
+	_clear_player_mobile_input()
 	for action in _active_actions:
 		Input.action_release(action)
 	_active_actions.clear()

@@ -5,7 +5,6 @@ import json
 import math
 import re
 import xml.etree.ElementTree as ET
-import re
 import struct
 import subprocess
 import sys
@@ -16,7 +15,7 @@ ADB = "adb"
 PLAYER_RE = re.compile(
     r"GTA_GHIBLI_QA_PLAYER input_x=(-?[0-9.]+) input_y=(-?[0-9.]+) "
     r"pos_x=(-?[0-9.]+) pos_y=(-?[0-9.]+) pos_z=(-?[0-9.]+)"
-    r"(?: driving=(true|false) physics=(true|false))?"
+    r"(?: driving=(true|false) physics=(true|false)(?: source=([a-z_]+))?)?"
 )
 CAMERA_RE = re.compile(
     r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
@@ -62,7 +61,7 @@ def parse_telemetry(log_text):
             "y": float(m.group(4)),
             "z": float(m.group(5)),
             "driving": (m.group(6) == "true") if m.group(6) is not None else None,
-            "physics": (m.group(7) == "true") if m.group(7) is not None else None,
+            "physics": (m.group(7) == "true") if m.group(7) is not None else None,\n            "source": m.group(8),
         }
         for m in PLAYER_RE.finditer(log_text)
     ]
@@ -404,14 +403,24 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
     start_x, start_y = swipe_points["start_px"]
     end_x, end_y = swipe_points["end_px"]
 
+    before_path, _, _ = take_screenshot(folder, f"before-{direction}.png")
     before_log = parse_telemetry(read_logcat())
     if not before_log["players"] or not before_log["cameras"]:
         raise RuntimeError("Missing player/camera baseline telemetry before " + direction)
-    baseline = before_log["players"][-1]
     camera_yaw = before_log["cameras"][-1]["yaw"]
-    previous_player_count = len(before_log["players"])
 
-    before_path, _, _ = take_screenshot(folder, f"before-{direction}.png")
+    # Each direction gets a clean telemetry window. This avoids slicing with a
+    # stale sample count if Android's circular log buffer rotates during swipes.
+    adb("logcat", "-c")
+    fresh_baseline = wait_for_marker(
+        lambda data: bool(data["players"]),
+        timeout_seconds=4,
+        interval=0.2,
+    )
+    if not fresh_baseline["players"]:
+        raise RuntimeError("Player physics telemetry did not resume before " + direction)
+    baseline = fresh_baseline["players"][-1]
+    previous_player_count = len(fresh_baseline["players"])
     # Keep the touch active long enough for several real Android/Godot physics
     # ticks even when the CI emulator renders slowly.
     adb("shell", "input", "swipe", start_x, start_y, end_x, end_y, 1600, timeout=15)
@@ -530,21 +539,36 @@ def run_camera_test(folder, screen_size, report):
     if not before_log["cameras"]:
         return {"status": "FAIL", "reason": "No camera baseline telemetry"}
     baseline = before_log["cameras"][-1]
-    previous_count = len(before_log["cameras"])
     before_path, _, _ = take_screenshot(folder, "before-camera.png")
+    adb("logcat", "-c")
 
     start_x = round(screen_w * 0.82)
     end_x = round(screen_w * 0.90)
     center_y = round(screen_h * 0.50)
     adb("shell", "input", "swipe", start_x, center_y, end_x, center_y, 1200, timeout=15)
 
+    def changed_from_baseline(data):
+        for sample in data["cameras"]:
+            yaw_delta = abs(
+                (sample["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi
+            )
+            pitch_delta = abs(sample["pitch"] - baseline["pitch"])
+            if yaw_delta >= 0.01 or pitch_delta >= 0.01:
+                return True
+        return False
+
     deadline = time.monotonic() + 3.0
     after_log = parse_telemetry(read_logcat())
-    new_samples = after_log["cameras"][previous_count:]
-    while not new_samples and time.monotonic() < deadline:
+    while not changed_from_baseline(after_log) and time.monotonic() < deadline:
         time.sleep(0.25)
         after_log = parse_telemetry(read_logcat())
-        new_samples = after_log["cameras"][previous_count:]
+    new_samples = [
+        sample for sample in after_log["cameras"]
+        if (
+            abs((sample["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi) >= 0.01
+            or abs(sample["pitch"] - baseline["pitch"]) >= 0.01
+        )
+    ]
 
     after_path, _, _ = take_screenshot(folder, "after-camera.png")
     if not new_samples:

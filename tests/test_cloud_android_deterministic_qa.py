@@ -66,6 +66,16 @@ class AccessibilityNoticeTests(unittest.TestCase):
         self.assertEqual(telemetry["renderer"], "gl_compatibility")
         self.assertEqual(telemetry["players"][-1]["x"], 1.0)
 
+    def test_player_telemetry_records_direct_mobile_input_source(self):
+        telemetry = qa.parse_telemetry(
+            "GTA_GHIBLI_QA_PLAYER input_x=0.000 input_y=-0.900 "
+            "pos_x=1.200 pos_y=0.950 pos_z=-2.400 "
+            "driving=false physics=true source=mobile\\n"
+        )
+        self.assertEqual(len(telemetry["players"]), 1)
+        self.assertEqual(telemetry["players"][0]["source"], "mobile")
+        self.assertTrue(telemetry["players"][0]["physics"])
+
     def test_runtime_telemetry_does_not_assume_renderer_when_marker_missing(self):
         telemetry = qa.parse_telemetry("GTA GHIBLI startup without renderer marker")
         self.assertIsNone(telemetry["renderer"])
