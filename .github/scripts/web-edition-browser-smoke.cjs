@@ -92,6 +92,23 @@ async function main() {
     }, { timeout: 30000 });
     await page.waitForTimeout(10000);
 
+    // A PWA service worker must be active before the offline reload test.
+    await page.evaluate(async () => {
+      if (!("serviceWorker" in navigator)) {
+        throw new Error("Service workers are not supported by this browser");
+      }
+      await navigator.serviceWorker.ready;
+    });
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.waitForFunction(
+      () => !!navigator.serviceWorker && !!navigator.serviceWorker.controller,
+      { timeout: 30000 }
+    );
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector("canvas");
+      return !!canvas && canvas.width > 0 && canvas.height > 0;
+    }, { timeout: 30000 });
+
     const renderState = await page.evaluate(() => {
       const canvas = document.querySelector("canvas");
       if (!canvas) return { canvas: false, webgl2: false };
@@ -117,6 +134,17 @@ async function main() {
     await page.keyboard.press("m");
     await page.waitForTimeout(500);
 
+    // Disable all network access and prove that the cached PWA can start again.
+    await page.context().setOffline(true);
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.waitForSelector("canvas", { state: "visible", timeout: 60000 });
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector("canvas");
+      return !!canvas && canvas.width > 0 && canvas.height > 0;
+    }, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.context().setOffline(false);
+
     assert.deepEqual(externalRequests, [], "The game requested an external network resource");
     assert.deepEqual(runtimeErrors, [], "The browser reported JavaScript/runtime errors");
     await page.screenshot({ path: "/tmp/gta-ghibli-web-edition-smoke.png" });
@@ -124,6 +152,7 @@ async function main() {
     console.log("PASS: fresh Web export served from 127.0.0.1.");
     console.log("PASS: Godot canvas and WebGL 2 initialized: " + JSON.stringify(renderState));
     console.log("PASS: WASD, right-mouse drag and map-key input events were delivered.");
+    console.log("PASS: PWA service worker controlled the page and offline reload succeeded.");
     console.log("PASS: no external network requests and no browser runtime errors.");
     console.log("NOTE: browser smoke test is not full-game or cross-browser acceptance.");
   } finally {
