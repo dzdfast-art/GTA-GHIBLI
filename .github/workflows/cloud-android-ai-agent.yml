@@ -103,7 +103,11 @@ jobs:
           set -euo pipefail
           GODOT_RELEASE="https://github.com/godotengine/godot/releases/download/4.7-stable"
           TEMPLATE_NAME="Godot_v4.7-stable_android_debug.perfetto.apk"
-          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 "$GODOT_RELEASE/$TEMPLATE_NAME" -o "$RUNNER_TEMP/$TEMPLATE_NAME"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 "$GODOT_RELEASE/SHA512-SUMS.txt" -o "$RUNNER_TEMP/godot-SHA512-SUMS.txt"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 "$GODOT_RELEASE/$TEMPLATE_NAME" -o "$RUNNER_TEMP/$TEMPLATE_NAME"
+          expected="$(grep -F "$TEMPLATE_NAME" "$RUNNER_TEMP/godot-SHA512-SUMS.txt" | awk 'NR == 1 {print $1}')"
+          test -n "$expected"
+          printf '%s  %s\\n' "$expected" "$RUNNER_TEMP/$TEMPLATE_NAME" | sha512sum -c -
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$RUNNER_TEMP/$TEMPLATE_NAME" > "$RUNNER_TEMP/godot-template-badging.txt"
           grep -q '^package:' "$RUNNER_TEMP/godot-template-badging.txt"
           mkdir -p "$HOME/.local/share/godot/export_templates/4.7.stable"
