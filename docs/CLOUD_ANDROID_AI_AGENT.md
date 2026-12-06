@@ -28,3 +28,4 @@ The agent can tap, swipe, wait, press Back, or stop. Evidence includes numbered 
 - No true simultaneous multi-touch in this first version.
 - API/model quota errors stop the run and are recorded.
 - This workflow does not modify game code or repair defects automatically.
+Trigger cloud Android AI agent test.
