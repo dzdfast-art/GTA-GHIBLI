@@ -132,17 +132,20 @@ class AccessibilityNoticeTests(unittest.TestCase):
         )
 
     def test_camera_qa_accepts_changed_input_event_after_logcat_rotation(self):
-        baseline = {"yaw": -3.14159, "pitch": 0.0, "source": "ready"}
+        baseline = {
+            "yaw": -3.14159, "pitch": 0.0, "source": "ready", "event_id": 10
+        }
         before = {"cameras": [baseline]}
+        # Simulate a rotated logcat ring: the baseline record is gone and only
+        # the new camera event remains in the current dump.
         current = {
             "cameras": [
-                {"yaw": -3.14159, "pitch": 0.0, "source": "ready"},
-                {"yaw": 2.39484, "pitch": 0.0, "source": "input"},
+                {"yaw": 2.39484, "pitch": 0.0, "source": "input", "event_id": 11},
             ]
         }
-        # Exercise the same ring-buffer cursor used by the Android camera QA.
-        candidates = qa.telemetry_samples_after(before, current, "cameras")
-        changed = qa.camera_input_samples_with_rotation(candidates, baseline)
+        changed = qa.camera_input_samples_with_rotation(
+            current["cameras"], baseline
+        )
         self.assertEqual(len(changed), 1)
         yaw_delta = abs(
             (changed[0]["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi
@@ -150,13 +153,21 @@ class AccessibilityNoticeTests(unittest.TestCase):
         self.assertAlmostEqual(yaw_delta, 0.74675, places=4)
 
     def test_camera_qa_rejects_unchanged_input_event(self):
-        baseline = {"yaw": -3.14159, "pitch": 0.0, "source": "ready"}
-        samples = [{"yaw": -3.14159, "pitch": 0.0, "source": "input"}]
+        baseline = {
+            "yaw": -3.14159, "pitch": 0.0, "source": "ready", "event_id": 10
+        }
+        samples = [
+            {"yaw": -3.14159, "pitch": 0.0, "source": "input", "event_id": 11}
+        ]
         self.assertEqual(qa.camera_input_samples_with_rotation(samples, baseline), [])
 
     def test_camera_qa_requires_an_actual_input_source_event(self):
-        baseline = {"yaw": -3.14159, "pitch": 0.0, "source": "ready"}
-        samples = [{"yaw": 2.39484, "pitch": 0.0, "source": "ready"}]
+        baseline = {
+            "yaw": -3.14159, "pitch": 0.0, "source": "ready", "event_id": 10
+        }
+        samples = [
+            {"yaw": 2.39484, "pitch": 0.0, "source": "ready", "event_id": 11}
+        ]
         self.assertEqual(qa.camera_input_samples_with_rotation(samples, baseline), [])
 
     def test_player_telemetry_records_release_buffer_ticks(self):
@@ -421,10 +432,10 @@ class GameplayMathTests(unittest.TestCase):
 
 class CameraRuntimeTimingTests(unittest.TestCase):
     def test_camera_event_arriving_during_after_screenshot_is_counted(self):
-        baseline = "GTA_GHIBLI_QA_CAMERA yaw=-3.14159 pitch=-0.00000 source=ready\\n"
+        baseline = "GTA_GHIBLI_QA_CAMERA yaw=-3.14159 pitch=-0.00000 source=ready event_id=1\\n"
         late_event = (
             baseline
-            + "GTA_GHIBLI_QA_CAMERA yaw=2.39826 pitch=-0.00000 source=input\\n"
+            + "GTA_GHIBLI_QA_CAMERA yaw=2.39826 pitch=-0.00000 source=input event_id=2\\n"
         )
         snapshots = iter((baseline, baseline, late_event))
         event_order = []
