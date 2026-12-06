@@ -11,6 +11,7 @@ var _missions: Node
 var _hud: CanvasLayer
 var _location_elapsed: float = 0.0
 var _minimap_elapsed: float = 0.0
+var _browser_telemetry_elapsed: float = 0.0
 
 
 func _ready() -> void:
@@ -39,17 +40,38 @@ func _ready() -> void:
 	_hud.call("set_wallet", _missions.call("get_wallet"))
 	_hud.call("set_location", _world.call("get_region_name_at", _player.global_position))
 	_hud.call("update_minimap", _player.global_position, _player.global_rotation.y)
+	_publish_browser_telemetry()
 
 
 func _process(delta: float) -> void:
 	_location_elapsed += delta
 	_minimap_elapsed += delta
+	_browser_telemetry_elapsed += delta
 	if _location_elapsed >= 0.35 and _player != null and _world != null:
 		_location_elapsed = 0.0
 		_hud.call("set_location", _world.call("get_region_name_at", _player.global_position))
 	if _minimap_elapsed >= 0.12 and _player != null and _hud != null:
 		_minimap_elapsed = 0.0
 		_hud.call("update_minimap", _player.global_position, _player.global_rotation.y)
+	if _browser_telemetry_elapsed >= 0.10:
+		_browser_telemetry_elapsed = 0.0
+		_publish_browser_telemetry()
+
+
+func _publish_browser_telemetry() -> void:
+	if not OS.has_feature("web") or _player == null or _world == null:
+		return
+	var payload := {
+		"schema_version": 1,
+		"ready": true,
+		"platform": "browser",
+		"engine": "Godot 4.7",
+		"tick_ms": Time.get_ticks_msec(),
+		"fps_engine": Engine.get_frames_per_second(),
+		"region": _world.call("get_region_name_at", _player.global_position),
+		"player": _player.call("get_browser_telemetry")
+	}
+	JavaScriptBridge.eval("window.__GTA_GHIBLI_LOOP__ = " + JSON.stringify(payload) + ";", true)
 
 
 func _connect_gameplay_signals() -> void:
