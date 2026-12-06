@@ -156,7 +156,7 @@ def dismiss_android_fullscreen_notice(folder, screen_size):
                 notice_text_found = True
             if normalized == "got it" or normalized.endswith(" got it"):
                 bounds = attrs.get("bounds", "")
-                match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
+                match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
                 if match:
                     left, top, right, bottom = map(int, match.groups())
                     got_it = ((left + right) // 2, (top + bottom) // 2, bounds)
@@ -206,8 +206,20 @@ def dismiss_android_fullscreen_notice(folder, screen_size):
     time.sleep(0.8)
     evidence["fallback_tap_px"] = [fallback_x, fallback_y]
     evidence["fallback_verification_error"] = error
-    evidence["method"] = "observed_button_position_fallback"
-    return True, evidence
+    nodes_after, verify_error = dump_android_window_hierarchy(folder, 5)
+    if nodes_after is None:
+        evidence["final_verification_error"] = verify_error
+        evidence["method"] = "fallback_unverified"
+        return False, evidence
+    remaining = any(
+        "viewing full screen" in (
+            node.attrib.get("text", "") + " " + node.attrib.get("content-desc", "")
+        ).casefold()
+        for node in nodes_after
+    )
+    evidence["remaining_notice"] = remaining
+    evidence["method"] = "observed_button_position_fallback_verified"
+    return not remaining, evidence
 
 
 def app_running(package):
