@@ -14,15 +14,15 @@ concurrency:
 
 jobs:
   android-ai-qa:
-    name: Run AI vision agent on isolated Android emulator
+    name: Build emulator-compatible APK and run AI vision QA
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
-      APK_URL: https://github.com/dzdfast-art/GTA-GHIBLI/releases/download/build-839f78878cb2/GTA-GHIBLI-debug.apk
-      EXPECTED_APK_SHA256: 87b29d90e464da970ac390e487374a2dc107a7ac59b0424ccbadf9810d201b6c
-      EXPECTED_APK_BYTES: "250768178"
+      ARM64_APK_URL: https://github.com/dzdfast-art/GTA-GHIBLI/releases/download/build-839f78878cb2/GTA-GHIBLI-debug.apk
+      EXPECTED_ARM64_APK_SHA256: 87b29d90e464da970ac390e487374a2dc107a7ac59b0424ccbadf9810d201b6c
+      EXPECTED_ARM64_APK_BYTES: "250768178"
       PACKAGE_NAME: org.gtaghibli.game
-      QA_GOAL: "Reach free gameplay, dismiss the Arabic introduction carefully, test the four joystick directions one at a time, verify stopping after release, and test independent camera movement. Save evidence. Never claim movement without visible proof."
+      QA_GOAL: "Reach free gameplay, dismiss the Android full-screen notice only with its visible Got it button, carefully pass the Arabic introduction, test the four joystick directions one at a time, verify stopping after release, test independent camera movement, and inspect stability. Save screenshot evidence. Never claim movement without visible proof."
       MAX_STEPS: "45"
       GEMINI_MODEL: gemini-3.5-flash-lite
     steps:
@@ -32,30 +32,85 @@ jobs:
       - name: Unit-test coordinate mapping and strict pass criteria
         run: python3 -m unittest discover -s tests -p "test_cloud_android_agent.py" -v
 
-      - name: Validate inputs and download APK
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android platform and build tools
         shell: bash
         run: |
           set -euo pipefail
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          yes | sdkmanager --licenses >/dev/null
+
+      - name: Install Godot 4.7 and Android export templates
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: true
+
+      - name: Configure Godot Android SDK paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot"
           python3 - <<'PY'
-          import os, re
-          p = os.environ["PACKAGE_NAME"]
-          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*){1,8}", p):
-              raise SystemExit("Invalid Android package name")
-          if not 10 <= int(os.environ["MAX_STEPS"]) <= 60:
-              raise SystemExit("max_steps must be 10..60")
-          u = os.environ["APK_URL"]
-          if not u.startswith("https://") or any(c in u for c in "\r\n"):
-              raise SystemExit("APK_URL must be direct HTTPS")
+          import json, os
+          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+          java = os.environ["JAVA_HOME"]
+          if not sdk:
+              raise SystemExit("Android SDK path was not provided by setup-android")
+          content = "[gd_resource type=\"EditorSettings\" format=3]\\n[resource]\\n"
+          content += "export/android/android_sdk_path = " + json.dumps(sdk) + "\\n"
+          content += "export/android/java_sdk_path = " + json.dumps(java) + "\\n"
+          with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
+              f.write(content)
+          print("Configured Godot Android SDK and Java paths.")
           PY
-          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/game-under-test.apk"
-          test -s "$RUNNER_TEMP/game-under-test.apk"
-          unzip -t "$RUNNER_TEMP/game-under-test.apk" >/dev/null
-          actual_sha256="$(sha256sum "$RUNNER_TEMP/game-under-test.apk" | awk '{print $1}')"
-          actual_bytes="$(stat -c '%s' "$RUNNER_TEMP/game-under-test.apk")"
-          printf '%s  %s\n' "$actual_sha256" "$RUNNER_TEMP/game-under-test.apk" | tee "$RUNNER_TEMP/apk-sha256.txt"
-          printf 'APK_BYTES=%s\n' "$actual_bytes" | tee "$RUNNER_TEMP/apk-size.txt"
-          test "$actual_sha256" = "$EXPECTED_APK_SHA256" || { echo "::error::APK SHA-256 mismatch"; exit 1; }
-          test "$actual_bytes" = "$EXPECTED_APK_BYTES" || { echo "::error::APK byte-size mismatch"; exit 1; }
+
+      - name: Verify the exact ARM64 release APK
+        shell: bash
+        env:
+          APK_URL: ${{ env.ARM64_APK_URL }}
+          EXPECTED_SHA256: ${{ env.EXPECTED_ARM64_APK_SHA256 }}
+          EXPECTED_BYTES: ${{ env.EXPECTED_ARM64_APK_BYTES }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/arm64-reference.apk"
+          test -s "$RUNNER_TEMP/arm64-reference.apk"
+          unzip -tq "$RUNNER_TEMP/arm64-reference.apk"
+          actual_sha256="$(sha256sum "$RUNNER_TEMP/arm64-reference.apk" | awk '{print $1}')"
+          actual_bytes="$(stat -c '%s' "$RUNNER_TEMP/arm64-reference.apk")"
+          printf '%s  %s\\n' "$actual_sha256" "$RUNNER_TEMP/arm64-reference.apk" | tee cloud-arm64-reference-sha256.txt
+          printf 'APK_BYTES=%s\\n' "$actual_bytes" | tee cloud-arm64-reference-size.txt
+          test "$actual_sha256" = "$EXPECTED_SHA256" || { echo "::error::ARM64 reference APK SHA-256 mismatch"; exit 1; }
+          test "$actual_bytes" = "$EXPECTED_BYTES" || { echo "::error::ARM64 reference APK size mismatch"; exit 1; }
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$RUNNER_TEMP/arm64-reference.apk" > cloud-arm64-reference-badging.txt
+          grep -Fq "package: name='$PACKAGE_NAME'" cloud-arm64-reference-badging.txt
+
+      - name: Import project resources for emulator export
+        run: godot --headless --editor --path . --quit
+
+      - name: Export x86_64 QA APK for the x86_64 cloud emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --path . --export-debug "Android Debug (x86_64 QA)" build/GTA-GHIBLI-qa-x86_64.apk
+          test -s build/GTA-GHIBLI-qa-x86_64.apk
+          unzip -tq build/GTA-GHIBLI-qa-x86_64.apk
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/GTA-GHIBLI-qa-x86_64.apk > cloud-x86_64-qa-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions build/GTA-GHIBLI-qa-x86_64.apk > cloud-x86_64-qa-permissions.txt
+          grep -Fq "package: name='$PACKAGE_NAME'" cloud-x86_64-qa-badging.txt
+          unzip -Z1 build/GTA-GHIBLI-qa-x86_64.apk | grep -q '^lib/x86_64/'
+          sha256sum build/GTA-GHIBLI-qa-x86_64.apk | tee cloud-x86_64-qa-sha256.txt
+          stat -c 'APK_BYTES=%s' build/GTA-GHIBLI-qa-x86_64.apk | tee cloud-x86_64-qa-size.txt
+          cp build/GTA-GHIBLI-qa-x86_64.apk "$RUNNER_TEMP/game-under-test.apk"
 
       - name: Verify Gemini key is configured
         env:
@@ -72,33 +127,43 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Install and run AI visual agent
+      - name: Install and run AI visual agent on matching x86_64 emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         with:
           api-level: 35
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_5
           force-avd-creation: true
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -memory 4096 -gpu auto -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
+          emulator-boot-timeout: 1200
           script: |
             set -euo pipefail
             mkdir -p cloud-android-evidence
+            adb wait-for-device
+            adb shell getprop ro.product.cpu.abi | tee cloud-android-evidence/device-abi.txt
+            grep -Fxq "x86_64" cloud-android-evidence/device-abi.txt
             adb install -r "$RUNNER_TEMP/game-under-test.apk"
             adb shell pm list packages | grep -Fx "package:$PACKAGE_NAME"
+            cp cloud-arm64-reference-sha256.txt cloud-android-evidence/
+            cp cloud-arm64-reference-size.txt cloud-android-evidence/
+            cp cloud-arm64-reference-badging.txt cloud-android-evidence/
+            cp cloud-x86_64-qa-sha256.txt cloud-android-evidence/
+            cp cloud-x86_64-qa-size.txt cloud-android-evidence/
+            cp cloud-x86_64-qa-badging.txt cloud-android-evidence/
+            cp cloud-x86_64-qa-permissions.txt cloud-android-evidence/
             set +e
             python3 tools/cloud_android_agent.py --package "$PACKAGE_NAME" --goal "$QA_GOAL" --max-steps "$MAX_STEPS" --output cloud-android-evidence
             agent_exit=$?
             set -e
-            adb logcat -d -v time > cloud-android-evidence/logcat.txt || true
-            cp "$RUNNER_TEMP/apk-sha256.txt" cloud-android-evidence/
-            cp "$RUNNER_TEMP/apk-size.txt" cloud-android-evidence/
+            adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true
+            printf 'AGENT_EXIT_CODE=%s\\n' "$agent_exit" > cloud-android-evidence/agent-exit-code.txt
             exit "$agent_exit"
 
-      - name: Upload screenshots, report, logs and APK fingerprint
+      - name: Upload screenshots, report, logs and both APK fingerprints
         if: always()
         uses: actions/upload-artifact@v4
         with:
