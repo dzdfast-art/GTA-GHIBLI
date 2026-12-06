@@ -63,7 +63,9 @@ def parse_telemetry(log_text):
             "z": float(m.group(5)),
             "driving": (m.group(6) == "true") if m.group(6) is not None else None,
             "physics": (m.group(7) == "true") if m.group(7) is not None else None,
-            "source": m.group(8),\n            "locked": (m.group(9) == "true") if m.group(9) is not None else None,\n            "physics_tick": int(m.group(10)) if m.group(10) is not None else None,
+            "source": m.group(8),
+            "locked": (m.group(9) == "true") if m.group(9) is not None else None,
+            "physics_tick": int(m.group(10)) if m.group(10) is not None else None,
         }
         for m in PLAYER_RE.finditer(log_text)
     ]
