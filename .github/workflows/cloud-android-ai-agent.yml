@@ -1,0 +1,104 @@
+name: Cloud Android AI Agent QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct HTTPS URL that downloads the QA APK"
+        required: true
+        type: string
+      package_name:
+        description: "Package name inside the APK"
+        required: true
+        default: "org.gtaghibli.game.qa"
+        type: string
+      goal:
+        description: "Task for the visual QA agent"
+        required: true
+        default: "Reach free gameplay, dismiss the Arabic introduction carefully, test the four joystick directions one at a time, verify stopping after release, and test independent camera movement. Save evidence. Never claim movement without visible proof."
+        type: string
+      max_steps:
+        description: "Maximum visual decision steps (10-60)"
+        required: true
+        default: "45"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-android-ai-agent-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-ai-qa:
+    name: Run AI vision agent on isolated Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      APK_URL: \${{ inputs.apk_url }}
+      PACKAGE_NAME: \${{ inputs.package_name }}
+      QA_GOAL: \${{ inputs.goal }}
+      MAX_STEPS: \${{ inputs.max_steps }}
+      GEMINI_MODEL: gemini-3.5-flash-lite
+    steps:
+      - name: Check out this branch
+        uses: actions/checkout@v4
+
+      - name: Validate inputs and download APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          p=os.environ["PACKAGE_NAME"]
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*){1,8}", p):
+              raise SystemExit("Invalid Android package name")
+          if not 10 <= int(os.environ["MAX_STEPS"]) <= 60:
+              raise SystemExit("max_steps must be 10..60")
+          u=os.environ["APK_URL"]
+          if not u.startswith("https://") or any(c in u for c in "\r\n"):
+              raise SystemExit("APK_URL must be direct HTTPS")
+          PY
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/game-under-test.apk"
+          test -s "$RUNNER_TEMP/game-under-test.apk"
+          unzip -t "$RUNNER_TEMP/game-under-test.apk" >/dev/null
+          sha256sum "$RUNNER_TEMP/game-under-test.apk" | tee "$RUNNER_TEMP/apk-sha256.txt"
+          stat -c 'APK_BYTES=%s' "$RUNNER_TEMP/game-under-test.apk" | tee "$RUNNER_TEMP/apk-size.txt"
+
+      - name: Enable KVM for disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=/dev/kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and run AI visual agent
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: true
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p cloud-android-evidence
+            adb install -r "$RUNNER_TEMP/game-under-test.apk"
+            adb shell pm list packages | grep -Fx "package:$PACKAGE_NAME"
+            python3 tools/cloud_android_agent.py --package "$PACKAGE_NAME" --goal "$QA_GOAL" --max-steps "$MAX_STEPS" --output cloud-android-evidence
+            adb logcat -d -v time > cloud-android-evidence/logcat.txt || true
+            cp "$RUNNER_TEMP/apk-sha256.txt" cloud-android-evidence/
+            cp "$RUNNER_TEMP/apk-size.txt" cloud-android-evidence/
+
+      - name: Upload screenshots, report, logs and APK fingerprint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-GHIBLI-Cloud-Android-AI-QA-\${{ github.run_number }}
+          path: cloud-android-evidence/**
+          if-no-files-found: warn
+          retention-days: 14
