@@ -7,8 +7,10 @@ This is a **new, independent Godot 4.7 project** rooted in this directory. It is
 - Godot 4.7.
 - WebAssembly export, single-threaded.
 - Compatibility renderer / WebGL 2.
-- Modern desktop browser with WebAssembly and WebGL 2.
-- Keyboard and mouse controls; no phone, APK or physical-device test is required for this delivery.
+- Modern desktop and mobile browsers with WebAssembly and WebGL 2.
+- Desktop keyboard/mouse controls plus responsive mobile-browser touch controls.
+- Browser-only delivery; no Android APK or physical Infinix test is required.
+- No paid APIs, subscription, cloud gaming, hosted game backend, cloud save, ads or analytics dependency.
 
 ## Run locally
 
@@ -24,7 +26,11 @@ Controls:
 - **M** — open or close the map overlay.
 - **Ctrl** — brake the starter sedan.
 
-For a Web export, select the `Web` preset and export to `build/web/index.html`. Serve the exported folder over HTTP(S); do not launch it through `file://`.
+For a Web export, select the `Web` preset and export to `build/web/index.html`. Serve the exported folder from a local HTTP server/localhost or a secure HTTPS origin; do not launch it through `file://`. A local server only serves files on the player's device and is not a cloud game server.
+
+### Offline play target
+
+The finished delivery must be installable as a PWA and cache its complete game files on the first successful load. After that first cache step, single-player gameplay must work with the device disconnected from the internet. Keep the original exported package as a local backup because browsers may clear service-worker caches. Godot Web exports are multi-file web applications and require a valid HTTP(S)/localhost origin; they cannot be assumed to run by opening the ZIP or HTML directly from arbitrary file storage. Offline/PWA behavior is **not yet verified** in the current foundation until the CI offline-reload test passes.
 
 ## Current playable foundation
 
@@ -39,4 +45,4 @@ For a Web export, select the `Web` preset and export to `build/web/index.html`. 
 
 The region geometry and character/vehicle models are blockout placeholders, not finished art. This milestone does not yet contain the full open world, a complete road/GPS network, detailed interiors, a final rig/animation set, weapon combat, traffic/police simulation, all vehicle classes, a complete mission campaign, weather, original music or verified Arabic voice performances. Those requirements are tracked in `../docs/WEB_EDITION_MASTER_SPEC.md` and `../docs/WEB_EDITION_STATUS.md`.
 
-CI builds and tests the Web export, then retains a downloadable `GTA-GHIBLI-Web-Edition` Actions artifact for 14 days. The artifact is available to repository users with Actions access; this does not publish or host the game publicly.
+CI is only a developer verification environment. It runs browser checks against a localhost server, does not host the playable game, and must not retain or publish the exported game as a cloud artifact. The game runtime itself must make zero external network requests.
