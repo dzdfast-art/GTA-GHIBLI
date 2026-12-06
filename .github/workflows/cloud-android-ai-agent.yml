@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-android-ai-android-agent-v9-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v10-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
         run: python3 -m pip install --user "Pillow>=10,<13"
 
       - name: Unit-test coordinate mapping and strict pass criteria
-        run: python3 -m unittest discover -s tests -p "test_cloud_android_agent.py" -v
+        run: python3 -m unittest discover -s tests -p "test_cloud_android*.py" -v
 
       - name: Compile both Python QA controllers
         run: python3 -m py_compile tools/cloud_android_agent.py tools/cloud_android_deterministic_qa.py
@@ -172,7 +172,7 @@ jobs:
           for arch in arm64 x86_64; do
             apk="build/GTA-GHIBLI-branch-$arch.apk"
             app_id="$("$ANALYZER" manifest application-id "$apk")"
-            printf "package: name='%s'\\n" "$app_id" > "cloud-branch-$arch-badging.txt"
+            printf "package: name='%s'\n" "$app_id" > "cloud-branch-$arch-badging.txt"
             "$ANALYZER" manifest permissions "$apk" > "cloud-branch-$arch-permissions.txt"
           done
           grep -Fq "package: name='$PACKAGE_NAME'" cloud-branch-arm64-badging.txt
