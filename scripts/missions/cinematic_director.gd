@@ -38,12 +38,14 @@ func _ready() -> void:
 func _build_overlay() -> void:
 	_top_bar = ColorRect.new()
 	_top_bar.color = Color(0.0, 0.0, 0.0, 0.96)
+	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_bar.anchor_right = 1.0
 	_top_bar.anchor_bottom = 0.105
 	add_child(_top_bar)
 
 	_bottom_bar = ColorRect.new()
 	_bottom_bar.color = Color(0.0, 0.0, 0.0, 0.96)
+	_bottom_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom_bar.anchor_top = 0.82
 	_bottom_bar.anchor_right = 1.0
 	_bottom_bar.anchor_bottom = 1.0
@@ -54,6 +56,7 @@ func _build_overlay() -> void:
 	_chapter.anchor_top = 0.025
 	_chapter.anchor_right = 0.92
 	_chapter.anchor_bottom = 0.09
+	_chapter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chapter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chapter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_chapter.add_theme_font_size_override("font_size", 18)
@@ -65,6 +68,7 @@ func _build_overlay() -> void:
 	_title.anchor_top = 0.34
 	_title.anchor_right = 0.92
 	_title.anchor_bottom = 0.48
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -77,6 +81,7 @@ func _build_overlay() -> void:
 	_subtitle.anchor_top = 0.835
 	_subtitle.anchor_right = 0.93
 	_subtitle.anchor_bottom = 0.94
+	_subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -91,6 +96,7 @@ func _build_overlay() -> void:
 	_hint.anchor_top = 0.95
 	_hint.anchor_right = 0.96
 	_hint.anchor_bottom = 0.99
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint.add_theme_font_size_override("font_size", 11)
 	_hint.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75))
@@ -144,10 +150,13 @@ func _process(delta: float) -> void:
 		_advance()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if not _active:
 		return
-	if event is InputEventScreenTouch and event.pressed:
+	# Capture skip input before GUI controls can consume touches on the
+	# cinematic letterbox bars. The bars and labels also use MOUSE_FILTER_IGNORE.
+	if event is InputEventScreenTouch and event.pressed and not event.canceled:
+		print("GTA_GHIBLI_CINEMATIC_ADVANCE index=", _index + 1)
 		_advance()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER]:
 		_advance()
@@ -177,6 +186,8 @@ func _advance() -> void:
 
 func _finish() -> void:
 	_active = false
+	print("GTA_GHIBLI_CINEMATIC_FINISHED")
+
 	if _cinematic_camera != null and is_instance_valid(_cinematic_camera):
 		_cinematic_camera.set_as_top_level(_camera_original_top_level)
 		_cinematic_camera.current = true
