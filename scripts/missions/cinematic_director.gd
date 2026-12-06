@@ -23,6 +23,7 @@ var _bottom_bar: ColorRect
 var _hint: Label
 var _player: Node3D
 var _cinematic_camera: Camera3D
+var _camera_tween: Tween
 var _camera_original_top_level := false
 var _camera_original_local_transform := Transform3D.IDENTITY
 var _player_physics_was_enabled := true
@@ -182,15 +183,19 @@ func _advance() -> void:
 	text_tween.tween_property(_title, "modulate:a", 1.0, 0.45)
 	text_tween.tween_property(_subtitle, "modulate:a", 1.0, 0.45)
 	if _cinematic_camera != null and is_instance_valid(_cinematic_camera) and _player != null:
+		if _camera_tween != null and _camera_tween.is_running():
+			_camera_tween.kill()
 		var offset: Vector3 = SHOT_OFFSETS[posmod(_index, SHOT_OFFSETS.size())]
 		var destination := _player.global_position + offset
-		var camera_tween := create_tween()
-		camera_tween.tween_property(_cinematic_camera, "global_position", destination, 1.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_camera_tween = create_tween()
+		_camera_tween.tween_property(_cinematic_camera, "global_position", destination, 1.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _finish() -> void:
 	_active = false
 	print("GTA_GHIBLI_CINEMATIC_FINISHED")
+	if _camera_tween != null and _camera_tween.is_running():
+		_camera_tween.kill()
 
 	if _cinematic_camera != null and is_instance_valid(_cinematic_camera):
 		_cinematic_camera.set_as_top_level(_camera_original_top_level)
