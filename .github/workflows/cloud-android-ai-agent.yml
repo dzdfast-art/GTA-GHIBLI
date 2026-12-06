@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-android-ai-android-agent-v14-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v15-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
