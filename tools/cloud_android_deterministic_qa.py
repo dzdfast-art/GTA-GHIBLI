@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""Deterministic Android gameplay QA using ADB and Godot debug telemetry."""
+import argparse
+import json
+import math
+import re
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ADB = "adb"
+PLAYER_RE = re.compile(
+    r"GTA_GHIBLI_QA_PLAYER input_x=(-?[0-9.]+) input_y=(-?[0-9.]+) "
+    r"pos_x=(-?[0-9.]+) pos_y=(-?[0-9.]+) pos_z=(-?[0-9.]+)"
+)
+CAMERA_RE = re.compile(
+    r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
+)
+JOYSTICK_RE = re.compile(
+    r"GTA_GHIBLI_QA_JOYSTICK center_x=([0-9.]+) center_y=([0-9.]+) "
+    r"viewport_w=([0-9.]+) viewport_h=([0-9.]+)"
+)
+DIRECTIONS = {
+    "up": (0.0, -1.0),
+    "down": (0.0, 1.0),
+    "left": (-1.0, 0.0),
+    "right": (1.0, 0.0),
+}
+
+
+def adb(*args, timeout=30):
+    result = subprocess.run(
+        [ADB, *map(str, args)],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"adb {' '.join(map(str, args))} failed: {result.stderr[-1200:]}"
+        )
+    return result
+
+
+def read_logcat():
+    result = adb("logcat", "-d", "-v", "raw", timeout=25)
+    return result.stdout + chr(10) + result.stderr
+
+
+def parse_telemetry(log_text):
+    players = [
+        {
+            "input_x": float(m.group(1)),
+            "input_y": float(m.group(2)),
+            "x": float(m.group(3)),
+            "y": float(m.group(4)),
+            "z": float(m.group(5)),
+        }
+        for m in PLAYER_RE.finditer(log_text)
+    ]
+    cameras = [
+        {
+            "yaw": float(m.group(1)),
+            "pitch": float(m.group(2)),
+            "source": m.group(3),
+        }
+        for m in CAMERA_RE.finditer(log_text)
+    ]
+    joystick_match = None
+    for match in JOYSTICK_RE.finditer(log_text):
+        joystick_match = match
+    joystick = None
+    if joystick_match:
+        center_x, center_y, viewport_w, viewport_h = map(float, joystick_match.groups())
+        if viewport_w > 0 and viewport_h > 0:
+            joystick = {
+                "center_norm": [
+                    center_x / viewport_w * 1000.0,
+                    center_y / viewport_h * 1000.0,
+                ],
+                "viewport": [viewport_w, viewport_h],
+            }
+    return {
+        "players": players,
+        "cameras": cameras,
+        "joystick": joystick,
+        "intro_finished": "GTA_GHIBLI_CINEMATIC_FINISHED" in log_text,
+        "cinematic_advances": log_text.count("GTA_GHIBLI_CINEMATIC_ADVANCE"),
+    }
+
+
+def screen_size_from_png(data):
+    if len(data) < 24 or data[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)):
+        raise RuntimeError("Android screenshot is not a valid PNG")
+    return struct.unpack(">II", data[16:24])
+
+
+def take_screenshot(folder, name):
+    remote = f"/sdcard/{name}"
+    local = folder / name
+    adb("shell", "screencap", "-p", remote)
+    adb("pull", remote, str(local))
+    data = local.read_bytes()
+    if not data:
+        raise RuntimeError(f"Screenshot {name} is empty")
+    return local, data, screen_size_from_png(data)
+
+
+def app_running(package):
+    result = subprocess.run(
+        [ADB, "shell", "pidof", package],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return result.returncode == 0 and bool(result.stdout.strip())
+
+
+def wait_for_marker(predicate, timeout_seconds, interval=0.5):
+    deadline = time.monotonic() + timeout_seconds
+    latest = parse_telemetry(read_logcat())
+    while time.monotonic() < deadline:
+        if predicate(latest):
+            return latest
+        time.sleep(interval)
+        latest = parse_telemetry(read_logcat())
+    return latest
+
+
+def save_report(folder, report):
+    report_path = folder / "deterministic-qa-report.json"
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return report_path
+
+
+def assert_gameplay_visible(screenshot_path):
+    from PIL import Image, ImageStat
+
+    with Image.open(screenshot_path) as image:
+        rgb = image.convert("RGB")
+        width, height = rgb.size
+        # Ignore status/nav bars and most HUD controls. Inspect the central
+        # gameplay area where the world should be rendered.
+        crop = rgb.crop(
+            (int(width * 0.25), int(height * 0.15),
+             int(width * 0.75), int(height * 0.82))
+        )
+        stats = ImageStat.Stat(crop)
+        average_stddev = sum(stats.stddev) / 3.0
+        average_mean = sum(stats.mean) / 3.0
+        unique_sampled = len(set(crop.resize((80, 45)).getdata()))
+    evidence = {
+        "mean_rgb": round(average_mean, 2),
+        "average_stddev_rgb": round(average_stddev, 2),
+        "sampled_unique_colors": unique_sampled,
+    }
+    passed = average_stddev >= 8.0 and not (
+        average_mean >= 248.0 and average_stddev < 12.0
+    ) and unique_sampled >= 20
+    return passed, evidence
+
+
+def expected_world_direction(yaw, input_x, input_y):
+    right_x, right_z = math.cos(yaw), -math.sin(yaw)
+    forward_x, forward_z = -math.sin(yaw), -math.cos(yaw)
+    vx = right_x * input_x + forward_x * -input_y
+    vz = right_z * input_x + forward_z * -input_y
+    length = math.hypot(vx, vz)
+    if length <= 1e-8:
+        raise RuntimeError("Input vector produced no expected world direction")
+    return vx / length, vz / length
+
+
+def run_direction_test(folder, direction, joystick_center, screen_size, report):
+    screen_w, screen_h = screen_size
+    start_x, start_y = joystick_center
+    input_x, input_y = DIRECTIONS[direction]
+    offset_x = round(90 * screen_w / 1000.0)
+    offset_y = round(90 * screen_h / 1000.0)
+    end_x = start_x + (offset_x if input_x > 0 else -offset_x if input_x < 0 else 0)
+    end_y = start_y + (offset_y if input_y > 0 else -offset_y if input_y < 0 else 0)
+    end_x = max(0, min(screen_w - 1, end_x))
+    end_y = max(0, min(screen_h - 1, end_y))
+
+    before_log = parse_telemetry(read_logcat())
+    if not before_log["players"] or not before_log["cameras"]:
+        raise RuntimeError("Missing player/camera baseline telemetry before " + direction)
+    baseline = before_log["players"][-1]
+    camera_yaw = before_log["cameras"][-1]["yaw"]
+    previous_player_count = len(before_log["players"])
+
+    before_path, _, _ = take_screenshot(folder, f"before-{direction}.png")
+    adb("shell", "input", "swipe", start_x, start_y, end_x, end_y, 1000, timeout=15)
+    time.sleep(0.85)
+    after_log = parse_telemetry(read_logcat())
+    after_path, _, _ = take_screenshot(folder, f"after-{direction}.png")
+
+    new_samples = after_log["players"][previous_player_count:]
+    matching = [
+        sample for sample in new_samples
+        if (direction == "up" and sample["input_y"] < -0.12)
+        or (direction == "down" and sample["input_y"] > 0.12)
+        or (direction == "left" and sample["input_x"] < -0.12)
+        or (direction == "right" and sample["input_x"] > 0.12)
+    ]
+    if not matching:
+        return {
+            "status": "FAIL",
+            "reason": f"No runtime joystick telemetry matched the {direction} input",
+            "before": str(before_path.name),
+            "after": str(after_path.name),
+            "new_player_samples": len(new_samples),
+        }
+
+    end_position = after_log["players"][-1]
+    dx = end_position["x"] - baseline["x"]
+    dz = end_position["z"] - baseline["z"]
+    world_x, world_z = expected_world_direction(
+        camera_yaw, matching[-1]["input_x"], matching[-1]["input_y"]
+    )
+    distance_along_expected = dx * world_x + dz * world_z
+    total_distance = math.hypot(dx, dz)
+
+    # Allow the input-updated position a moment to settle and verify the
+    # joystick release does not leave an action stuck.
+    time.sleep(0.45)
+    release_log = parse_telemetry(read_logcat())
+    latest_input = release_log["players"][-1] if release_log["players"] else None
+    released = (
+        latest_input is not None
+        and abs(latest_input["input_x"]) < 0.12
+        and abs(latest_input["input_y"]) < 0.12
+    )
+    passed = distance_along_expected >= 0.06 and total_distance >= 0.06 and released
+    return {
+        "status": "PASS" if passed else "FAIL",
+        "reason": (
+            "Direction input and player world displacement verified"
+            if passed else "Player displacement or joystick release check failed"
+        ),
+        "input_vector": [matching[-1]["input_x"], matching[-1]["input_y"]],
+        "world_delta": [round(dx, 4), round(dz, 4)],
+        "distance_along_expected": round(distance_along_expected, 4),
+        "total_horizontal_distance": round(total_distance, 4),
+        "released_after_swipe": released,
+        "before": str(before_path.name),
+        "after": str(after_path.name),
+        "new_player_samples": len(new_samples),
+    }
+
+
+def run_camera_test(folder, screen_size, report):
+    screen_w, screen_h = screen_size
+    before_log = parse_telemetry(read_logcat())
+    if not before_log["cameras"]:
+        return {"status": "FAIL", "reason": "No camera baseline telemetry"}
+    baseline = before_log["cameras"][-1]
+    previous_count = len(before_log["cameras"])
+    before_path, _, _ = take_screenshot(folder, "before-camera.png")
+
+    start_x = round(screen_w * 0.82)
+    end_x = round(screen_w * 0.90)
+    center_y = round(screen_h * 0.50)
+    adb("shell", "input", "swipe", start_x, center_y, end_x, center_y, 800, timeout=15)
+    time.sleep(0.75)
+
+    after_log = parse_telemetry(read_logcat())
+    after_path, _, _ = take_screenshot(folder, "after-camera.png")
+    new_samples = after_log["cameras"][previous_count:]
+    if not new_samples:
+        return {
+            "status": "FAIL",
+            "reason": "No camera yaw/pitch input telemetry after far-right touch",
+            "before": str(before_path.name),
+            "after": str(after_path.name),
+        }
+    latest = new_samples[-1]
+    yaw_delta = abs(
+        (latest["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi
+    )
+    pitch_delta = abs(latest["pitch"] - baseline["pitch"])
+    passed = yaw_delta >= 0.01 or pitch_delta >= 0.01
+    return {
+        "status": "PASS" if passed else "FAIL",
+        "reason": "Camera rotation telemetry changed" if passed else "Camera yaw and pitch did not change",
+        "yaw_delta": round(yaw_delta, 5),
+        "pitch_delta": round(pitch_delta, 5),
+        "before": str(before_path.name),
+        "after": str(after_path.name),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--package", required=True)
+    parser.add_argument("--output", default="cloud-android-evidence")
+    args = parser.parse_args()
+    folder = Path(args.output)
+    folder.mkdir(parents=True, exist_ok=True)
+
+    report = {
+        "package": args.package,
+        "mode": "deterministic_adb_and_godot_runtime_telemetry",
+        "test_status": {
+            "system_notice": "NOT_VERIFIABLE",
+            "intro": "NOT_VERIFIABLE",
+            "world_visible": "NOT_VERIFIABLE",
+            "up": "NOT_VERIFIABLE",
+            "down": "NOT_VERIFIABLE",
+            "left": "NOT_VERIFIABLE",
+            "right": "NOT_VERIFIABLE",
+            "camera": "NOT_VERIFIABLE",
+            "stability": "NOT_VERIFIABLE",
+        },
+        "evidence": {},
+    }
+    report_path = folder / "deterministic-qa-report.json"
+
+    try:
+        adb("wait-for-device", timeout=120)
+        abi = adb("shell", "getprop", "ro.product.cpu.abi").stdout.strip()
+        report["evidence"]["device_abi"] = abi
+        if abi != "x86_64":
+            raise RuntimeError(f"Expected x86_64 emulator, found {abi}")
+
+        adb("shell", "monkey", "-p", args.package, "-c", "android.intent.category.LAUNCHER", "1")
+        time.sleep(5)
+        _, _, screen_size = take_screenshot(folder, "screen-launched.png")
+        screen_w, screen_h = screen_size
+        report["evidence"]["screen_size"] = [screen_w, screen_h]
+
+        # Dismiss Android's full-screen notice at the observed Got it location.
+        got_it_x, got_it_y = round(screen_w * 0.723), round(screen_h * 0.481)
+        adb("shell", "input", "tap", got_it_x, got_it_y)
+        time.sleep(1.0)
+        _, _, _ = take_screenshot(folder, "screen-after-system-notice.png")
+
+        # Advance the five-line opening until the game's explicit completion marker.
+        for _ in range(7):
+            current = parse_telemetry(read_logcat())
+            if current["intro_finished"]:
+                break
+            adb("shell", "input", "tap", round(screen_w * 0.50), round(screen_h * 0.50))
+            time.sleep(0.45)
+
+        intro_log = wait_for_marker(
+            lambda data: data["intro_finished"],
+            timeout_seconds=8,
+        )
+        if intro_log["intro_finished"] and intro_log["cinematic_advances"] >= 1:
+            report["test_status"]["system_notice"] = "PASS"
+            report["test_status"]["intro"] = "PASS"
+            report["evidence"]["cinematic_advance_events"] = intro_log["cinematic_advances"]
+        else:
+            raise RuntimeError(
+                "Android full-screen notice/intro did not yield to game touch input; "
+                f"intro_finished={intro_log['intro_finished']}, "
+                f"advance_events={intro_log['cinematic_advances']}"
+            )
+
+        # Wait for the HUD layout marker and gameplay movement telemetry.
+        ready = wait_for_marker(
+            lambda data: bool(data["joystick"]) and bool(data["players"]) and bool(data["cameras"]),
+            timeout_seconds=12,
+        )
+        if not ready["joystick"] or not ready["players"] or not ready["cameras"]:
+            raise RuntimeError("The game did not publish joystick/player/camera runtime telemetry")
+
+        world_path, _, screen_size = take_screenshot(folder, "screen-free-gameplay.png")
+        visible, visual_metrics = assert_gameplay_visible(world_path)
+        report["evidence"]["gameplay_visual_metrics"] = visual_metrics
+        report["test_status"]["world_visible"] = "PASS" if visible else "FAIL"
+        if not visible:
+            raise RuntimeError("Free gameplay screenshot still appears blank/white")
+
+        joystick_norm = ready["joystick"]["center_norm"]
+        joystick_center_px = [
+            round(joystick_norm[0] * screen_size[0] / 1000.0),
+            round(joystick_norm[1] * screen_size[1] / 1000.0),
+        ]
+        report["evidence"]["joystick_center_normalized"] = joystick_norm
+        report["evidence"]["joystick_center_pixels"] = joystick_center_px
+
+        for direction in ("up", "down", "left", "right"):
+            result = run_direction_test(
+                folder, direction, joystick_center_px, screen_size, report
+            )
+            report["test_status"][direction] = result["status"]
+            report["evidence"][direction] = result
+            save_report(folder, report)
+            if result["status"] != "PASS":
+                raise RuntimeError(f"{direction} movement test failed: {result['reason']}")
+
+        camera_result = run_camera_test(folder, screen_size, report)
+        report["test_status"]["camera"] = camera_result["status"]
+        report["evidence"]["camera"] = camera_result
+        save_report(folder, report)
+        if camera_result["status"] != "PASS":
+            raise RuntimeError("Camera test failed: " + camera_result["reason"])
+
+        report["test_status"]["stability"] = "PASS" if app_running(args.package) else "FAIL"
+        if report["test_status"]["stability"] != "PASS":
+            raise RuntimeError("Android game process stopped during gameplay QA")
+
+    except Exception as exc:
+        report["error"] = f"{type(exc).__name__}: {exc}"
+        print(report["error"], file=sys.stderr)
+
+    statuses = list(report["test_status"].values())
+    report["overall"] = "PASS" if statuses and all(s == "PASS" for s in statuses) else "FAIL"
+    report["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    save_report(folder, report)
+    print("DETERMINISTIC_QA_FINAL=" + json.dumps(report, ensure_ascii=False))
+    return 0 if report["overall"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
