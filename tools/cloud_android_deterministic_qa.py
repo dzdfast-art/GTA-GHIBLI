@@ -16,7 +16,7 @@ PLAYER_RE = re.compile(
     r"GTA_GHIBLI_QA_PLAYER input_x=(-?[0-9.]+) input_y=(-?[0-9.]+) "
     r"pos_x=(-?[0-9.]+) pos_y=(-?[0-9.]+) pos_z=(-?[0-9.]+)"
     r"(?: driving=(true|false) physics=(true|false)(?: source=([a-z_]+)"
-    r"(?: locked=(true|false) tick=(\\d+))?)?)?"
+    r"(?: locked=(true|false) tick=(\d+))?)?)?"
 )
 CAMERA_RE = re.compile(
     r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
@@ -315,13 +315,27 @@ def wait_for_marker(predicate, timeout_seconds, interval=0.5):
 
 
 def telemetry_samples_after(previous, current, key):
-    """Return only samples appended after a snapshot, tolerating logcat ring rollover."""
+    """Return samples added since a logcat snapshot, including ring-buffer rotations."""
     old_samples = previous.get(key, [])
     new_samples = current.get(key, [])
-    if len(new_samples) >= len(old_samples):
+    if not new_samples:
+        return []
+    if not old_samples:
+        return new_samples
+    # Normal, non-rotated logcat dump: the current list starts with the full
+    # prior snapshot and has new samples appended at the end.
+    if len(new_samples) >= len(old_samples) and new_samples[:len(old_samples)] == old_samples:
         return new_samples[len(old_samples):]
-    # If Android rotated its log buffer, the new buffer is shorter; treat its
-    # contents as fresh rather than silently dropping valid current samples.
+    if new_samples == old_samples:
+        return []
+    # Android logcat uses a bounded ring. After rotation, the newest old
+    # samples overlap the beginning of the new dump. Find the longest overlap.
+    max_overlap = min(len(old_samples), len(new_samples))
+    for overlap in range(max_overlap, 0, -1):
+        if old_samples[-overlap:] == new_samples[:overlap]:
+            return new_samples[overlap:]
+    # No shared boundary means the ring has completely rotated since the
+    # snapshot; all samples in the current dump are new.
     return new_samples
 
 
