@@ -27,6 +27,7 @@ func _run_cinematic_touch_test() -> void:
 
 	var player_camera := player.get_node("CameraPivot/SpringArm3D/Camera3D") as Camera3D
 	var camera_was_top_level := player_camera.is_set_as_top_level()
+	var camera_original_local_transform: Transform3D = player_camera.transform
 	var director := CINEMATIC_DIRECTOR_SCRIPT.new() as CanvasLayer
 	world.add_child(director)
 	await process_frame
@@ -75,6 +76,9 @@ func _run_cinematic_touch_test() -> void:
 		return
 	if player_camera.is_set_as_top_level() != camera_was_top_level:
 		_fail("Finishing the intro did not restore the camera parenting mode.")
+		return
+	if not player_camera.transform.is_equal_approx(camera_original_local_transform):
+		_fail("Finishing the intro did not restore the camera's original local transform.")
 		return
 
 	print("CINEMATIC_TOUCH_REGRESSION_PASS")
