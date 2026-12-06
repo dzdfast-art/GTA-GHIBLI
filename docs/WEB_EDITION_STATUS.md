@@ -184,3 +184,33 @@ PR #35: https://github.com/dzdfast-art/GTA-GHIBLI/pull/35
 
 ### Final current boundary
 This release is a playable Web foundation with a researched implementation reference package—not the finished San Andreas-scale open world and not a completed 4,700-entry historical encyclopedia. The four required research registries remain at 140 / 4,700 actual numbered entries, the physics registry has 19 proposed systems and the character subset has four named PS2-manual entries. The exact gaps above remain open.
+
+
+---
+
+## Authoritative user decision — browser-only, offline-first, no subscriptions (2026-12-06)
+
+The user has explicitly replaced the physical Infinix phone acceptance target with the Web Edition. This is the active platform decision for future work on this branch.
+
+- Required game delivery: complete playable Godot 4.7 browser game (WebAssembly + WebGL 2); no Android APK or physical-phone test is required.
+- Desktop browser: keyboard and mouse. Mobile browser: responsive touch controls are required and must be tested with browser automation/device emulation.
+- No paid services, subscriptions, cloud gaming, hosted game backend, remote save, online account, ads, analytics or remote gameplay asset/API dependency.
+- Single-player gameplay and bundled content must work without internet after the initial package has been transferred locally and the PWA/service-worker cache has been populated.
+- A local HTTP server/localhost origin is permitted because Godot Web exports must be served as web files; it is not a cloud backend. Raw `file://` launching is not accepted. PWA cache is browser-managed and may be evicted, so keep a local package backup.
+- No public deployment or cloud-stored Web artifact without explicit authorization. CI is a development verification tool only and is not a runtime dependency for players.
+
+### What is verified vs. not yet verified
+- **Verified before this decision:** the existing Web foundation has been imported/exported and smoke-tested in Chromium on localhost; the recorded test found WebGL 2, keyboard/mouse delivery and no external runtime requests. Those results cover only the small foundation and the exact commits/runs listed earlier in this ledger.
+- **Not yet verified:** PWA/service-worker registration, offline reload after first load, complete mobile touch controls, touch-event automation, full responsive viewport coverage, browser-local save behavior under blocked IndexedDB, and the complete game.
+- **Not complete:** full open world, full story/campaign, all approved mission systems, production player/cast, complete vehicle classes, NPC/traffic/police behavior, combat, GPS, weather, final menus/HUD, original audio and Arabic voice work.
+- The existing 4 GB useful-content ambition remains a long-term target only. It has not been reached; browser storage, package delivery and staged loading need measurement before claiming feasibility.
+
+### New acceptance sequence
+1. Enable PWA export and test service-worker registration in local Chromium.
+2. Prove first-load cache then disable the network and reload the game successfully.
+3. Add browser touch controls and tests using mobile viewport/touch emulation; keep desktop keyboard/mouse tests.
+4. Verify local save/load and explicit session-only behavior when browser storage is blocked.
+5. Expand the actual game systems to the complete approved scope and keep every feature backed by runtime evidence.
+6. Add Firefox/Safari checks only after Chromium's offline and gameplay gates are stable.
+
+This status entry records the decision and the remaining work; it does not claim the PWA/offline or full-game goals are already implemented.
