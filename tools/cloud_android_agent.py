@@ -70,10 +70,15 @@ def png_dimensions(png):
 
 
 def normalized_to_pixel(value, extent):
-    """Map a 0..1000 model coordinate to an inclusive 0..extent-1 pixel."""
+    """Map a floating-point 0..1000 coordinate to an inclusive screen pixel."""
     if extent < 1:
         raise ValueError("Screen extent must be positive")
-    return round(num(value, 0, 1000, 500) * (extent - 1) / 1000)
+    try:
+        normalized = float(value)
+    except (TypeError, ValueError):
+        normalized = 500.0
+    normalized = max(0.0, min(1000.0, normalized))
+    return round(normalized * (extent - 1) / 1000)
 
 
 def screenshot_change_fraction(previous_png, current_png):
@@ -144,14 +149,14 @@ def direction_swipe_coordinates(direction, joystick_center_px, viewport_size, sc
         if not (0 <= point[0] < screen_w and 0 <= point[1] < screen_h):
             raise ValueError(f"Joystick {label} point is outside the Android screen: {point}")
 
-    def to_normalized(point, extent):
-        return round(point[0] * 1000.0 / max(1, extent - 1)) if extent == screen_w else round(point[1] * 1000.0 / max(1, extent - 1))
+    def to_normalized(value, extent):
+        return round(value * 1000.0 / max(1, extent - 1), 2)
 
     return {
         "start_px": start_px,
         "end_px": end_px,
-        "start": [to_normalized(start_px, screen_w), to_normalized(start_px, screen_h)],
-        "end": [to_normalized(end_px, screen_w), to_normalized(end_px, screen_h)],
+        "start": [to_normalized(start_px[0], screen_w), to_normalized(start_px[1], screen_h)],
+        "end": [to_normalized(end_px[0], screen_w), to_normalized(end_px[1], screen_h)],
         "start_radius_viewport": start_radius_viewport,
         "end_radius_viewport": end_radius_viewport,
     }
@@ -190,8 +195,8 @@ def parse_runtime_telemetry(log_text):
         r"pos_x=(-?[0-9.]+) pos_y=(-?[0-9.]+) pos_z=(-?[0-9.]+)"
         r"(?: driving=(true|false) physics=(true|false))?"
         r"(?: source=([a-z_]+))?"
-        r"(?: locked=(true|false) tick=(\\d+))?"
-        r"(?: release_buffer=(\\d+))?"
+        r"(?: locked=(true|false) tick=(\d+))?"
+        r"(?: release_buffer=(\d+))?"
     )
     camera_pattern = re.compile(
         r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
