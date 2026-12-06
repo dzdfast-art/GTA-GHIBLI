@@ -16,6 +16,7 @@ ADB = "adb"
 PLAYER_RE = re.compile(
     r"GTA_GHIBLI_QA_PLAYER input_x=(-?[0-9.]+) input_y=(-?[0-9.]+) "
     r"pos_x=(-?[0-9.]+) pos_y=(-?[0-9.]+) pos_z=(-?[0-9.]+)"
+    r"(?: driving=(true|false) physics=(true|false))?"
 )
 CAMERA_RE = re.compile(
     r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
@@ -60,6 +61,8 @@ def parse_telemetry(log_text):
             "x": float(m.group(3)),
             "y": float(m.group(4)),
             "z": float(m.group(5)),
+            "driving": (m.group(6) == "true") if m.group(6) is not None else None,
+            "physics": (m.group(7) == "true") if m.group(7) is not None else None,
         }
         for m in PLAYER_RE.finditer(log_text)
     ]
@@ -379,6 +382,8 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
             "before": str(before_path.name),
             "after": str(after_path.name),
             "new_player_samples": len(new_samples),
+            "observed_player_samples": new_samples[-16:],
+            "player_samples_before_count": previous_player_count,
             "observed_joystick_touch_events": joystick_events,
             "observed_joystick_action_events": action_events,
             "observed_raw_screen_events": raw_screen_events,
