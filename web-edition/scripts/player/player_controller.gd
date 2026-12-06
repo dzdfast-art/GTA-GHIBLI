@@ -18,6 +18,13 @@ var _current_target: Node3D
 var _driven_vehicle: Node3D
 var _camera_sensitivity: float = 0.0045
 
+# A left-side pointer owns movement; a right-side pointer owns camera orbit.
+# Pointer IDs are kept separate so a second finger cannot steal the joystick.
+var _left_touch_index: int = -1
+var _right_touch_index: int = -1
+var _left_touch_origin: Vector2 = Vector2.ZERO
+var _touch_axis: Vector2 = Vector2.ZERO
+
 
 func _ready() -> void:
 	_register_input_actions()
@@ -47,6 +54,9 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var input_axis := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if _left_touch_index >= 0:
+		input_axis = _touch_axis
+
 	var camera_forward := -_camera_pivot.global_basis.z
 	var camera_right := _camera_pivot.global_basis.x
 	camera_forward.y = 0.0
@@ -78,7 +88,43 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		var half_width := get_viewport().get_visible_rect().size.x * 0.5
+		if touch.pressed:
+			if touch.position.x < half_width and _left_touch_index == -1:
+				_left_touch_index = touch.index
+				_left_touch_origin = touch.position
+				_touch_axis = Vector2.ZERO
+			elif touch.position.x >= half_width and _right_touch_index == -1:
+				_right_touch_index = touch.index
+		else:
+			if touch.index == _left_touch_index:
+				_left_touch_index = -1
+				_touch_axis = Vector2.ZERO
+			if touch.index == _right_touch_index:
+				_right_touch_index = -1
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if drag.index == _left_touch_index:
+			var drag_vector := (drag.position - _left_touch_origin) / 72.0
+			_touch_axis = Vector2(
+				clampf(drag_vector.x, -1.0, 1.0),
+				clampf(drag_vector.y, -1.0, 1.0)
+			)
+			if _touch_axis.length_squared() > 1.0:
+				_touch_axis = _touch_axis.normalized()
+			get_viewport().set_input_as_handled()
+		elif drag.index == _right_touch_index:
+			_camera_pivot.rotate_y(-drag.relative.x * _camera_sensitivity)
+			_camera_pivot.rotation.x = clampf(
+				_camera_pivot.rotation.x - drag.relative.y * _camera_sensitivity,
+				-0.72,
+				0.32
+			)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
 		if mouse_button.button_index == MOUSE_BUTTON_RIGHT:
 			_orbiting = mouse_button.pressed
@@ -102,6 +148,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_map"):
 		map_toggled.emit()
 		get_viewport().set_input_as_handled()
+
+
+func get_browser_telemetry() -> Dictionary:
+	return {
+		"player_position": [global_position.x, global_position.y, global_position.z],
+		"player_velocity": [velocity.x, velocity.y, velocity.z],
+		"player_yaw": rotation.y,
+		"camera_yaw": _camera_pivot.rotation.y if _camera_pivot != null else 0.0,
+		"camera_pitch": _camera_pivot.rotation.x if _camera_pivot != null else 0.0,
+		"camera_zoom": _spring_arm.spring_length if _spring_arm != null else 0.0,
+		"touch_left_active": _left_touch_index >= 0,
+		"touch_right_active": _right_touch_index >= 0,
+		"touch_axis": [_touch_axis.x, _touch_axis.y],
+		"is_driving": _driven_vehicle != null
+	}
 
 
 func _try_interact() -> void:
