@@ -55,6 +55,10 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1" "cmdline-tools;latest"
+          # Godot selects the newest installed Android build-tools; remove 37.0.0,
+          # whose aapt rejected the Vulkan feature attributes emitted by Mobile/Vulkan.
+          sdkmanager --uninstall "build-tools;37.0.0" || true
+          test -x "$ANDROID_HOME/build-tools/35.0.1/aapt"
           set +o pipefail
           yes | sdkmanager --licenses >/dev/null
           set -o pipefail
@@ -136,6 +140,14 @@ jobs:
               f.write(content)
           print("Configured Godot Android SDK and Java paths.")
           PY
+
+      - name: Enforce mobile GL Compatibility renderer for Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fxq 'renderer/rendering_method="gl_compatibility"' project.godot
+          grep -Fxq 'renderer/rendering_method.mobile="gl_compatibility"' project.godot
+          echo "Android and base renderer are both GL Compatibility; Vulkan Android manifest features must not be emitted."
 
       - name: Import current branch project resources
         shell: bash
