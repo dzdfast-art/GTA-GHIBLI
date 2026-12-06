@@ -1,0 +1,86 @@
+import importlib.util
+import pathlib
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "tools" / "cloud_android_deterministic_qa.py"
+SPEC = importlib.util.spec_from_file_location("cloud_android_deterministic_qa", SCRIPT)
+qa = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(qa)
+
+
+class AccessibilityNoticeTests(unittest.TestCase):
+    def test_extracts_visible_got_it_button_bounds_and_center(self):
+        root = ET.fromstring(
+            '<hierarchy>'
+            '<node text="Viewing full screen" bounds="[400,300][900,700]" />'
+            '<node text="Got it" clickable="true" bounds="[640,560][820,640]" />'
+            '</hierarchy>'
+        )
+        notice, button = qa.inspect_android_notice_nodes(list(root.iter("node")))
+        self.assertTrue(notice)
+        self.assertEqual(button, (730, 600, "[640,560][820,640]"))
+
+    def test_detects_notice_text_without_button(self):
+        root = ET.fromstring(
+            '<hierarchy><node text="Viewing full screen" bounds="[0,0][500,300]" /></hierarchy>'
+        )
+        notice, button = qa.inspect_android_notice_nodes(list(root.iter("node")))
+        self.assertTrue(notice)
+        self.assertIsNone(button)
+
+    def test_notice_absence_is_distinct_from_present_dialog(self):
+        root = ET.fromstring(
+            '<hierarchy><node text="GTA GHIBLI" bounds="[0,0][100,100]" /></hierarchy>'
+        )
+        notice, button = qa.inspect_android_notice_nodes(list(root.iter("node")))
+        self.assertFalse(notice)
+        self.assertIsNone(button)
+
+    def test_case_insensitive_got_it_and_valid_bounds(self):
+        root = ET.fromstring(
+            '<hierarchy><node text="GOT IT" bounds="[10,20][110,120]" /></hierarchy>'
+        )
+        _, button = qa.inspect_android_notice_nodes(list(root.iter("node")))
+        self.assertEqual(button, (60, 70, "[10,20][110,120]"))
+
+    def test_malformed_bounds_are_not_tapped(self):
+        root = ET.fromstring(
+            '<hierarchy><node text="Got it" bounds="unknown" /></hierarchy>'
+        )
+        notice, button = qa.inspect_android_notice_nodes(list(root.iter("node")))
+        self.assertFalse(notice)
+        self.assertIsNone(button)
+
+
+class GameplayMathTests(unittest.TestCase):
+    def test_world_direction_respects_camera_yaw(self):
+        forward_x, forward_z = qa.expected_world_direction(0.0, 0.0, -1.0)
+        self.assertAlmostEqual(forward_x, 0.0, places=6)
+        self.assertAlmostEqual(forward_z, -1.0, places=6)
+
+        right_x, right_z = qa.expected_world_direction(0.0, 1.0, 0.0)
+        self.assertAlmostEqual(right_x, 1.0, places=6)
+        self.assertAlmostEqual(right_z, 0.0, places=6)
+
+    def test_world_direction_rotates_with_camera_yaw(self):
+        forward_x, forward_z = qa.expected_world_direction(1.57079632679, 0.0, -1.0)
+        self.assertAlmostEqual(forward_x, -1.0, places=5)
+        self.assertAlmostEqual(forward_z, 0.0, places=5)
+
+    def test_screenshot_dimensions_require_png_header(self):
+        png = (
+            bytes((137, 80, 78, 71, 13, 10, 26, 10))
+            + bytes(4)
+            + b"IHDR"
+            + (1080).to_bytes(4, "big")
+            + (2340).to_bytes(4, "big")
+        )
+        self.assertEqual(qa.screen_size_from_png(png), (1080, 2340))
+        with self.assertRaises(RuntimeError):
+            qa.screen_size_from_png(b"not-a-png")
+
+
+if __name__ == "__main__":
+    unittest.main()
