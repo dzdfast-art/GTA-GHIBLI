@@ -277,6 +277,13 @@ jobs:
             python3 tools/cloud_android_deterministic_qa.py --package "$PACKAGE_NAME" --output cloud-android-evidence || { qa_status=$?; printf 'DETERMINISTIC_QA_EXIT_CODE=%s\n' "$qa_status" > cloud-android-evidence/deterministic-qa-exit-code.txt; adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true; echo "::error::Deterministic Android gameplay QA did not pass every required category."; exit "$qa_status"; }
             printf 'DETERMINISTIC_QA_EXIT_CODE=0\n' > cloud-android-evidence/deterministic-qa-exit-code.txt
             python3 -c 'import pathlib,subprocess,sys; cmd=[sys.executable,"tools/cloud_android_agent.py","--package",sys.argv[1],"--goal",sys.argv[2],"--max-steps",sys.argv[3],"--output",sys.argv[4]]; result=subprocess.run(cmd,check=False); pathlib.Path(sys.argv[5]).write_text("GEMINI_AGENT_EXIT_CODE="+str(result.returncode)+chr(10),encoding="utf-8"); print("GEMINI_AGENT_EXIT_CODE="+str(result.returncode))' "$PACKAGE_NAME" "$QA_GOAL" "$MAX_STEPS" cloud-android-evidence cloud-android-evidence/gemini-agent-exit-code.txt
+            if grep -Fxq "GEMINI_AGENT_EXIT_CODE=0" cloud-android-evidence/gemini-agent-exit-code.txt; then
+              echo "### Gemini visual agent: controller evidence complete" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "### Gemini visual agent: NOT_VERIFIABLE" >> "$GITHUB_STEP_SUMMARY"
+              echo "The deterministic gameplay QA passed, but Gemini's supplemental claims were not fully supported by controller telemetry. See agent-report.json." >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::Gemini supplemental visual review did not verify every required category; inspect agent-report.json and evidence_gates."
+            fi
             adb logcat -d -v time > cloud-android-evidence/logcat.txt 2>&1 || true
             echo "Deterministic QA passed all categories; Gemini visual review is supplemental."
             exit 0
