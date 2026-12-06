@@ -22,6 +22,69 @@ def png_bytes(draw_patch=False):
     return buffer.getvalue()
 
 
+class AppProcessTests(unittest.TestCase):
+    @staticmethod
+    def _ps_result(stdout, returncode=0):
+        return type(
+            "CompletedProcess",
+            (),
+            {"stdout": stdout, "returncode": returncode},
+        )()
+
+    def test_detects_exact_android_package_process(self):
+        output = (
+            "USER PID PPID VSZ RSS WCHAN ADDR S NAME\\n"
+            "u0_a123 12345 1 0 0 0 0 S org.gtaghibli.game\\n"
+        )
+        with patch.object(
+            agent.subprocess, "run", return_value=self._ps_result(output)
+        ) as run_mock:
+            self.assertTrue(agent.app_is_running("org.gtaghibli.game"))
+        run_mock.assert_called_once_with(
+            [agent.ADB, "shell", "ps", "-A"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+
+    def test_detects_package_scoped_secondary_process(self):
+        output = (
+            "USER PID PPID VSZ RSS WCHAN ADDR S NAME\\n"
+            "u0_a123 12345 1 0 0 0 0 S org.gtaghibli.game:remote\\n"
+        )
+        with patch.object(
+            agent.subprocess, "run", return_value=self._ps_result(output)
+        ):
+            self.assertTrue(agent.app_is_running("org.gtaghibli.game"))
+
+    def test_rejects_similarly_prefixed_other_package(self):
+        output = (
+            "USER PID PPID VSZ RSS WCHAN ADDR S NAME\\n"
+            "u0_a123 12345 1 0 0 0 0 S org.gtaghibli.game.debug\\n"
+            "u0_a124 12346 1 0 0 0 0 S org.gtaghibli.game-helper\\n"
+        )
+        with patch.object(
+            agent.subprocess, "run", return_value=self._ps_result(output)
+        ):
+            self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
+
+    def test_returns_false_when_app_process_is_absent(self):
+        output = "USER PID PPID VSZ RSS WCHAN ADDR S NAME\\n"
+        with patch.object(
+            agent.subprocess, "run", return_value=self._ps_result(output)
+        ):
+            self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
+
+    def test_returns_false_when_adb_process_probe_times_out(self):
+        with patch.object(
+            agent.subprocess,
+            "run",
+            side_effect=agent.subprocess.TimeoutExpired("adb shell ps -A", 10),
+        ):
+            self.assertFalse(agent.app_is_running("org.gtaghibli.game"))
+
+
 class CoordinateMappingTests(unittest.TestCase):
     def test_png_dimensions_reads_full_resolution(self):
         png_header = (
