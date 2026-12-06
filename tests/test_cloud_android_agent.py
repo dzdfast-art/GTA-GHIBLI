@@ -162,8 +162,11 @@ class CoordinateMappingTests(unittest.TestCase):
         )
         self.assertEqual(gesture["start_px"], [375, 867])
         self.assertEqual(gesture["end_px"], [375, 837])
-        self.assertEqual(gesture["start"], [160, 803])
-        self.assertEqual(gesture["end"], [160, 775])
+        self.assertEqual(gesture["start"], [160.32, 803.52])
+        self.assertEqual(gesture["end"], [160.32, 775.72])
+        self.assertEqual(agent.normalized_to_pixel(160.32, 2340), 375)
+        self.assertEqual(agent.normalized_to_pixel(803.52, 1080), 867)
+        self.assertEqual(agent.normalized_to_pixel(775.72, 1080), 837)
         self.assertEqual(
             agent.classify_swipe(
                 {"kind": "swipe", "from_px": gesture["start_px"], "to_px": gesture["end_px"]},
