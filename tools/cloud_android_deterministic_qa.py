@@ -97,6 +97,35 @@ def parse_telemetry(log_text):
     }
 
 
+def viewport_fit_transform(viewport_size, screen_size):
+    """Map the Godot viewport into a device screenshot, including letterbox offsets."""
+    viewport_w, viewport_h = map(float, viewport_size)
+    screen_w, screen_h = map(int, screen_size)
+    if viewport_w <= 0 or viewport_h <= 0 or screen_w <= 0 or screen_h <= 0:
+        raise ValueError("Viewport and screenshot dimensions must be positive")
+    scale = min(screen_w / viewport_w, screen_h / viewport_h)
+    rendered_w = viewport_w * scale
+    rendered_h = viewport_h * scale
+    offset_x = (screen_w - rendered_w) / 2.0
+    offset_y = (screen_h - rendered_h) / 2.0
+    return {
+        "scale": scale,
+        "offset": [offset_x, offset_y],
+        "rendered_size": [rendered_w, rendered_h],
+        "screen_size": [screen_w, screen_h],
+        "viewport_size": [viewport_w, viewport_h],
+    }
+
+
+def viewport_to_screen_point(point, viewport_size, screen_size):
+    """Convert a point in Godot viewport coordinates to physical Android screenshot pixels."""
+    mapping = viewport_fit_transform(viewport_size, screen_size)
+    return [
+        round(mapping["offset"][0] + float(point[0]) * mapping["scale"]),
+        round(mapping["offset"][1] + float(point[1]) * mapping["scale"]),
+    ]
+
+
 def screen_size_from_png(data):
     if len(data) < 24 or data[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)):
         raise RuntimeError("Android screenshot is not a valid PNG")
@@ -284,12 +313,14 @@ def expected_world_direction(yaw, input_x, input_y):
     return vx / length, vz / length
 
 
-def run_direction_test(folder, direction, joystick_center, screen_size, report):
+def run_direction_test(folder, direction, joystick_center, viewport_size, screen_size, report):
     screen_w, screen_h = screen_size
+    viewport_w, viewport_h = viewport_size
+    mapping = viewport_fit_transform(viewport_size, screen_size)
     start_x, start_y = joystick_center
     input_x, input_y = DIRECTIONS[direction]
-    offset_x = round(90 * screen_w / 1000.0)
-    offset_y = round(90 * screen_h / 1000.0)
+    offset_x = round(90 * viewport_w / 1000.0 * mapping["scale"])
+    offset_y = round(90 * viewport_h / 1000.0 * mapping["scale"])
     end_x = start_x + (offset_x if input_x > 0 else -offset_x if input_x < 0 else 0)
     end_y = start_y + (offset_y if input_y > 0 else -offset_y if input_y < 0 else 0)
     end_x = max(0, min(screen_w - 1, end_x))
@@ -514,16 +545,34 @@ def main():
             raise RuntimeError("Free gameplay screenshot still appears blank/white")
 
         joystick_norm = ready["joystick"]["center_norm"]
-        joystick_center_px = [
-            round(joystick_norm[0] * screen_size[0] / 1000.0),
-            round(joystick_norm[1] * screen_size[1] / 1000.0),
+        viewport_size = ready["joystick"]["viewport"]
+        joystick_center_viewport = [
+            joystick_norm[0] * viewport_size[0] / 1000.0,
+            joystick_norm[1] * viewport_size[1] / 1000.0,
         ]
+        viewport_mapping = viewport_fit_transform(viewport_size, screen_size)
+        joystick_center_px = viewport_to_screen_point(
+            joystick_center_viewport, viewport_size, screen_size
+        )
         report["evidence"]["joystick_center_normalized"] = joystick_norm
-        report["evidence"]["joystick_center_pixels"] = joystick_center_px
+        report["evidence"]["joystick_viewport_size"] = viewport_size
+        report["evidence"]["joystick_center_viewport_pixels"] = [
+            round(joystick_center_viewport[0], 2),
+            round(joystick_center_viewport[1], 2),
+        ]
+        report["evidence"]["viewport_to_screen_mapping"] = {
+            "scale": round(viewport_mapping["scale"], 6),
+            "offset_pixels": [round(v, 2) for v in viewport_mapping["offset"]],
+            "rendered_viewport_size": [
+                round(v, 2) for v in viewport_mapping["rendered_size"]
+            ],
+            "screen_size": viewport_mapping["screen_size"],
+        }
+        report["evidence"]["joystick_center_screen_pixels"] = joystick_center_px
 
         for direction in ("up", "down", "left", "right"):
             result = run_direction_test(
-                folder, direction, joystick_center_px, screen_size, report
+                folder, direction, joystick_center_px, viewport_size, screen_size, report
             )
             report["test_status"][direction] = result["status"]
             report["evidence"][direction] = result
