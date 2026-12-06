@@ -40,6 +40,19 @@ func _run() -> void:
 		_fail("Expected one functional starter sedan in the foundation milestone.")
 		return
 
+	var continuous_floor := world.get_node_or_null("ContinuousWorldFloor")
+	if continuous_floor == null:
+		_fail("A single continuous collision floor for the four regions is missing.")
+		return
+	var floor_collision := continuous_floor.get_node_or_null("ContinuousFloorCollision") as CollisionShape3D
+	if floor_collision == null or not floor_collision.shape is BoxShape3D:
+		_fail("The continuous world floor collision shape is missing or invalid.")
+		return
+	var floor_size: Vector3 = (floor_collision.shape as BoxShape3D).size
+	if floor_size.x < 256.0 or floor_size.z < 64.0:
+		_fail("The continuous floor does not cover the full four-region corridor.")
+		return
+
 	var expected_regions := [
 		[Vector3(-96.0, 0.0, 0.0), "Harbor City"],
 		[Vector3(-32.0, 0.0, 0.0), "Sapphire Coast"],
@@ -128,6 +141,7 @@ func _run() -> void:
 
 	print("PASS: fresh Web project main scene starts.")
 	print("PASS: four named region coordinates and three named interactive characters exist.")
+	print("PASS: all four regions share one continuous 256m collision floor without a seam at x=64.")
 	print("PASS: minimap maps world bounds correctly and receives the live player position.")
 	print("PASS: keyboard movement moves the player.")
 	print("PASS: nearby E interaction enters the starter sedan; driving and E exit work.")
