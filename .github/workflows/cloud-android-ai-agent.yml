@@ -34,12 +34,12 @@ jobs:
           python3 - <<'PY'
           import os, re
           p = os.environ["PACKAGE_NAME"]
-          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*){1,8}", p):
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*){1,8}", p):
               raise SystemExit("Invalid Android package name")
           if not 10 <= int(os.environ["MAX_STEPS"]) <= 60:
               raise SystemExit("max_steps must be 10..60")
           u = os.environ["APK_URL"]
-          if not u.startswith("https://") or any(c in u for c in "\\r\\n"):
+          if not u.startswith("https://") or any(c in u for c in "\r\n"):
               raise SystemExit("APK_URL must be direct HTTPS")
           PY
           curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 --max-filesize 524288000 "$APK_URL" -o "$RUNNER_TEMP/game-under-test.apk"
