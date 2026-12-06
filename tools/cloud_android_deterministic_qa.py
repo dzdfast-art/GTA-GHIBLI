@@ -21,7 +21,8 @@ PLAYER_RE = re.compile(
     r"(?: release_buffer=(\d+))?"
 )
 CAMERA_RE = re.compile(
-    r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) source=([a-z]+)"
+    r"GTA_GHIBLI_QA_CAMERA yaw=(-?[0-9.]+) pitch=(-?[0-9.]+) "
+    r"source=([a-z]+) event_id=(\d+)"
 )
 RENDERER_RE = re.compile(r"GTA_GHIBLI_QA_RENDERER method=([A-Za-z0-9_]+)")
 JOYSTICK_RE = re.compile(
@@ -77,6 +78,7 @@ def parse_telemetry(log_text):
             "yaw": float(m.group(1)),
             "pitch": float(m.group(2)),
             "source": m.group(3),
+            "event_id": int(m.group(4)),
         }
         for m in CAMERA_RE.finditer(log_text)
     ]
@@ -343,10 +345,16 @@ def telemetry_samples_after(previous, current, key):
 
 
 def camera_input_samples_with_rotation(samples, baseline, threshold=0.01):
-    """Keep only camera input events that rotate yaw or pitch from the pre-swipe baseline."""
+    """Keep input events with a newer monotonic ID and real rotation from baseline."""
+    baseline_event_id = baseline.get("event_id")
+    if baseline_event_id is None:
+        return []
     changed = []
     for sample in samples:
-        if sample.get("source") != "input":
+        sample_event_id = sample.get("event_id")
+        if sample.get("source") != "input" or sample_event_id is None:
+            continue
+        if int(sample_event_id) <= int(baseline_event_id):
             continue
         yaw_delta = abs(
             (sample["yaw"] - baseline["yaw"] + math.pi) % (2.0 * math.pi) - math.pi
@@ -671,8 +679,10 @@ def run_camera_test(folder, screen_size, report):
     adb("shell", "input", "swipe", start_x, center_y, end_x, center_y, 1200, timeout=15)
 
     def collect_changed_input_samples(snapshot):
-        candidates = telemetry_samples_after(before_log, snapshot, "cameras")
-        return camera_input_samples_with_rotation(candidates, baseline)
+        # Camera event IDs are monotonic within this app session. Inspect the
+        # full current snapshot so logcat list truncation/rotation cannot hide
+        # a genuinely newer input event or make an old one look new.
+        return camera_input_samples_with_rotation(snapshot["cameras"], baseline)
 
     deadline = time.monotonic() + 5.0
     after_log = parse_telemetry(read_logcat())
@@ -702,6 +712,11 @@ def run_camera_test(folder, screen_size, report):
             "after": str(after_path.name),
             "baseline_camera": baseline,
             "camera_sample_count_after_touch": len(final_log["cameras"]),
+            "baseline_camera_event_id": baseline.get("event_id"),
+            "latest_camera_event_id": max(
+                (sample["event_id"] for sample in final_log["cameras"]),
+                default=None,
+            ),
             "changed_camera_samples_after_touch": len(new_samples),
             "observed_raw_touch_events": [
                 line.strip() for line in final_log_text.splitlines()
@@ -725,6 +740,8 @@ def run_camera_test(folder, screen_size, report):
         "pitch_delta": round(pitch_delta, 5),
         "telemetry_source": latest["source"],
         "camera_input_samples_after_touch": len(new_samples),
+        "baseline_camera_event_id": baseline["event_id"],
+        "verified_camera_event_ids": [sample["event_id"] for sample in new_samples],
         "camera_samples_seen_in_final_logcat": len(final_log["cameras"]),
         "before": str(before_path.name),
         "after": str(after_path.name),
