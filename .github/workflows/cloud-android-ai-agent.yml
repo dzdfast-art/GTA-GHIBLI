@@ -58,7 +58,15 @@ jobs:
           # Godot selects the newest installed Android build-tools; remove 37.0.0,
           # whose aapt rejected the Vulkan feature attributes emitted by Mobile/Vulkan.
           sdkmanager --uninstall "build-tools;37.0.0" || true
+          for build_tools_dir in "$ANDROID_HOME"/build-tools/*; do
+            [ -d "$build_tools_dir" ] || continue
+            if [ "$(basename "$build_tools_dir")" != "35.0.1" ]; then
+              rm -rf "$build_tools_dir"
+            fi
+          done
           test -x "$ANDROID_HOME/build-tools/35.0.1/aapt"
+          test ! -e "$ANDROID_HOME/build-tools/37.0.0"
+          test "$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 1
           set +o pipefail
           yes | sdkmanager --licenses >/dev/null
           set -o pipefail
