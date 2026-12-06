@@ -152,7 +152,7 @@ def verify_pass_claim(test_name, previous_step, visual_change, screen_width, cin
         return False, "Camera swipe did not start in the far-right 28% capture zone"
     if test_name in DIRECTION_TESTS or test_name == "camera":
         if visual_change < MIN_VISUAL_CHANGE_FRACTION:
-            return False, f"Only {visual_change:.4%} of screenshot pixels changed; required {MIN_VISUAL_CHANGE_FRACTION:.4%}"
+            return False, f"Screenshot change {visual_change:.4%} is below required {MIN_VISUAL_CHANGE_FRACTION:.4%}"
         return True, f"Matching gesture with {visual_change:.4%} screenshot change"
     return False, "No independent verifier exists for this test"
 
