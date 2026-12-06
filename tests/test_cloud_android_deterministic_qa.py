@@ -1,4 +1,5 @@
 import importlib.util
+import math
 import pathlib
 import tempfile
 import unittest
@@ -254,6 +255,35 @@ class GameplayMathTests(unittest.TestCase):
         forward_x, forward_z = qa.expected_world_direction(1.57079632679, 0.0, -1.0)
         self.assertAlmostEqual(forward_x, -1.0, places=5)
         self.assertAlmostEqual(forward_z, 0.0, places=5)
+
+    def test_android_direction_swipes_start_active_inside_joystick_circle(self):
+        center = (375, 915)
+        viewport = (1280.0, 720.0)
+        screen = (2340, 1080)
+        mapping = qa.viewport_fit_transform(viewport, screen)
+        scale = mapping["scale"]
+
+        for direction, (input_x, input_y) in qa.DIRECTIONS.items():
+            with self.subTest(direction=direction):
+                points = qa.direction_swipe_points(direction, center, viewport, screen)
+                start_dx = (points["start_px"][0] - center[0]) / scale
+                start_dy = (points["start_px"][1] - center[1]) / scale
+                end_dx = (points["end_px"][0] - center[0]) / scale
+                end_dy = (points["end_px"][1] - center[1]) / scale
+                self.assertAlmostEqual(start_dx, input_x * 32.0, delta=0.5)
+                self.assertAlmostEqual(start_dy, input_y * 32.0, delta=0.5)
+                self.assertAlmostEqual(end_dx, input_x * 52.0, delta=0.5)
+                self.assertAlmostEqual(end_dy, input_y * 52.0, delta=0.5)
+                self.assertGreater(math.hypot(start_dx, start_dy), 9.28)
+                self.assertLess(math.hypot(end_dx, end_dy), 58.0)
+                self.assertGreaterEqual(points["start_px"][0], 0)
+                self.assertGreaterEqual(points["start_px"][1], 0)
+                self.assertLess(points["end_px"][0], screen[0])
+                self.assertLess(points["end_px"][1], screen[1])
+
+    def test_direction_swipe_points_reject_unknown_direction(self):
+        with self.assertRaises(ValueError):
+            qa.direction_swipe_points("diagonal", (375, 915), (1280, 720), (2340, 1080))
 
     def test_screenshot_dimensions_require_png_header(self):
         png = (

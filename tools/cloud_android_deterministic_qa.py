@@ -354,18 +354,55 @@ def expected_world_direction(yaw, input_x, input_y):
     return vx / length, vz / length
 
 
-def run_direction_test(folder, direction, joystick_center, viewport_size, screen_size, report):
-    screen_w, screen_h = screen_size
-    viewport_w, viewport_h = viewport_size
+def direction_swipe_points(direction, joystick_center, viewport_size, screen_size):
+    """Build a real active joystick gesture whose ACTION_DOWN is not neutral.
+
+    Android's adb input swipe can deliver its first non-neutral MOVE very late,
+    immediately before ACTION_UP. Starting at the joystick center therefore
+    creates only a momentary input that can fall between physics ticks. Start
+    and end at two points on the requested radius, both inside the 58 px
+    analog travel circle, so the action is held for the full swipe duration.
+    """
+    if direction not in DIRECTIONS:
+        raise ValueError(f"Unsupported joystick direction: {direction}")
     mapping = viewport_fit_transform(viewport_size, screen_size)
-    start_x, start_y = joystick_center
     input_x, input_y = DIRECTIONS[direction]
-    offset_x = round(90 * viewport_w / 1000.0 * mapping["scale"])
-    offset_y = round(90 * viewport_h / 1000.0 * mapping["scale"])
-    end_x = start_x + (offset_x if input_x > 0 else -offset_x if input_x < 0 else 0)
-    end_y = start_y + (offset_y if input_y > 0 else -offset_y if input_y < 0 else 0)
-    end_x = max(0, min(screen_w - 1, end_x))
-    end_y = max(0, min(screen_h - 1, end_y))
+    start_radius_viewport = 32.0
+    end_radius_viewport = 52.0
+    joystick_motion_radius_viewport = 58.0
+    if not (0.0 < start_radius_viewport < end_radius_viewport < joystick_motion_radius_viewport):
+        raise ValueError("Joystick test radii must remain inside the analog travel circle")
+
+    start = [
+        round(float(joystick_center[0]) + input_x * start_radius_viewport * mapping["scale"]),
+        round(float(joystick_center[1]) + input_y * start_radius_viewport * mapping["scale"]),
+    ]
+    end = [
+        round(float(joystick_center[0]) + input_x * end_radius_viewport * mapping["scale"]),
+        round(float(joystick_center[1]) + input_y * end_radius_viewport * mapping["scale"]),
+    ]
+    screen_w, screen_h = mapping["screen_size"]
+    for name, point in (("start", start), ("end", end)):
+        if not (0 <= point[0] < screen_w and 0 <= point[1] < screen_h):
+            raise RuntimeError(f"Joystick {name} point is outside the Android screen: {point}")
+    return {
+        "start_px": start,
+        "end_px": end,
+        "start_offset_viewport": [input_x * start_radius_viewport, input_y * start_radius_viewport],
+        "end_offset_viewport": [input_x * end_radius_viewport, input_y * end_radius_viewport],
+        "start_radius_viewport": start_radius_viewport,
+        "end_radius_viewport": end_radius_viewport,
+        "joystick_motion_radius_viewport": joystick_motion_radius_viewport,
+    }
+
+
+def run_direction_test(folder, direction, joystick_center, viewport_size, screen_size, report):
+    mapping = viewport_fit_transform(viewport_size, screen_size)
+    swipe_points = direction_swipe_points(
+        direction, joystick_center, viewport_size, screen_size
+    )
+    start_x, start_y = swipe_points["start_px"]
+    end_x, end_y = swipe_points["end_px"]
 
     before_log = parse_telemetry(read_logcat())
     if not before_log["players"] or not before_log["cameras"]:
@@ -430,6 +467,11 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
             "measured_joystick_center_px": joystick_center,
             "swipe_start_px": [start_x, start_y],
             "swipe_end_px": [end_x, end_y],
+            "swipe_start_offset_viewport": swipe_points["start_offset_viewport"],
+            "swipe_end_offset_viewport": swipe_points["end_offset_viewport"],
+            "start_radius_viewport": swipe_points["start_radius_viewport"],
+            "end_radius_viewport": swipe_points["end_radius_viewport"],
+            "joystick_motion_radius_viewport": swipe_points["joystick_motion_radius_viewport"],
             "swipe_duration_ms": 1600,
             "viewport_size": viewport_size,
             "screen_size": screen_size,
@@ -468,6 +510,15 @@ def run_direction_test(folder, direction, joystick_center, viewport_size, screen
         "released_after_swipe": released,
         "before": str(before_path.name),
         "after": str(after_path.name),
+        "measured_joystick_center_px": joystick_center,
+        "swipe_start_px": [start_x, start_y],
+        "swipe_end_px": [end_x, end_y],
+        "swipe_start_offset_viewport": swipe_points["start_offset_viewport"],
+        "swipe_end_offset_viewport": swipe_points["end_offset_viewport"],
+        "start_radius_viewport": swipe_points["start_radius_viewport"],
+        "end_radius_viewport": swipe_points["end_radius_viewport"],
+        "joystick_motion_radius_viewport": swipe_points["joystick_motion_radius_viewport"],
+        "swipe_duration_ms": 1600,
         "new_player_samples": len(new_samples),
         "observed_player_samples": new_samples[-16:],
     }
