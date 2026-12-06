@@ -27,6 +27,9 @@ jobs:
       - name: Check out this branch
         uses: actions/checkout@v4
 
+      - name: Unit-test coordinate mapping and strict pass criteria
+        run: python3 -m unittest discover -s tests -p "test_cloud_android_agent.py" -v
+
       - name: Validate inputs and download APK
         shell: bash
         run: |
@@ -80,10 +83,14 @@ jobs:
             mkdir -p cloud-android-evidence
             adb install -r "$RUNNER_TEMP/game-under-test.apk"
             adb shell pm list packages | grep -Fx "package:$PACKAGE_NAME"
+            set +e
             python3 tools/cloud_android_agent.py --package "$PACKAGE_NAME" --goal "$QA_GOAL" --max-steps "$MAX_STEPS" --output cloud-android-evidence
+            agent_exit=$?
+            set -e
             adb logcat -d -v time > cloud-android-evidence/logcat.txt || true
             cp "$RUNNER_TEMP/apk-sha256.txt" cloud-android-evidence/
             cp "$RUNNER_TEMP/apk-size.txt" cloud-android-evidence/
+            exit "$agent_exit"
 
       - name: Upload screenshots, report, logs and APK fingerprint
         if: always()
