@@ -9,12 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-android-ai-android-agent-v4-${{ github.ref }}
+  group: cloud-android-ai-android-agent-v5-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   android-ai-qa:
-    name: Build patched game APKs and run evidence-gated Android QA
+    name: Build branch-patched game APKs and run telemetry-verified Android QA
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -79,11 +79,55 @@ jobs:
           cp cloud-arm64-reference-size.txt cloud-android-evidence/
           cp cloud-arm64-reference-badging.txt cloud-android-evidence/
 
-      - name: Install Godot 4.7 and Android export templates
-        uses: solarlabyrinth/action-setup-godot@v3
-        with:
-          version: 4.7-stable
-          export-templates: true
+      - name: Install Godot 4.7 editor binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT_RELEASE="https://github.com/godotengine/godot/releases/download/4.7-stable"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 "$GODOT_RELEASE/SHA512-SUMS.txt" -o "$RUNNER_TEMP/godot-SHA512-SUMS.txt"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --max-time 240 "$GODOT_RELEASE/Godot_v4.7-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot-linux.zip"
+          expected="$(awk '$2 == "Godot_v4.7-stable_linux.x86_64.zip" {print $1}' "$RUNNER_TEMP/godot-SHA512-SUMS.txt")"
+          test -n "$expected"
+          printf '%s  %s\n' "$expected" "$RUNNER_TEMP/godot-linux.zip" | sha512sum -c -
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/godot-linux.zip" -d "$RUNNER_TEMP/godot"
+          GODOT_BIN="$(find "$RUNNER_TEMP/godot" -maxdepth 2 -type f -name 'Godot_v4.7-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          "$GODOT_BIN" --version
+
+      - name: Install only the Godot Android Debug export template
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user "remotezip>=0.12.3"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.stable"
+          python3 - <<'PY'
+          from remotezip import RemoteZip
+          import os
+          import zipfile
+
+          url = "https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz"
+          destination = os.path.expanduser("~/.local/share/godot/export_templates/4.7.stable/android_debug.apk")
+          with RemoteZip(url) as archive:
+              candidates = [
+                  name for name in archive.namelist()
+                  if name == "templates/android_debug.apk" or name.endswith("/android_debug.apk")
+              ]
+              if len(candidates) != 1:
+                  android_names = [name for name in archive.namelist() if "android" in name.lower()]
+                  raise SystemExit("Expected one android_debug.apk in export templates; candidates="
+                                   + repr(candidates) + "; Android entries=" + repr(android_names[:40]))
+              data = archive.read(candidates[0])
+          with open(destination, "wb") as output:
+              output.write(data)
+          if not zipfile.is_zipfile(destination):
+              raise SystemExit("Extracted Android debug export template is not a valid APK/ZIP")
+          if os.path.getsize(destination) < 10_000_000:
+              raise SystemExit("Extracted Android debug template is unexpectedly small")
+          print("Installed", candidates[0], "bytes=", os.path.getsize(destination))
+          PY
 
       - name: Configure Godot Android SDK paths
         shell: bash
@@ -105,21 +149,21 @@ jobs:
           PY
 
       - name: Import current branch project resources
-        run: godot --headless --editor --path . --quit
+        run: $GODOT_BIN --headless --editor --path . --quit
 
       - name: Run cinematic touch regression test
-        run: godot --headless --path . --script tests/cinematic_touch_regression_test.gd
+        run: $GODOT_BIN --headless --path . --script tests/cinematic_touch_regression_test.gd
 
       - name: Run four-direction movement and camera regression test
-        run: godot --headless --path . --script tests/mobile_controls_regression_test.gd
+        run: $GODOT_BIN --headless --path . --script tests/mobile_controls_regression_test.gd
 
       - name: Export current-branch ARM64 and x86_64 APKs
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build
-          godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-branch-arm64.apk
-          godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-branch-x86_64.apk
+          "$GODOT_BIN" --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-branch-arm64.apk
+          "$GODOT_BIN" --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-branch-x86_64.apk
           test -s build/GTA-GHIBLI-branch-arm64.apk
           test -s build/GTA-GHIBLI-branch-x86_64.apk
           unzip -tq build/GTA-GHIBLI-branch-arm64.apk
