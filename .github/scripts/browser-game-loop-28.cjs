@@ -326,23 +326,70 @@ async function main() {
     assert.ok(directionAfterOrbit.player.camera_forward[0] > 0.75, "Camera could not be aligned east for region traversal");
     const seenRegions = [];
     const memoryByRegion = [];
+    const traversalSamples = [];
+    let lastForwardProgressAt = Date.now();
+    let lastForwardX = directionAfterOrbit.player.player_position[0];
+    const traversalStartedAt = Date.now();
+    await page.keyboard.down("Shift");
     await page.keyboard.down("w");
     try {
-      const deadline = Date.now() + 42000;
+      // Sprint gives the route a bounded, deterministic traversal time while
+      // still moving the actual player through the game's physics and input map.
+      const deadline = Date.now() + 75000;
       while (Date.now() < deadline) {
         const state = await readTelemetry(page);
-        if (state && state.region && seenRegions[seenRegions.length - 1] !== state.region) {
-          seenRegions.push(state.region);
-          memoryByRegion.push({ region: state.region, sample: await memorySample(page) });
+        if (state) {
+          const currentX = state.player.player_position[0];
+          if (currentX > lastForwardX + 0.15) {
+            lastForwardX = currentX;
+            lastForwardProgressAt = Date.now();
+          }
+          if (traversalSamples.length === 0 || Date.now() - traversalSamples[traversalSamples.length - 1].elapsed_ms > 1000) {
+            traversalSamples.push({
+              elapsed_ms: Date.now() - traversalStartedAt,
+              position: state.player.player_position,
+              velocity: state.player.player_velocity,
+              camera_forward: state.player.camera_forward,
+              region: state.region
+            });
+          }
+          if (state.region && seenRegions[seenRegions.length - 1] !== state.region) {
+            seenRegions.push(state.region);
+            memoryByRegion.push({ region: state.region, sample: await memorySample(page) });
+          }
+          if (state.region === "Amber Valley" && currentX >= 64.0) break;
+          if (Date.now() - lastForwardProgressAt > 9000) {
+            throw new Error(
+              "Region traversal stalled before Amber Valley: " +
+              JSON.stringify({ position: state.player.player_position, velocity: state.player.player_velocity, region: state.region })
+            );
+          }
         }
-        if (state && state.region === "Amber Valley") break;
         await page.waitForTimeout(150);
       }
     } finally {
       await page.keyboard.up("w");
+      await page.keyboard.up("Shift");
     }
-    assert.deepEqual(seenRegions, REGION_ORDER, "The player did not traverse Harbor City → Sapphire Coast → Pine Highlands → Amber Valley in order");
-    report.regions = { expected_order: REGION_ORDER, observed_order: seenRegions, memory_samples: memoryByRegion };
+    const traversalFinalState = await readTelemetry(page);
+    report.regions = {
+      expected_order: REGION_ORDER,
+      observed_order: seenRegions,
+      start_position: directionAfterOrbit.player.player_position,
+      final_position: traversalFinalState ? traversalFinalState.player.player_position : null,
+      elapsed_ms: Date.now() - traversalStartedAt,
+      samples: traversalSamples,
+      memory_samples: memoryByRegion
+    };
+    assert.deepEqual(
+      seenRegions,
+      REGION_ORDER,
+      "The player did not traverse all four regions in order: " + JSON.stringify(report.regions)
+    );
+    assert.ok(
+      traversalFinalState && traversalFinalState.player.player_position[0] >= 64.0,
+      "Player did not physically cross the Amber Valley boundary at x=64: " + JSON.stringify(report.regions)
+    );
     passed(21, "The browser runtime remained alive while the player traversed the four actual named world regions.");
     passed(22, "Missing or out-of-order region transitions fail the run; all four regions were observed in this run.");
 
