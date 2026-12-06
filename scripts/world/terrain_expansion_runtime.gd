@@ -83,12 +83,15 @@ var _pending_tiles: Dictionary = {}
 var _loaded_tiles: Dictionary = {}
 var _failed_tiles: Dictionary = {}
 var _stream_log_elapsed := 0.0
+var _stream_origin := Vector3.ZERO
+var _has_stream_origin := false
 
 # The player starts near Willow Village. Terrain OBJ files are requested only
 # once the player approaches their district; no OBJ imports or trimesh shapes
 # are created synchronously during main-scene startup.
-const VISUAL_LOAD_RADIUS := 65.0
+const VISUAL_LOAD_RADIUS := 12.0
 const COLLISION_BUILD_RADIUS := 30.0
+const COLLISION_STARTUP_GRACE_DISTANCE := 32.0
 const STREAM_STATUS_INTERVAL := 5.0
 
 
@@ -101,6 +104,9 @@ func _process(delta: float) -> void:
 	var regions := get_parent().get_node_or_null("OpenWorldRegions") as Node3D
 	if player == null or regions == null:
 		return
+	if not _has_stream_origin:
+		_stream_origin = player.global_position
+		_has_stream_origin = true
 
 	_request_nearby_tiles(player, regions)
 	_collect_completed_loads()
@@ -191,6 +197,10 @@ func _collect_completed_loads() -> void:
 
 
 func _build_nearby_collisions(player: Node3D) -> void:
+	# Avoid constructing even one large triangle mesh during the initial
+	# gameplay window. The main world floor already supports movement at spawn.
+	if not _has_stream_origin or player.global_position.distance_to(_stream_origin) < COLLISION_STARTUP_GRACE_DISTANCE:
+		return
 	for tile_name_variant in _loaded_tiles.keys():
 		var tile_name := str(tile_name_variant)
 		var tile_data: Dictionary = _loaded_tiles[tile_name]
@@ -230,6 +240,8 @@ func _build_nearby_collisions(player: Node3D) -> void:
 		tile_data["collision_created"] = true
 		_loaded_tiles[tile_name] = tile_data
 		_collision_count += 1
+		# Build at most one heavy terrain collision per rendered frame.
+		return
 
 
 func _log_stream_status(delta: float) -> void:

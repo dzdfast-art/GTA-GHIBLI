@@ -64,8 +64,15 @@ func _run_startup_test() -> void:
 	if int(terrain.call("get_tile_definition_count")) != 72:
 		_fail("Terrain streaming must retain all 72 world tile definitions.")
 		return
-	if int(terrain.call("get_attached_count")) > 2 or int(terrain.call("get_pending_count")) > 2:
-		_fail("Terrain streaming eagerly loaded too many distant chunks at village spawn.")
+	if int(terrain.call("get_attached_count")) > 1 or int(terrain.call("get_pending_count")) > 1:
+		_fail(
+			"Terrain streaming requested too many chunks at village spawn: "
+			+ "loaded=%d pending=%d"
+			% [int(terrain.call("get_attached_count")), int(terrain.call("get_pending_count"))]
+		)
+		return
+	if int(terrain.call("get_collision_count")) != 0:
+		_fail("Terrain collision meshes must not be generated during initial startup.")
 		return
 
 	var cinematic := main.get_node("StoryCinematic")
