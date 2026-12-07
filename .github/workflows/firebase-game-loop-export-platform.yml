@@ -90,7 +90,7 @@ jobs:
           godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-debug.apk 2>&1 | tee build/android-export.log
           grep -q '^FIREBASE_GAME_LOOP_EXPORT_PLATFORM=Android$' build/android-export.log
 
-      - name: Verify APK and record SHA-256
+      - name: Verify APK, Firebase manifest and SHA-256
         shell: bash
         run: |
           set -euo pipefail
@@ -98,22 +98,39 @@ jobs:
           test -s "$APK"
           unzip -t "$APK" | tee build/apk-zip-test.txt
 
-          # Use the newest installed Build Tools: Godot's exporter may use a
-          # newer aapt than the explicitly installed compatibility package.
+          # Use the latest installed Build Tools for signature/alignment checks.
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           test -n "$BUILD_TOOLS_DIR"
-          test -x "$BUILD_TOOLS_DIR/aapt"
           test -x "$BUILD_TOOLS_DIR/apksigner"
           test -x "$BUILD_TOOLS_DIR/zipalign"
 
-          "$BUILD_TOOLS_DIR/aapt" dump badging "$APK" | tee build/apk-badging.txt
-          grep -q "package: name='org.gtaghibli.game'" build/apk-badging.txt
+          # APK Analyzer decodes the packaged binary manifest. Avoid aapt dump
+          # badging here because the runner's aapt builds reject this package's
+          # android:required value before the remaining package checks can run.
+          ANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$ANALYZER" ]]; then
+            sdkmanager --install "cmdline-tools;latest"
+            ANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          test -n "$ANALYZER"
+
+          APP_ID="$("$ANALYZER" manifest application-id "$APK")"
+          echo "APK_APPLICATION_ID=$APP_ID" | tee build/apk-summary.txt
+          test "$APP_ID" = "org.gtaghibli.game"
+          "$ANALYZER" manifest print "$APK" | tee build/apk-manifest.xml >/dev/null
+          grep -Fq "com.google.intent.action.TEST_LOOP" build/apk-manifest.xml
+          grep -Fq "application/javascript" build/apk-manifest.xml
+          grep -Fq "com.google.test.loops" build/apk-manifest.xml
+          grep -Fq 'android:value="1"' build/apk-manifest.xml
+
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK" | tee build/apk-signature.txt
           "$BUILD_TOOLS_DIR/zipalign" -c -v 4 "$APK" | tee build/apk-zipalign.txt
 
           sha256sum "$APK" | tee build/apk-sha256.txt
           stat -c 'APK_BYTES=%s' "$APK" | tee build/apk-size.txt
           echo "ANDROID_BUILD_TOOLS_DIR=$BUILD_TOOLS_DIR" | tee build/android-build-tools.txt
+          echo "APK_ANALYZER=$ANALYZER" | tee build/apk-analyzer.txt
+          echo "FIREBASE_GAME_LOOP_MANIFEST=VERIFIED" | tee build/firebase-game-loop-manifest.txt
 
       - name: Upload APK and export-platform proof
         uses: actions/upload-artifact@v4
@@ -128,6 +145,13 @@ jobs:
             build/apk-zipalign.txt
             build/android-build-tools.txt
             build/apk-zip-test.txt
+            build/apk-summary.txt
+            build/apk-manifest.xml
+            build/apk-signature.txt
+            build/apk-zipalign.txt
+            build/android-build-tools.txt
+            build/apk-analyzer.txt
+            build/firebase-game-loop-manifest.txt
             build/apk-sha256.txt
             build/apk-size.txt
           if-no-files-found: error
