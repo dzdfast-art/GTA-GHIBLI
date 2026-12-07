@@ -42,6 +42,8 @@ if "res://addons/firebase_game_loop/plugin.cfg" not in project:
 
 if 'name="Android Debug (ARM64)"' not in presets or 'platform="Android"' not in presets:
     fail("the Android ARM64 export preset is missing")
+if 'gradle_build/use_gradle_build=true' not in presets:
+    fail("Android ARM64 preset must enable Gradle Build for the manifest hooks")
 
 if "FIREBASE_GAME_LOOP_EXPORT_PLATFORM=Android" not in plugin:
     fail("Android export activation evidence marker is missing")
