@@ -1,7 +1,7 @@
 @tool
 extends EditorPlugin
 
-var _export_plugin: FirebaseGameLoopExportPlugin
+var _export_plugin: EditorExportPlugin
 
 
 func _enter_tree() -> void:
@@ -22,8 +22,7 @@ class FirebaseGameLoopExportPlugin extends EditorExportPlugin:
 		return EXPORT_PLUGIN_ID
 
 	func _supports_platform(platform: EditorExportPlatform) -> bool:
-		# Do not call platform.get_name(): EditorExportPlatform does not expose
-		# that method to GDScript. Use the concrete Godot 4 Android platform type.
+		# Detect Android by its concrete Godot 4 exporter type, not by a display label.
 		return platform is EditorExportPlatformAndroid
 
 	func _export_begin(
