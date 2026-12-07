@@ -66,6 +66,139 @@ function percentile(values, fraction) {
   return Number(sorted[index].toFixed(3));
 }
 
+function readHostMemorySample(stage) {
+  const sample = {
+    stage,
+    sampled_at_utc: new Date().toISOString(),
+    scope: "entire CI host OS; shared with all runner processes, not attributable to the browser process alone",
+    platform: process.platform,
+    swap_total_bytes: null,
+    swap_free_bytes: null,
+    swap_used_bytes: null,
+    swap_cached_bytes: null,
+    memory_available_bytes: null,
+    pswpin_pages: null,
+    pswpout_pages: null,
+    memory_pressure_psi: null,
+    source: null
+  };
+
+  if (process.platform !== "linux") {
+    sample.status = "NOT_VERIFIABLE";
+    sample.reason = "The current host-side Swap probe supports Linux procfs only.";
+    return sample;
+  }
+
+  try {
+    const meminfo = fs.readFileSync("/proc/meminfo", "utf8");
+    const fields = new Map();
+    for (const line of meminfo.split(/\r?\n/)) {
+      const match = line.match(/^([^:]+):\s+(\d+)\s*(kB)?$/);
+      if (match) fields.set(match[1], Number(match[2]) * (match[3] === "kB" ? 1024 : 1));
+    }
+
+    sample.swap_total_bytes = fields.has("SwapTotal") ? fields.get("SwapTotal") : null;
+    sample.swap_free_bytes = fields.has("SwapFree") ? fields.get("SwapFree") : null;
+    sample.swap_cached_bytes = fields.has("SwapCached") ? fields.get("SwapCached") : null;
+    sample.memory_available_bytes = fields.has("MemAvailable") ? fields.get("MemAvailable") : null;
+    if (sample.swap_total_bytes !== null && sample.swap_free_bytes !== null) {
+      sample.swap_used_bytes = Math.max(0, sample.swap_total_bytes - sample.swap_free_bytes);
+    }
+
+    try {
+      const vmstat = fs.readFileSync("/proc/vmstat", "utf8");
+      const counters = new Map(vmstat.split(/\r?\n/).map(line => {
+        const parts = line.trim().split(/\s+/);
+        return [parts[0], Number(parts[1])];
+      }).filter(entry => entry[0] && Number.isFinite(entry[1])));
+      sample.pswpin_pages = counters.has("pswpin") ? counters.get("pswpin") : null;
+      sample.pswpout_pages = counters.has("pswpout") ? counters.get("pswpout") : null;
+    } catch (_error) {
+      // Swap page-in/page-out counters are supplemental.
+    }
+
+    try {
+      const psi = fs.readFileSync("/proc/pressure/memory", "utf8");
+      const pressure = {};
+      for (const line of psi.split(/\r?\n/)) {
+        const parts = line.trim().split(/\s+/);
+        const category = parts.shift();
+        if (!category) continue;
+        const values = {};
+        for (const part of parts) {
+          const match = part.match(/^(avg10|avg60|avg300|total)=(.+)$/);
+          if (match) values[match[1] === "total" ? "total_us" : match[1]] = Number(match[2]);
+        }
+        pressure[category] = values;
+      }
+      sample.memory_pressure_psi = pressure;
+    } catch (_error) {
+      // PSI is optional and kernel/configuration dependent.
+    }
+
+    sample.source = "/proc/meminfo (bytes; kB converted using 1024) + /proc/vmstat (pages) + /proc/pressure/memory (PSI)";
+    sample.status = sample.swap_total_bytes !== null && sample.swap_free_bytes !== null && sample.swap_used_bytes !== null
+      ? "MEASURED"
+      : "NOT_VERIFIABLE";
+    if (sample.status !== "MEASURED") {
+      sample.reason = "Linux procfs did not expose both SwapTotal and SwapFree.";
+    }
+    return sample;
+  } catch (error) {
+    sample.status = "NOT_VERIFIABLE";
+    sample.reason = error && error.message ? error.message : String(error);
+    return sample;
+  }
+}
+
+const hostMemorySamples = [];
+
+function captureHostMemorySample(stage) {
+  const sample = readHostMemorySample(stage);
+  hostMemorySamples.push(sample);
+  return sample;
+}
+
+function summarizeHostSwap(samples) {
+  const measured = samples.filter(sample =>
+    sample.status === "MEASURED" &&
+    Number.isFinite(sample.swap_total_bytes) &&
+    Number.isFinite(sample.swap_free_bytes) &&
+    Number.isFinite(sample.swap_used_bytes)
+  );
+  if (measured.length < 2) {
+    return {
+      status: "NOT_VERIFIABLE",
+      source: "Linux host-side procfs sidecar",
+      scope: "CI host OS, not the browser page and not the user's physical device",
+      reason: "Fewer than two valid host Swap samples were collected.",
+      samples
+    };
+  }
+  const used = measured.map(sample => sample.swap_used_bytes);
+  return {
+    status: "MEASURED",
+    source: "Linux /proc/meminfo read by the Node test runner while Chromium ran",
+    scope: "Entire CI host OS; includes all runner processes and cannot be attributed solely to Chromium or the game",
+    units: {
+      swap_total: "bytes",
+      swap_free: "bytes",
+      swap_used: "bytes",
+      swap_cached: "bytes",
+      pswpin: "pages",
+      pswpout: "pages",
+      memory_pressure_psi_avg: "percent"
+    },
+    sample_count: measured.length,
+    first_sample: measured[0],
+    last_sample: measured[measured.length - 1],
+    swap_used_min_bytes: Math.min(...used),
+    swap_used_max_bytes: Math.max(...used),
+    swap_used_range_bytes: Math.max(...used) - Math.min(...used),
+    all_samples: samples
+  };
+}
+
 function createServer() {
   const mime = {
     ".html": "text/html; charset=utf-8",
@@ -207,6 +340,7 @@ async function checkPageErrors(errors, externalRequests, failedRequests) {
 }
 
 async function main() {
+  captureHostMemorySample("test_start");
   assert.ok(fs.existsSync(path.join(ROOT, "index.html")), "Missing Web export index.html");
   const exportFiles = fs.readdirSync(ROOT);
   const wasm = exportFiles.find(name => name.endsWith(".wasm"));
@@ -290,6 +424,7 @@ async function main() {
     passed(24, "The runner served the Web export on localhost, opened it in Chromium and waited for the live Godot canvas.");
     passed(26, "The harness fails closed when HTML, JavaScript, WebAssembly, PCK, canvas or WebGL 2 is missing.");
     await waitForTelemetry(page);
+    captureHostMemorySample("chromium_game_ready");
     await page.mouse.click(640, 360);
     await page.waitForTimeout(250);
 
@@ -357,7 +492,11 @@ async function main() {
           }
           if (state.region && seenRegions[seenRegions.length - 1] !== state.region) {
             seenRegions.push(state.region);
-            memoryByRegion.push({ region: state.region, sample: await memorySample(page) });
+            memoryByRegion.push({
+              region: state.region,
+              sample: await memorySample(page),
+              host_os: captureHostMemorySample("region:" + state.region)
+            });
           }
           if (state.region === "Amber Valley" && currentX >= 64.0) break;
           if (Date.now() - lastForwardProgressAt > 9000) {
@@ -567,13 +706,19 @@ async function main() {
       physical_device_touch: "NOT_VERIFIABLE"
     };
     passed(11, "Two simultaneous browser touch pointers independently controlled movement and camera and released without cross-stealing. This is emulated touch, not a physical-phone test.");
-    notVerifiable(15, "Operating-system swap remains unavailable from the browser runtime.");
     await mobilePage.screenshot({ path: path.join(EVIDENCE_DIR, "mobile-touch-controls.png") }).catch(() => {});
     await checkPageErrors(mobileErrors, [], []);
     await mobileContext.close();
 
-    // Browser memory APIs are capability-gated; do not misreport OS metrics.
-    notVerifiable(15, "No standards-based page API exposes host OS Swap usage or memory pressure in this test environment.");
+    // Page JavaScript cannot read host Swap. A companion Node process measures
+    // Linux host Swap while Chromium runs; scope is the entire CI host machine.
+    captureHostMemorySample("after_browser_touch_test");
+    report.memory.host_os_swap = summarizeHostSwap(hostMemorySamples);
+    if (report.memory.host_os_swap.status === "MEASURED") {
+      passed(15, "Host OS Swap was measured by the Linux procfs sidecar while Chromium ran; values are whole-runner metrics, not browser-page or user-device memory.");
+    } else {
+      notVerifiable(15, "Host OS Swap could not be read by the Linux procfs sidecar: " + report.memory.host_os_swap.reason);
+    }
 
     // 23–28: this runner, command contract, local report, fail gates and environment profile.
     passed(23, "The Browser Game Loop runs in local Chromium against localhost; it does not call Firebase Test Lab or an Android emulator.");
@@ -608,6 +753,11 @@ async function main() {
       }, 0)
     };
     passed(6, `Web ZIP SHA-256: ${zipHash}; package size: ${zipBytes} bytes.`);
+    captureHostMemorySample("test_complete");
+    report.memory.host_os_swap = summarizeHostSwap(hostMemorySamples);
+    if (report.memory.host_os_swap.status === "MEASURED") {
+      passed(15, "Host OS Swap samples were captured at test start, during Chromium gameplay/region transitions, and test completion.");
+    }
     report.completed_at_utc = new Date().toISOString();
     fs.writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2) + "\n");
 
