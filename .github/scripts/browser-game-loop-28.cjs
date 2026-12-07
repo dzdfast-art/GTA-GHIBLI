@@ -632,7 +632,6 @@ async function main() {
       notVerifiable(14, "performance.memory was not exposed by this browser build; no substitute free-memory number is fabricated.");
       notVerifiable(17, "A comparable browser memory measurement was not exposed; Android PSS cannot be read by page JavaScript.");
     }
-    notVerifiable(15, "Browser page JavaScript cannot inspect operating-system Swap or Android memory pressure counters.");
     if (memory.js_heap_used_bytes != null) {
       const values = memoryByRegion.map(entry => entry.sample.js_heap_used_bytes).filter(Number.isFinite);
       if (values.length === REGION_ORDER.length) {
