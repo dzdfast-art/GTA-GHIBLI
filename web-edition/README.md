@@ -7,8 +7,8 @@ This is a **new, independent Godot 4.7 project** rooted in this directory. It is
 - Godot 4.7.
 - WebAssembly export, single-threaded.
 - Compatibility renderer / WebGL 2.
-- Modern desktop browser with WebAssembly and WebGL 2.
-- Keyboard and mouse controls; no phone, APK or physical-device test is required for this delivery.
+- Desktop and mobile browser profiles with WebAssembly and WebGL 2.
+- Keyboard/mouse plus mobile-style touch controls. The browser is the acceptance target; no Android APK, emulator or Infinix-device gate is used for this path.
 
 ## Run locally
 
@@ -41,4 +41,6 @@ For a Web export, select the `Web` preset and export to `build/web/index.html`. 
 
 The region geometry and character/vehicle models are blockout placeholders, not finished art. This milestone does not yet contain the full open world, a complete road/GPS network, detailed interiors, a final rig/animation set, weapon combat, traffic/police simulation, all vehicle classes, a complete mission campaign, weather, original music or verified Arabic voice performances. Those requirements are tracked in `../docs/WEB_EDITION_MASTER_SPEC.md` and `../docs/WEB_EDITION_STATUS.md`.
 
-CI builds and tests the Web export, then retains a downloadable `GTA-GHIBLI-Web-Edition` Actions artifact for 14 days. The artifact is available to repository users with Actions access; this does not publish or host the game publicly.
+CI builds and tests the Web export. The Browser Game Loop workflow retains the Web ZIP, JSON report, runner log and screenshots as a GitHub Actions artifact for 30 days. The artifact is available to repository users with Actions access; this does not publish or host the game publicly.
+
+The browser-first 28-check acceptance mapping and implementation plan are documented in [`../docs/WEB_ONLY_EXECUTION_PLAN.md`](../docs/WEB_ONLY_EXECUTION_PLAN.md).
