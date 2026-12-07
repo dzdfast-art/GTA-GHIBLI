@@ -43,6 +43,9 @@ if "res://addons/firebase_game_loop/plugin.cfg" not in project:
 if 'name="Android Debug (ARM64)"' not in presets or 'platform="Android"' not in presets:
     fail("the Android ARM64 export preset is missing")
 
+if "FIREBASE_GAME_LOOP_EXPORT_PLATFORM=Android" not in plugin:
+    fail("Android export activation evidence marker is missing")
+
 print("PASS: Firebase Game Loop export plugin uses Godot's Android platform type.")
 print("PASS: unsupported platform.get_name() call is absent.")
 print("PASS: plugin.cfg, editor activation, and Android ARM64 preset are connected.")
