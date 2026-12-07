@@ -25,3 +25,14 @@ class FirebaseGameLoopExportPlugin extends EditorExportPlugin:
 		# Do not call platform.get_name(): EditorExportPlatform does not expose
 		# that method to GDScript. Use the concrete Godot 4 Android platform type.
 		return platform is EditorExportPlatformAndroid
+
+	func _export_begin(
+		_features: PackedStringArray,
+		_is_debug: bool,
+		_path: String,
+		_flags: int
+	) -> void:
+		if not get_export_platform() is EditorExportPlatformAndroid:
+			push_error("Firebase Game Loop export hook ran on a non-Android platform.")
+			return
+		print("FIREBASE_GAME_LOOP_EXPORT_PLATFORM=Android")
