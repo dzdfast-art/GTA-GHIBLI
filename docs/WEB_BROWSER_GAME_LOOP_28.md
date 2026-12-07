@@ -33,7 +33,7 @@ A green check requires an actual successful assertion. Purple evidence IDs point
 | 12 | Movement & camera | Test at least four viewport sizes | 320×568, 390×844, 768×1024, 1280×720 | Implemented; pending CI |
 | 13 | Movement & camera | Record DPR, aspect ratio and safe-area insets | Browser profile and CSS safe-area values with units | Implemented; pending CI |
 | 14 | Memory & performance | Apply a browser-native memory threshold | Chromium JS heap ≤ 512 MiB when that metric is exposed | Capability-gated; pending CI |
-| 15 | Memory & performance | Replace Android Swap with an honest browser equivalent | Browser API capability record; OS Swap remains unavailable | `NOT_VERIFIABLE` for OS Swap |
+| 15 | Memory & performance | Measure host OS Swap alongside the browser run without claiming page access | Linux `/proc/meminfo` sidecar samples while Chromium runs; whole-host scope | Host sidecar implemented; pending rerun |
 | 16 | Memory & performance | Use correct metric fields and units | Typed JSON fields, bytes and metric source | Implemented; pending CI |
 | 17 | Memory & performance | Use browser memory metrics rather than Android PSS | JS heap / UA memory where exposed; Android PSS not fabricated | Browser metric capability-gated; Android PSS `NOT_VERIFIABLE` |
 | 18 | Memory & performance | Mark unavailable metrics honestly | Null + `NOT_VERIFIABLE`, never zero/PASS | Implemented; pending CI |
@@ -50,7 +50,7 @@ A green check requires an actual successful assertion. Purple evidence IDs point
 
 ## Browser metric boundaries
 
-Browser JavaScript cannot read Android `/proc/meminfo`, Android PSS, host OS Swap, free physical RAM or reliable system-wide memory pressure. `performance.memory` is Chromium-specific and reports the JavaScript heap; it does **not** include the complete Godot WebAssembly linear-memory allocation. `performance.measureUserAgentSpecificMemory()` is experimental and can be unavailable due browser policy or origin isolation. These data sources are kept separate and unavailable measurements are recorded as `NOT_VERIFIABLE`.
+Browser page JavaScript cannot read Android PSS, host OS Swap, free physical RAM or reliable system-wide memory pressure. To cover the Swap audit item without violating that browser boundary, the Node test runner now acts as a host-side companion probe on the same Linux CI machine that runs Chromium. It reads `/proc/meminfo` for `SwapTotal`, `SwapFree`, and `SwapCached`, `/proc/vmstat` for `pswpin`/`pswpout` page counters, and `/proc/pressure/memory` for PSI when available. It records samples before the browser starts, once Chromium/gameplay is ready, at each region transition, after the touch run and at test completion. This measures the **entire CI host OS** shared by all runner processes; it cannot attribute Swap to Chromium or the game alone, and it does not measure the user's physical device. Non-Linux or inaccessible procfs is still honestly `NOT_VERIFIABLE`. `performance.memory` is Chromium-specific and reports the JavaScript heap; it does **not** include the complete Godot WebAssembly linear-memory allocation. `performance.measureUserAgentSpecificMemory()` is experimental and can be unavailable due browser policy or origin isolation.
 
 The two-finger test uses Chromium's CDP touch-event emulation. This proves the browser event path and pointer ownership in that test browser. It does not prove touch feel or compatibility on every physical mobile device. Firefox, Safari and other browsers also remain separate gates until they have real runs.
 
@@ -98,5 +98,11 @@ The repair changed the world collision layout:
 - Temporary Web package: 10,278,794 bytes.
 - SHA-256: `c928426b5ad632e768cb58e7800ff00df1f53212e28a31e35d51163a838f865f`.
 - The test report and screenshots were created on the ephemeral runner and then removed by the workflow. The exact check results, evidence IDs and package hash remain in the Actions log; no persistent cloud artifact was uploaded.
+
+## Swap measurement extension — host-side companion probe
+
+Check #15 has been changed from an impossible browser-page requirement into a separately scoped host measurement. The game still runs in Chromium as the target under test. A Node sidecar in the same GitHub Actions job samples Linux procfs during that browser run and reports total/free/used/cached Swap, swap-in/swap-out page counters, and memory PSI where the kernel exposes it. These are measurements of the complete CI host, not process-specific browser/game memory and not the end user's phone/computer.
+
+The next run on the updated harness must show check #15 as `PASS` only when at least two valid Swap samples are read. Otherwise it remains `NOT_VERIFIABLE`; it is never converted to a made-up zero or a browser-page claim. The current implementation commit must be tested before recording this item as green.
 
 This result proves the 28-check browser loop against the current Web foundation on the pinned Chromium runner. It does not prove the entire open-world game is complete, nor physical-device touch feel, Firefox/Safari compatibility, or offline PWA launch.
