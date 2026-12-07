@@ -412,6 +412,13 @@ async function main() {
     const render = await page.evaluate(() => {
       const canvas = document.querySelector("canvas");
       if (!canvas) return null;
+      const gl = canvas.getContext("webgl2");
+      const debugInfo = gl ? gl.getExtension("WEBGL_debug_renderer_info") : null;
+      const renderer = gl
+        ? (debugInfo
+            ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+            : gl.getParameter(gl.RENDERER))
+        : null;
       return {
         width: canvas.width,
         height: canvas.height,
@@ -421,7 +428,8 @@ async function main() {
           width: canvas.getBoundingClientRect().width,
           height: canvas.getBoundingClientRect().height
         },
-        webgl2: !!canvas.getContext("webgl2"),
+        webgl2: !!gl,
+        webgl_renderer: renderer,
         dpr: window.devicePixelRatio,
         userAgent: navigator.userAgent,
         platform: navigator.platform,
@@ -433,6 +441,7 @@ async function main() {
     assert.ok(render.webgl2, "WebGL 2 is not available in the browser");
     report.environment.initial_viewport = { width: 1280, height: 720 };
     report.environment.initial_dpr = render.dpr;
+    report.environment.webgl_renderer = render.webgl_renderer;
     report.environment.user_agent = render.userAgent;
     report.environment.platform = render.platform;
     report.environment.language = render.language;
@@ -666,8 +675,26 @@ async function main() {
     assert.ok(report.performance.frame_count >= 10 && report.performance.elapsed_ms >= 2000, "Insufficient requestAnimationFrame samples for FPS/frame-time calculation");
     assert.ok(Number.isFinite(report.performance.fps) && report.performance.fps > 0, "FPS calculation is invalid");
     assert.ok(Number.isFinite(report.performance.frame_time_ms.p95), "P95 frame time is missing");
+    const rendererDescription = String(report.environment.webgl_renderer || "unknown");
+    const softwareRenderer = /swiftshader|llvmpipe|software rasterizer|softpipe/i.test(rendererDescription);
+    const performanceTarget = { minimum_fps: 30, maximum_p95_frame_time_ms: 50 };
+    report.performance.renderer = rendererDescription;
+    report.performance.quality_gate = {
+      target: performanceTarget,
+      status: softwareRenderer
+        ? "NOT_VERIFIABLE"
+        : report.performance.fps >= performanceTarget.minimum_fps &&
+          report.performance.frame_time_ms.p95 <= performanceTarget.maximum_p95_frame_time_ms
+          ? "PASS"
+          : "FAIL",
+      renderer_class: softwareRenderer ? "software" : "hardware_or_unknown",
+      reason: softwareRenderer
+        ? "The CI browser is using a software renderer; its FPS is measured but is not a fair hardware gameplay acceptance result."
+        : "Compared measured browser FPS and P95 frame time with the explicit interactive target."
+    };
     passed(19, `Measured ${report.performance.fps} FPS from ${report.performance.frame_count} frames over ${report.performance.elapsed_ms} ms of elapsed time.`);
     passed(20, `Frame-time p50/p95/p99/max recorded in milliseconds: ${JSON.stringify(report.performance.frame_time_ms)}.`);
+    console.log("BROWSER_PERFORMANCE_QUALITY_GATE=" + JSON.stringify(report.performance.quality_gate));
     
     // 11: two simultaneous touch pointers must remain independently owned.
     const mobileContext = await browser.newContext({
@@ -685,6 +712,97 @@ async function main() {
     await waitForTelemetry(mobilePage);
     fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
     const cdp = await mobileContext.newCDPSession(mobilePage);
+
+    async function dispatchMobileDrag(id, start, end, holdMs = 620) {
+      const point = position => ({
+        id,
+        x: position.x,
+        y: position.y,
+        radiusX: 8,
+        radiusY: 8,
+        force: 1
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point(start)]
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [point(end)]
+      });
+      await mobilePage.waitForTimeout(holdMs);
+      const duringTouch = await readTelemetry(mobilePage);
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: []
+      });
+      await mobilePage.waitForTimeout(180);
+      return duringTouch;
+    }
+
+    // Exercise the visible mobile joystick through the browser's touch event
+    // pipeline. Godot receives ScreenTouch/ScreenDrag normally via its viewport.
+    const joystickCases = [
+      { id: 101, direction: "forward", end: { x: 86, y: 682 }, axis: "camera_forward", sign: 1 },
+      { id: 102, direction: "backward", end: { x: 86, y: 782 }, axis: "camera_forward", sign: -1 },
+      { id: 103, direction: "left", end: { x: 36, y: 732 }, axis: "camera_right", sign: -1 },
+      { id: 104, direction: "right", end: { x: 136, y: 732 }, axis: "camera_right", sign: 1 }
+    ];
+    const joystickTouchResults = [];
+    for (const test of joystickCases) {
+      const before = await readTelemetry(mobilePage);
+      const during = await dispatchMobileDrag(test.id, { x: 86, y: 732 }, test.end);
+      assert.ok(before && during, `Missing telemetry during mobile joystick ${test.direction}`);
+      const delta = positionDelta(before, during);
+      const projection = dot2(delta, before.player[test.axis]) * test.sign;
+      assert.ok(
+        projection > 0.12,
+        `Mobile joystick ${test.direction} failed: camera-relative projection=${projection.toFixed(3)}`
+      );
+      joystickTouchResults.push({
+        direction: test.direction,
+        world_delta: delta,
+        axis_projection_m: Number(projection.toFixed(3)),
+        input: "Chromium touchStart/touchMove/touchEnd"
+      });
+    }
+    report.movement.mobile_joystick = {
+      result: "PASS",
+      directions: joystickTouchResults,
+      physical_touch: "NOT_VERIFIABLE"
+    };
+    report.movement.primary_input_source = "Chromium mobile touch events delivered through Godot's normal viewport input path";
+    status(7, "PASS", "The on-screen mobile joystick moved the live player through Chromium touch input events.");
+    status(8, "PASS", "Forward, backward, left and right joystick drags were independently measured against camera-relative axes.");
+
+    // Exercise the camera touch zone in all four directions.
+    const mobileCameraCases = [
+      { id: 201, direction: "right", end: { x: 350, y: 420 }, axis: "camera_yaw" },
+      { id: 202, direction: "left", end: { x: 250, y: 420 }, axis: "camera_yaw" },
+      { id: 203, direction: "up", end: { x: 300, y: 370 }, axis: "camera_pitch" },
+      { id: 204, direction: "down", end: { x: 300, y: 470 }, axis: "camera_pitch" }
+    ];
+    const mobileCameraResults = [];
+    for (const test of mobileCameraCases) {
+      const before = await readTelemetry(mobilePage);
+      const during = await dispatchMobileDrag(test.id, { x: 300, y: 420 }, test.end, 260);
+      assert.ok(before && during, `Missing telemetry during mobile camera ${test.direction}`);
+      const delta = during.player[test.axis] - before.player[test.axis];
+      assert.ok(
+        Math.abs(delta) > 0.025,
+        `Mobile camera did not respond to ${test.direction} touch drag (delta=${delta.toFixed(4)})`
+      );
+      mobileCameraResults.push({
+        direction: test.direction,
+        axis: test.axis,
+        delta: Number(delta.toFixed(4)),
+        input: "Chromium mobile touch events"
+      });
+    }
+    report.camera.mobile_touch_directions = mobileCameraResults;
+    status(9, "PASS", "Camera yaw and pitch responded independently to four mobile touch drag directions.");
+    status(10, "PASS", "Movement and camera were driven by browser touch events through the Godot viewport, not direct handler calls.");
+
     const yawBeforeTouch = (await readTelemetry(mobilePage)).player.camera_yaw;
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
@@ -712,6 +830,8 @@ async function main() {
     assert.ok(!touchReleased.player.touch_left_active && !touchReleased.player.touch_right_active, "Touch ownership was not released cleanly");
     report.touch = {
       result: "PASS",
+      joystick_four_directions: joystickTouchResults,
+      camera_four_directions: mobileCameraResults,
       viewport: { width: 390, height: 844 },
       device_scale_factor: 2,
       method: "Chromium CDP multi-pointer touch emulation through browser input dispatch",
