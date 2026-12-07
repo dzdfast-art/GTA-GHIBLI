@@ -96,11 +96,24 @@ jobs:
           set -euo pipefail
           APK="build/GTA-GHIBLI-debug.apk"
           test -s "$APK"
-          unzip -t "$APK"
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | tee build/apk-badging.txt
+          unzip -t "$APK" | tee build/apk-zip-test.txt
+
+          # Use the newest installed Build Tools: Godot's exporter may use a
+          # newer aapt than the explicitly installed compatibility package.
+          BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -n "$BUILD_TOOLS_DIR"
+          test -x "$BUILD_TOOLS_DIR/aapt"
+          test -x "$BUILD_TOOLS_DIR/apksigner"
+          test -x "$BUILD_TOOLS_DIR/zipalign"
+
+          "$BUILD_TOOLS_DIR/aapt" dump badging "$APK" | tee build/apk-badging.txt
           grep -q "package: name='org.gtaghibli.game'" build/apk-badging.txt
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK" | tee build/apk-signature.txt
+          "$BUILD_TOOLS_DIR/zipalign" -c -v 4 "$APK" | tee build/apk-zipalign.txt
+
           sha256sum "$APK" | tee build/apk-sha256.txt
           stat -c 'APK_BYTES=%s' "$APK" | tee build/apk-size.txt
+          echo "ANDROID_BUILD_TOOLS_DIR=$BUILD_TOOLS_DIR" | tee build/android-build-tools.txt
 
       - name: Upload APK and export-platform proof
         uses: actions/upload-artifact@v4
@@ -111,6 +124,10 @@ jobs:
             build/godot-plugin-import.log
             build/android-export.log
             build/apk-badging.txt
+            build/apk-signature.txt
+            build/apk-zipalign.txt
+            build/android-build-tools.txt
+            build/apk-zip-test.txt
             build/apk-sha256.txt
             build/apk-size.txt
           if-no-files-found: error
