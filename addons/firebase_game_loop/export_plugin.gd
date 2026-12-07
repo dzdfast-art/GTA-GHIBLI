@@ -21,8 +21,8 @@ class FirebaseGameLoopExportPlugin extends EditorExportPlugin:
 	func _get_name() -> String:
 		return EXPORT_PLUGIN_ID
 
+	# Detect Android by its concrete Godot 4 exporter type, not by a display label.
 	func _supports_platform(platform: EditorExportPlatform) -> bool:
-		# Detect Android by its concrete Godot 4 exporter type, not by a display label.
 		return platform is EditorExportPlatformAndroid
 
 	func _export_begin(
