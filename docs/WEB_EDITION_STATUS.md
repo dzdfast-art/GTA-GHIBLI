@@ -1,3 +1,16 @@
+# Current repository audit — 2026-12-07 (authoritative correction)
+
+- Current default branch `main`: `e302ff023955d6019fbdb7df68ecbeb56eee7c9b` (read directly from GitHub).
+- Web development branch: `web/standalone-from-empty-2026-11-22`; latest audited commit: `05d68a8106039f15e4ba7258104b04f0acbb1eab`.
+- Historical PR #35 is **CLOSED and MERGED**, not Draft/open. GitHub reports merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`, base SHA `c9fc82936a43b80af0e3c25eef41c9fee59e47b7`, and merged state. This cannot truthfully be reported as open or Draft. No PR state change was made in this audit.
+- The latest verified run for the audited branch commit is Web CI run [#514](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/47631648952), exact tested SHA `05d68a8106039f15e4ba7258104b04f0acbb1eab`, conclusion SUCCESS. Its single job completed all 12 steps successfully: Godot 4.7 setup/import, JSON and research helper checks, gameplay foundation regression, Web export, HTML/JS/WASM/PCK checks, Chromium localhost/WebGL 2/input smoke, and temporary size/hash measurement.
+- Chromium evidence: 1280×720 WebGL 2 canvas; WASD, right-mouse drag and M delivered; no browser runtime errors and no external requests.
+- Exact run #514 measurements: uncompressed export 39,889,538 bytes (38.042 MiB; 7 files); ZIP 10,288,579 bytes (10.289 MB decimal / 9.812 MiB); SHA-256 `b19b2b20e2b229eb9675cca009fd4f7edadf4492a311a20a97b1509b9a79ea13`. CI log confirms temporary export and ZIP deleted and no Actions artifact uploaded.
+- No new gameplay source change was made in this audit. Existing GPS coverage remains a prototype: nearest-node snap bounded to 24 horizontal meters; connectors are still straight, with no collision-aware projection around buildings, water or cliffs. Do not claim collision-safe GPS.
+- No Firefox/Safari validation, complete-world acceptance, finished assets, full campaign, complete persistence, combat/AI/weather/audio, or 4 GB genuine-content milestone is established by this run.
+
+---
+
 # GTA GHIBLI Web Edition — Verified Status Ledger
 
 Updated: 2026-11-22 — minimap milestone under CI verification from `28d3c9acb133f8a2bd9255dd0f500433e2bd05c3`  
