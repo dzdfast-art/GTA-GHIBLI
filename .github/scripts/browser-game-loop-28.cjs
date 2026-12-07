@@ -771,7 +771,8 @@ async function main() {
       directions: joystickTouchResults,
       physical_touch: "NOT_VERIFIABLE"
     };
-    report.movement.primary_input_source = "Chromium mobile touch events delivered through Godot's normal viewport input path";
+    report.movement.input_source = "Chromium mobile touch events delivered through Godot's normal viewport input path";
+    report.movement.keyboard_directions = movementResults;
     status(7, "PASS", "The on-screen mobile joystick moved the live player through Chromium touch input events.");
     status(8, "PASS", "Forward, backward, left and right joystick drags were independently measured against camera-relative axes.");
 
