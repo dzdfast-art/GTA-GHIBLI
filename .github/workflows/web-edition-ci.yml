@@ -7,12 +7,15 @@ on:
       - main
       - web/standalone-from-empty-2026-11-22
       - feat/browser-game-loop-28
+      - work/browser-touch-evidence-20261207
     paths:
       - "web-edition/**"
       - ".github/workflows/web-edition-ci.yml"
       - ".github/scripts/web-edition-browser-smoke.cjs"
       - ".github/scripts/browser-game-loop-28.cjs"
       - "docs/WEB_EDITION_*.md"
+      - "docs/WEB_BROWSER_GAME_LOOP_28.md"
+      - "docs/WEB_ONLY_EXECUTION_PLAN.md"
   pull_request:
     branches:
       - main
@@ -20,7 +23,10 @@ on:
       - "web-edition/**"
       - ".github/workflows/web-edition-ci.yml"
       - ".github/scripts/web-edition-browser-smoke.cjs"
+      - ".github/scripts/browser-game-loop-28.cjs"
       - "docs/WEB_EDITION_*.md"
+      - "docs/WEB_BROWSER_GAME_LOOP_28.md"
+      - "docs/WEB_ONLY_EXECUTION_PLAN.md"
 
 permissions:
   contents: read
@@ -97,7 +103,23 @@ jobs:
           NODE_PATH: /tmp/gta-ghibli-playwright/node_modules
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
-        run: node .github/scripts/browser-game-loop-28.cjs
+        run: |
+          set -o pipefail
+          mkdir -p web-edition/build
+          node .github/scripts/browser-game-loop-28.cjs 2>&1 | tee web-edition/build/browser-game-loop-28.log
+
+      - name: Upload browser package, report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-GHIBLI-Browser-Game-Loop-${{ github.run_id }}
+          path: |
+            web-edition/build/GTA-GHIBLI-Web.zip
+            web-edition/build/browser-game-loop-28-report.json
+            web-edition/build/browser-game-loop-28.log
+            web-edition/build/browser-game-loop-evidence/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Remove temporary Web export and browser evidence
         if: always()
