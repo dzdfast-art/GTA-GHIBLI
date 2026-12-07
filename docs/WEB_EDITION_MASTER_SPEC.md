@@ -270,3 +270,14 @@ Web CI run [#512](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/4750348
 - Web export checks confirmed index HTML, JavaScript, WASM and PCK outputs. Chromium 140 on localhost initialized a 1280×720 WebGL 2 canvas, received WASD, right-mouse drag and map-key events, and reported no external network requests or browser runtime errors.
 - Temporary export: 39,889,538 bytes (38.042 MiB; seven files). Temporary ZIP: 10,288,580 bytes (10.289 MB decimal / 9.812 MiB), SHA-256 `79f83af6ca4158eb5cd63ee82272af78becba38c53ee35d042d8833c3622a28c`. Both were deleted after measurement; the Actions artifact list was empty.
 - This is not full-game acceptance and does not establish Firefox/Safari compatibility or full visual review. The world remains blockout; collision-aware GPS connectors, detailed environments, campaign, complete save model, finished character/vehicle assets, AI, weather, original audio and Arabic voice acting remain incomplete. The 4 GB real-content target is not reached.
+
+
+## Daily repository verification — 2026-12-07
+
+The GitHub audit confirms `main` at `e302ff023955d6019fbdb7df68ecbeb56eee7c9b` and the Web development branch at audited commit `05d68a8106039f15e4ba7258104b04f0acbb1eab`. Web CI [#514](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/47631648952) passed on that exact SHA. The job completed Godot 4.7 import, JSON/research validation, the existing gameplay foundation and road-routing regression, Web export file checks, and Chromium 140 localhost WebGL 2 smoke at 1280×720. WASD, right-mouse drag and M input were delivered; no browser runtime errors or external requests were logged.
+
+The run measured 39,889,538 bytes uncompressed (38.042 MiB, seven files) and a 10,288,579-byte ZIP (10.289 MB decimal / 9.812 MiB), SHA-256 `b19b2b20e2b229eb9675cca009fd4f7edadf4492a311a20a97b1509b9a79ea13`. Both temporary files were deleted and the run has no Actions artifacts. This is runtime plus the current small game package, not 4 GB of unique authored content.
+
+Repository-state correction: GitHub reports PR #35 as closed and merged, with merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`; it is not an open Draft. This record corrects earlier stale statements and does not attempt to alter PR history. Current `main` is `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`.
+
+No new gameplay code was changed during this verification. The next engineering milestone remains collision-aware GPS endpoint projection and validated walkable connectors. The present 24 m nearest-node bound rejects distant endpoints but does not prove that the straight connector avoids buildings, cliffs, water or other obstacles. Full world, campaign, characters, persistence, vehicles, AI, combat, weather, audio, cross-browser coverage and the 4 GB genuine-content goal remain incomplete.
