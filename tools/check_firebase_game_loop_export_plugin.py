@@ -46,7 +46,19 @@ if 'name="Android Debug (ARM64)"' not in presets or 'platform="Android"' not in 
 if "FIREBASE_GAME_LOOP_EXPORT_PLATFORM=Android" not in plugin:
     fail("Android export activation evidence marker is missing")
 
+if "_get_android_manifest_activity_element_contents" not in plugin:
+    fail("Firebase Test Lab intent filter hook is missing")
+if 'com.google.intent.action.TEST_LOOP' not in plugin:
+    fail("Firebase Test Lab TEST_LOOP action is missing")
+if 'application/javascript' not in plugin:
+    fail("Firebase Test Lab JavaScript MIME type is missing")
+if "_get_android_manifest_application_element_contents" not in plugin:
+    fail("Firebase Game Loop application metadata hook is missing")
+if 'com.google.test.loops' not in plugin or 'android:value="1"' not in plugin:
+    fail("Firebase Game Loop scenario-count metadata is missing")
+
 print("PASS: Firebase Game Loop export plugin uses Godot's Android platform type.")
 print("PASS: unsupported platform.get_name() call is absent.")
 print("PASS: plugin.cfg, editor activation, and Android ARM64 preset are connected.")
-print("NOTE: this check covers platform detection only, not Firebase manifest/runtime integration.")
+print("PASS: Firebase Test Lab TEST_LOOP intent and application metadata hooks are present.")
+print("NOTE: runtime Intent handling and Firebase logFile writing still require separate validation.")
