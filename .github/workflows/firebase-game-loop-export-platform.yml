@@ -83,9 +83,39 @@ jobs:
           fi
 
       - name: Export Android ARM64 debug APK through the plugin
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p build
-          godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-debug.apk
+          godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-debug.apk 2>&1 | tee build/android-export.log
+          grep -q '^FIREBASE_GAME_LOOP_EXPORT_PLATFORM=Android
+
+      - name: Verify APK and record SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/GTA-GHIBLI-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | tee build/apk-badging.txt
+          grep -q "package: name='org.gtaghibli.game'" build/apk-badging.txt
+          sha256sum "$APK" | tee build/apk-sha256.txt
+          stat -c 'APK_BYTES=%s' "$APK" | tee build/apk-size.txt
+
+      - name: Upload APK and export-platform proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-GHIBLI-Firebase-Export-Platform-ARM64
+          path: |
+            build/GTA-GHIBLI-debug.apk
+            build/godot-plugin-import.log
+            build/android-export.log
+            build/apk-badging.txt
+            build/apk-sha256.txt
+            build/apk-size.txt
+          if-no-files-found: error
+          retention-days: 14
+ build/android-export.log
 
       - name: Verify APK and record SHA-256
         shell: bash
