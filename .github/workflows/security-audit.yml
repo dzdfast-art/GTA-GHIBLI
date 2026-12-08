@@ -1,4 +1,4 @@
-name: Repository secret scan
+name: Secret scanning on changes and scheduled full history
 
 on:
   push:
@@ -19,11 +19,11 @@ concurrency:
 
 jobs:
   secret-scan:
-    name: Scan current files and complete Git history
+    name: Run Gitleaks against changed commits and scheduled repository history
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check out full repository history
+      - name: Check out full Git history
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
