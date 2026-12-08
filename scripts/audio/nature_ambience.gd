@@ -82,6 +82,18 @@ func _process(delta: float) -> void:
 	_update_weather_events(delta)
 	_sync_field_recording()
 
+func _exit_tree() -> void:
+	if _transition_tween != null:
+		_transition_tween.kill()
+		_transition_tween = null
+	if is_instance_valid(_field_recording_player):
+		_field_recording_player.stop()
+		_field_recording_player.stream = null
+	if is_instance_valid(_player):
+		_player.stop()
+		_player.stream = null
+	_playback = null
+
 func _update_targets() -> void:
 	var hour := get_game_hour()
 	var dawn := _smooth_band(hour, 4.5, 6.5, 8.5, 10.0)
@@ -102,6 +114,7 @@ func _update_targets() -> void:
 
 func get_field_recording_paths(theme: String) -> PackedStringArray:
 	return PackedStringArray(FIELD_RECORDING_PATHS.get(theme, []))
+
 
 func _fill_audio_buffer() -> void:
 	if _playback == null:
