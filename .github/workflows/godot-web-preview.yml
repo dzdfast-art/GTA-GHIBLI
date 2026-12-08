@@ -44,7 +44,7 @@ concurrency:
 jobs:
   validate-web:
     name: Import, export and locally smoke-test (no public artifact)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Check out repository
