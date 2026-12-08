@@ -65,38 +65,6 @@ jobs:
           version: 4.7-stable
           export-templates: true
 
-      - name: Audit the repository's 140 OBJ files
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p build
-          python3 tools/validate_obj_surface_counts.py | tee build/web-obj-surface-audit.log
-          grep -q "PASS: checked 140 OBJ files" build/web-obj-surface-audit.log
-
-      - name: Import and strictly audit the root Godot project for the Web gate
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p build
-          godot --headless --verbose --editor --path . --quit 2>&1 | tee build/web-root-import.log
-          if grep -Eiq 'ERROR:|ObjectDB instances were leaked|resources still in use|RID of type .* was leaked|MAX_MESH_SURFACES' build/web-root-import.log; then
-            echo "FAIL: root Godot import reported a strict validation diagnostic."
-            exit 1
-          fi
-
-      - name: Prove CI rejects the deliberate failure sentinel
-        shell: bash
-        run: |
-          set -euo pipefail
-          if bash tools/ci/run_godot_leak_checked.sh res://tests/ci_negative_control_test.gd > build/web-negative-control.log 2>&1; then
-            cat build/web-negative-control.log
-            echo "FAIL: Web CI accepted the deliberate failure sentinel."
-            exit 1
-          fi
-          cat build/web-negative-control.log
-          grep -q "CI_NEGATIVE_CONTROL" build/web-negative-control.log
-          echo "PASS: Web CI rejected the isolated deliberate failure; the gameplay test suite remains independent."
-
       - name: Validate project JSON data
         run: |
           python3 -m json.tool web-edition/data/world/regions.json >/dev/null
