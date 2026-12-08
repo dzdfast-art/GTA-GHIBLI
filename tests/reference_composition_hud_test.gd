@@ -8,6 +8,8 @@ const CLOCK_SCRIPT = preload("res://scripts/world/world_clock.gd")
 const HUD_SCRIPT = preload("res://scripts/ui/reference_hud_overlay.gd")
 const MOBILE_CONTROLS_SCRIPT = preload("res://scripts/ui/mobile_controls.gd")
 
+var _test_world: Node3D
+
 
 func _initialize() -> void:
 	call_deferred("_run_test")
@@ -17,9 +19,10 @@ func _run_test() -> void:
 	# Use the real player scene and real HUD/gameplay systems, while providing
 	# only the world anchors needed by the procedural graphics pass. This keeps
 	# the graphics/UI regression independent from loading all distant districts.
-	var world := Node3D.new()
-	world.name = "ReferenceHudTestWorld"
-	root.add_child(world)
+	_test_world = Node3D.new()
+	_test_world.name = "ReferenceHudTestWorld"
+	root.add_child(_test_world)
+	var world: Node3D = _test_world
 
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "Ground"
@@ -210,10 +213,20 @@ func _run_test() -> void:
 		_fail("The on-screen jump button did not produce upward player movement.")
 		return
 
-	print("PASS: reference composition, trailing camera, circular minimap, live HUD data, mobile buttons and jump.")
+	_cleanup()
+	await process_frame
+	await process_frame
+	print("PASS: reference composition, trailing camera, circular minimap, live HUD data, mobile buttons and jump; test world released.")
 	quit(0)
 
 
 func _fail(message: String) -> void:
+	_cleanup()
 	push_error("FAIL: " + message)
 	quit(1)
+
+
+func _cleanup() -> void:
+	if _test_world != null and is_instance_valid(_test_world):
+		_test_world.free()
+	_test_world = null
