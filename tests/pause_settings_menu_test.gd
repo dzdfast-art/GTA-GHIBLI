@@ -2,21 +2,30 @@ extends SceneTree
 
 const MENU_SCRIPT = preload("res://scripts/ui/pause_settings_menu.gd")
 
+var _test_root: Node
+
+
 func _initialize() -> void:
 	call_deferred("_run_test")
 
+
 func _run_test() -> void:
+	_test_root = Node.new()
+	root.add_child(_test_root)
+
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
 	world.add_to_group("quality_managed_world_environment")
-	root.add_child(world)
+	_test_root.add_child(world)
+
 	var sun := DirectionalLight3D.new()
 	sun.add_to_group("quality_managed_sun")
-	root.add_child(sun)
+	_test_root.add_child(sun)
 
 	var menu: CanvasLayer = MENU_SCRIPT.new() as CanvasLayer
-	root.add_child(menu)
+	_test_root.add_child(menu)
 	await process_frame
+
 	if menu.get_node_or_null("PauseAndSettingsOverlay") == null:
 		_fail("Pause overlay was not created.")
 		return
@@ -59,6 +68,7 @@ func _run_test() -> void:
 	if not get_root().get_tree().paused:
 		_fail("Opening pause did not pause the game.")
 		return
+
 	menu.call("_show_map")
 	var map_page := menu.get_node_or_null("PauseAndSettingsOverlay/MapMenu") as Control
 	if map_page == null or not map_page.visible:
@@ -72,6 +82,7 @@ func _run_test() -> void:
 	if map_markers.size() != 5:
 		_fail("The world map must include Willow Village and all four open-world districts.")
 		return
+
 	menu.call("_show_main_menu")
 	if not (menu.get_node("PauseAndSettingsOverlay/PauseMenu") as Control).visible:
 		_fail("Returning from the map did not restore the pause menu.")
@@ -85,9 +96,20 @@ func _run_test() -> void:
 	if get_root().get_tree().paused:
 		_fail("Closing pause did not resume the game.")
 		return
-	print("PASS: pause menu, settings page, pause/resume and save.")
+
+	_cleanup()
+	print("PASS: pause menu, settings page, pause/resume and save; test nodes released.")
 	quit(0)
 
+
 func _fail(message: String) -> void:
+	_cleanup()
 	push_error("FAIL: " + message)
 	quit(1)
+
+
+func _cleanup() -> void:
+	get_root().get_tree().paused = false
+	if _test_root != null and is_instance_valid(_test_root):
+		_test_root.free()
+	_test_root = null
