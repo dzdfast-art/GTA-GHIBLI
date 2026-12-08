@@ -79,7 +79,11 @@ func _run_test() -> void:
 		return
 
 	_cleanup()
-	print("PASS: stylized player, upgraded sports car, instanced Harbor City skyline, and village blossom trees; main scene instance released.")
+	await process_frame
+	await process_frame
+	await process_frame
+	await process_frame
+	print("PASS: stylized player, upgraded sports car, instanced Harbor City skyline, and village blossom trees; main scene and audio playback released.")
 	quit(0)
 
 
