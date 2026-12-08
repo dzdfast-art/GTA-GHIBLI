@@ -69,6 +69,22 @@ func _ready() -> void:
 	_update_targets()
 	_sync_field_recording(true)
 
+
+func _exit_tree() -> void:
+	# Release active playback references before child AudioStreamPlayers are destroyed.
+	if _transition_tween != null:
+		if _transition_tween.is_running():
+			_transition_tween.kill()
+		_transition_tween = null
+	_playback = null
+	if is_instance_valid(_field_recording_player):
+		_field_recording_player.stop()
+		_field_recording_player.stream = null
+	if is_instance_valid(_player):
+		_player.stop()
+		_player.stream = null
+
+
 func _process(delta: float) -> void:
 	elapsed_game_seconds += delta
 	_update_targets()

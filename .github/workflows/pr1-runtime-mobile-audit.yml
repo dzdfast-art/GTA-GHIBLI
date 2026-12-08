@@ -6,7 +6,14 @@ on:
     paths:
       - "assets/**/*.obj"
       - "tests/mobile_controls_regression_test.gd"
+      - "tests/pause_settings_menu_test.gd"
+      - "tests/video_reference_world_flow_test.gd"
+      - "tests/nature_ambience_assets_test.gd"
+      - "tests/graphics_quality_pass_test.gd"
+      - "tests/main_scene_teardown_test.gd"
+      - "scripts/audio/nature_ambience.gd"
       - "scripts/ui/mobile_controls.gd"
+      - "main.gd"
       - "scripts/ui/virtual_joystick.gd"
       - "scripts/player/player_controller.gd"
       - "scripts/camera/third_person_camera.gd"
@@ -39,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          godot --headless --editor --path . --quit 2>&1 | tee build/godot-import.log
+          godot --headless --verbose --editor --path . --quit 2>&1 | tee build/godot-import.log
           if grep -Eiq 'MAX_MESH_SURFACES|ObjectDB instances were leaked|resources still in use' build/godot-import.log; then
             echo "Godot import reported a mesh-surface or resource-lifetime diagnostic."
             exit 1
@@ -52,8 +59,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --script tests/mobile_controls_regression_test.gd 2>&1 | tee build/mobile-controls.log
-          if grep -Eiq 'ObjectDB instances were leaked|resources still in use|MAX_MESH_SURFACES' build/mobile-controls.log; then
+          godot --headless --verbose --path . --script tests/mobile_controls_regression_test.gd 2>&1 | tee build/mobile-controls.log
+          if grep -Eiq 'ObjectDB instances were leaked|resources still in use|RID of type .* was leaked|MAX_MESH_SURFACES' build/mobile-controls.log; then
             echo "Mobile regression test leaked objects/resources or hit the mesh-surface limit."
             exit 1
           fi
@@ -62,7 +69,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if godot --headless --path . --script tests/mobile_controls_regression_test.gd -- --negative-control > build/mobile-negative-control.log 2>&1; then
+          if godot --headless --verbose --path . --script tests/mobile_controls_regression_test.gd -- --negative-control > build/mobile-negative-control.log 2>&1; then
             cat build/mobile-negative-control.log
             echo "Negative control unexpectedly passed."
             exit 1
