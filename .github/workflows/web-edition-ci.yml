@@ -8,6 +8,14 @@ on:
       - web/standalone-from-empty-2026-11-22
     paths:
       - "web-edition/**"
+      - "assets/**/*.obj"
+      - "main.gd"
+      - "project.godot"
+      - "scripts/**"
+      - "tests/**"
+      - "tools/**"
+      - ".github/workflows/godot-validation.yml"
+      - ".github/workflows/pr1-runtime-mobile-audit.yml"
       - ".github/workflows/web-edition-ci.yml"
       - ".github/scripts/web-edition-browser-smoke.cjs"
       - "docs/WEB_EDITION_*.md"
@@ -16,6 +24,14 @@ on:
       - main
     paths:
       - "web-edition/**"
+      - "assets/**/*.obj"
+      - "main.gd"
+      - "project.godot"
+      - "scripts/**"
+      - "tests/**"
+      - "tools/**"
+      - ".github/workflows/godot-validation.yml"
+      - ".github/workflows/pr1-runtime-mobile-audit.yml"
       - ".github/workflows/web-edition-ci.yml"
       - ".github/scripts/web-edition-browser-smoke.cjs"
       - "docs/WEB_EDITION_*.md"
@@ -28,7 +44,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  root-godot-validation:
+    uses: ./.github/workflows/godot-validation.yml
+
   validate-and-export:
+    needs: root-godot-validation
     name: Godot 4.7 Web export and Chromium validation
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -62,6 +82,17 @@ jobs:
 
       - name: Run gameplay foundation regression test
         run: godot --headless --path web-edition --script res://tests/web_foundation_test.gd
+
+      - name: Test Web joystick and camera touch in all four directions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --verbose --path web-edition --script res://tests/web_touch_controls_test.gd 2>&1 | tee build/web-touch-controls.log
+          if grep -Eiq 'SCRIPT ERROR:|ERROR:|ObjectDB instances were leaked|resources still in use|RID of type .* was leaked|MAX_MESH_SURFACES' build/web-touch-controls.log; then
+            echo "FAIL: Web touch regression reported a script, resource, RID or mesh-surface diagnostic."
+            exit 1
+          fi
 
       - name: Export WebAssembly game
         run: |

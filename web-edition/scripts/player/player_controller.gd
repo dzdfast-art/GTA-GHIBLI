@@ -17,12 +17,16 @@ var _orbiting: bool = false
 var _current_target: Node3D
 var _driven_vehicle: Node3D
 var _camera_sensitivity: float = 0.0045
+var _camera_yaw: float = 0.0
+var _last_browser_position := Vector3(INF, INF, INF)
 
 
 func _ready() -> void:
 	_register_input_actions()
 	_create_character()
 	_create_camera()
+	_publish_browser_camera()
+	_publish_browser_position(true)
 	collision_layer = 1
 	collision_mask = 1
 
@@ -44,6 +48,7 @@ func _physics_process(delta: float) -> void:
 	if _driven_vehicle != null:
 		global_position = _driven_vehicle.global_position
 		velocity = Vector3.ZERO
+		_publish_browser_position()
 		return
 
 	var input_axis := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -74,7 +79,10 @@ func _physics_process(delta: float) -> void:
 	if move_direction.length_squared() > 0.002:
 		var target_angle := atan2(-move_direction.x, -move_direction.z)
 		rotation.y = lerp_angle(rotation.y, target_angle, clampf(13.0 * delta, 0.0, 1.0))
+		# Keep the camera's world yaw independent from the character's facing yaw.
+		_camera_pivot.rotation.y = wrapf(_camera_yaw - global_rotation.y, -PI, PI)
 	move_and_slide()
+	_publish_browser_position()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -89,12 +97,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_spring_arm.spring_length = minf(10.0, _spring_arm.spring_length + 0.5)
 	elif event is InputEventMouseMotion and _orbiting:
 		var motion := event as InputEventMouseMotion
-		_camera_pivot.rotate_y(-motion.relative.x * _camera_sensitivity)
-		_camera_pivot.rotation.x = clampf(
-			_camera_pivot.rotation.x - motion.relative.y * _camera_sensitivity,
-			-0.72,
-			0.32
-		)
+		apply_camera_look(motion.relative)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("interact"):
 		_try_interact()
@@ -102,6 +105,43 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_map"):
 		map_toggled.emit()
 		get_viewport().set_input_as_handled()
+
+
+func apply_camera_look(relative: Vector2) -> void:
+	if not is_instance_valid(_camera_pivot):
+		return
+	_camera_yaw = wrapf(_camera_yaw - relative.x * _camera_sensitivity, -PI, PI)
+	_camera_pivot.rotation.y = wrapf(_camera_yaw - global_rotation.y, -PI, PI)
+	_camera_pivot.rotation.x = clampf(
+		_camera_pivot.rotation.x - relative.y * _camera_sensitivity,
+		-0.72,
+		0.32
+	)
+	_publish_browser_camera()
+
+
+func _publish_browser_camera() -> void:
+	if not OS.has_feature("web") or not is_instance_valid(_camera_pivot):
+		return
+	JavaScriptBridge.eval(
+		"window.__GTA_GHIBLI_AUDIT = window.__GTA_GHIBLI_AUDIT || {};"
+		+ "window.__GTA_GHIBLI_AUDIT.cameraYaw = " + str(_camera_pivot.global_rotation.y) + ";"
+		+ "window.__GTA_GHIBLI_AUDIT.cameraPitch = " + str(_camera_pivot.rotation.x) + ";"
+	)
+
+
+func _publish_browser_position(force: bool = false) -> void:
+	if not OS.has_feature("web"):
+		return
+	if not force and global_position.distance_squared_to(_last_browser_position) < 0.0004:
+		return
+	_last_browser_position = global_position
+	JavaScriptBridge.eval(
+		"window.__GTA_GHIBLI_AUDIT = window.__GTA_GHIBLI_AUDIT || {};"
+		+ "window.__GTA_GHIBLI_AUDIT.playerX = " + str(global_position.x) + ";"
+		+ "window.__GTA_GHIBLI_AUDIT.playerY = " + str(global_position.y) + ";"
+		+ "window.__GTA_GHIBLI_AUDIT.playerZ = " + str(global_position.z) + ";"
+	)
 
 
 func _try_interact() -> void:
@@ -218,6 +258,7 @@ func _create_camera() -> void:
 	_spring_arm.margin = 0.25
 	_spring_arm.collision_mask = 1
 	_camera_pivot.add_child(_spring_arm)
+	_camera_yaw = global_rotation.y + _camera_pivot.rotation.y
 
 	var camera := Camera3D.new()
 	camera.current = true

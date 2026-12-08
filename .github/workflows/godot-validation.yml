@@ -1,20 +1,9 @@
 name: Godot validation
 
 on:
+  workflow_call: {}
   push:
     branches: [main]
-  pull_request:
-    paths:
-      - "main.gd"
-      - "project.godot"
-      - "export_presets.cfg"
-      - "assets/**"
-      - "audio/**"
-      - "data/**"
-      - "scenes/**"
-      - "scripts/**"
-      - "tests/**"
-      - "tools/**"
   schedule:
     - cron: "0 8 * * *"
       timezone: "Africa/Algiers"
@@ -50,8 +39,13 @@ jobs:
           python -m json.tool data/world/wildlife_audio_manifest.json > /dev/null
           python -m json.tool audio/ambience/manifest.json > /dev/null
 
-      - name: Validate OBJ mesh surface budgets
-        run: python tools/validate_obj_surface_counts.py
+      - name: Audit all 140 OBJ files and enforce the mesh surface budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          python3 tools/validate_obj_surface_counts.py | tee build/obj-surface-audit.log
+          grep -q "PASS: checked 140 OBJ files" build/obj-surface-audit.log
 
       - name: Audit Android privacy permissions
         run: python tools/privacy_audit.py
@@ -65,10 +59,23 @@ jobs:
           set -o pipefail
           mkdir -p build
           godot --headless --editor --path . --quit 2>&1 | tee build/godot-import.log
-          if grep -q "ERROR:" build/godot-import.log; then
-            echo "Godot resource import reported one or more errors."
+          if grep -Eiq 'ERROR:|ObjectDB instances were leaked|resources still in use|RID of type .* was leaked|MAX_MESH_SURFACES' build/godot-import.log; then
+            echo "Godot resource import reported an error or lifetime diagnostic."
             exit 1
           fi
+
+      - name: Prove CI rejects the deliberate failure sentinel
+        shell: bash
+        run: |
+          set -euo pipefail
+          if bash tools/ci/run_godot_leak_checked.sh res://tests/ci_negative_control_test.gd > build/negative-control.log 2>&1; then
+            cat build/negative-control.log
+            echo "FAIL: CI accepted the deliberate failure sentinel."
+            exit 1
+          fi
+          cat build/negative-control.log
+          grep -q "CI_NEGATIVE_CONTROL" build/negative-control.log
+          echo "PASS: CI rejected the isolated deliberate failure; gameplay tests remain independent."
 
       - name: Parse gameplay scripts
         shell: bash
@@ -123,99 +130,121 @@ jobs:
           done
 
       - name: Test pause menu and saved settings
-        run: godot --headless --path . --script res://tests/pause_settings_menu_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/pause_settings_menu_test.gd
 
       - name: Test player wallet and currency
-        run: godot --headless --path . --script res://tests/player_wallet_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/player_wallet_test.gd
 
       - name: Test village shop purchases
-        run: godot --headless --path . --script res://tests/consumable_shop_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/consumable_shop_test.gd
 
       - name: Test food and drink inventory
-        run: godot --headless --path . --script res://tests/consumable_inventory_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/consumable_inventory_test.gd
 
       - name: Test player hunger, thirst and rest
-        run: godot --headless --path . --script res://tests/player_needs_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/player_needs_test.gd
 
       - name: Test NPC perception and reactions
-        run: godot --headless --path . --script res://tests/npc_brain_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/npc_brain_test.gd
 
       - name: Test named Arabic character population and interaction
-        run: godot --headless --path . --script res://tests/character_population_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/character_population_test.gd
 
       - name: Test shared interaction contract
-        run: godot --headless --path . --script res://tests/interaction_system_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/interaction_system_test.gd
 
       - name: Test interactive objects
-        run: godot --headless --path . --script res://tests/interactable_objects_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/interactable_objects_test.gd
 
       - name: Test first vehicle enter-drive-exit flow
-        run: godot --headless --path . --script res://tests/vehicle_controller_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/vehicle_controller_test.gd
 
       - name: Test bicycle mount, riding controls, and dismount
-        run: godot --headless --path . --script res://tests/bicycle_controller_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/bicycle_controller_test.gd
 
       - name: Test house interior entry and exit
-        run: godot --headless --path . --script res://tests/house_interior_portal_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/house_interior_portal_test.gd
 
       - name: Test video-reference bicycle, house, and red bridge world integration
-        run: godot --headless --path . --script res://tests/video_reference_world_flow_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/video_reference_world_flow_test.gd
 
       - name: Test mobile joystick, player movement, and camera touch isolation
-        run: godot --headless --path . --script res://tests/mobile_controls_regression_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/mobile_controls_regression_test.gd
 
       - name: Test first mission objective flow
-        run: godot --headless --path . --script res://tests/mission_manager_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/mission_manager_test.gd
 
       - name: Test rescue mission 002 progression and escape
-        run: godot --headless --path . --script res://tests/mission_002_runtime_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/mission_002_runtime_test.gd
 
       - name: Test harbor stealth investigation mission 003
-        run: godot --headless --path . --script res://tests/mission_003_runtime_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/mission_003_runtime_test.gd
 
       - name: Test last train escort mission 004
-        run: godot --headless --path . --script res://tests/mission_004_runtime_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/mission_004_runtime_test.gd
 
       - name: Test original ambience audio assets
-        run: godot --headless --path . --script res://tests/nature_ambience_assets_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/nature_ambience_assets_test.gd
 
       - name: Test Arabic voice emotion and acting directions
-        run: godot --headless --path . --script res://tests/voice_performance_data_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/voice_performance_data_test.gd
 
       - name: Test named audio buses and routing
-        run: godot --headless --path . --script res://tests/audio_bus_layout_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/audio_bus_layout_test.gd
 
       - name: Test global weather transitions
-        run: godot --headless --path . --script res://tests/world_weather_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/world_weather_test.gd
 
       - name: Test wildlife habitat population and feeding
-        run: godot --headless --path . --script res://tests/wildlife_director_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/wildlife_director_test.gd
 
       - name: Test four open-world districts
-        run: godot --headless --path . --script res://tests/open_world_regions_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/open_world_regions_test.gd
 
       - name: Test regional terrain expansion attachment
-        run: godot --headless --path . --script res://tests/terrain_expansion_runtime_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/terrain_expansion_runtime_test.gd
 
       - name: Test world clock and day-night phases
-        run: godot --headless --path . --script res://tests/world_clock_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/world_clock_test.gd
 
       - name: Test optional world side activities and wallet rewards
-        run: godot --headless --path . --script res://tests/side_activity_director_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/side_activity_director_test.gd
 
       - name: Test Ghibli visual upgrade
-        run: godot --headless --path . --script res://tests/graphics_quality_pass_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/graphics_quality_pass_test.gd
 
       - name: Test reference composition, camera, and live HUD
-        run: godot --headless --path . --script res://tests/reference_composition_hud_test.gd
+        shell: bash
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/reference_composition_hud_test.gd
 
       - name: Run main scene headless runtime smoke test
         shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p build
-          godot --headless --path . --quit-after 180 2>&1 | tee build/main-scene-smoke.log
-          if grep -Eq "ERROR:|SCRIPT ERROR:" build/main-scene-smoke.log; then
-            echo "Main scene smoke test emitted runtime errors."
-            exit 1
-          fi
+        run: bash tools/ci/run_godot_leak_checked.sh res://tests/main_scene_teardown_test.gd
