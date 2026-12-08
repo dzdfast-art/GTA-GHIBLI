@@ -2,7 +2,7 @@ name: Godot validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/pr1-runtime-cleanup-20261208]
   pull_request:
     paths:
       - "main.gd"
@@ -15,6 +15,7 @@ on:
       - "scripts/**"
       - "tests/**"
       - "tools/**"
+      - ".github/workflows/godot-validation.yml"
   schedule:
     - cron: "0 8 * * *"
       timezone: "Africa/Algiers"
@@ -97,7 +98,6 @@ jobs:
             res://scripts/world/willow_village.gd \
             res://scripts/characters/mira_npc.gd \
             res://scripts/characters/world_npc_actor.gd \
-            res://scripts/characters/world_npc_actor.gd \
             res://scripts/characters/story_character_director.gd \
             res://scripts/missions/mission_manager.gd \
             res://scripts/missions/mission_002_runtime.gd \
@@ -122,8 +122,8 @@ jobs:
             godot --headless --path . --check-only --script "$script"
           done
 
-      - name: Test pause menu and saved settings
-        run: godot --headless --path . --script res://tests/pause_settings_menu_test.gd
+      - name: Test pause menu and saved settings (strict cleanup)
+        run: bash tools/run_godot_clean_test.sh res://tests/pause_settings_menu_test.gd
 
       - name: Test player wallet and currency
         run: godot --headless --path . --script res://tests/player_wallet_test.gd
@@ -158,11 +158,14 @@ jobs:
       - name: Test house interior entry and exit
         run: godot --headless --path . --script res://tests/house_interior_portal_test.gd
 
-      - name: Test video-reference bicycle, house, and red bridge world integration
-        run: godot --headless --path . --script res://tests/video_reference_world_flow_test.gd
+      - name: Test video-reference world flow (strict cleanup)
+        run: bash tools/run_godot_clean_test.sh res://tests/video_reference_world_flow_test.gd
 
-      - name: Test mobile joystick, player movement, and camera touch isolation
+      - name: Test original mobile control regression
         run: godot --headless --path . --script res://tests/mobile_controls_regression_test.gd
+
+      - name: Test joystick and camera in four directions at four viewport sizes
+        run: bash tools/run_godot_clean_test.sh res://tests/mobile_controls_direction_matrix_test.gd
 
       - name: Test first mission objective flow
         run: godot --headless --path . --script res://tests/mission_manager_test.gd
@@ -176,8 +179,8 @@ jobs:
       - name: Test last train escort mission 004
         run: godot --headless --path . --script res://tests/mission_004_runtime_test.gd
 
-      - name: Test original ambience audio assets
-        run: godot --headless --path . --script res://tests/nature_ambience_assets_test.gd
+      - name: Test original ambience audio assets (strict cleanup)
+        run: bash tools/run_godot_clean_test.sh res://tests/nature_ambience_assets_test.gd
 
       - name: Test Arabic voice emotion and acting directions
         run: godot --headless --path . --script res://tests/voice_performance_data_test.gd
@@ -203,19 +206,11 @@ jobs:
       - name: Test optional world side activities and wallet rewards
         run: godot --headless --path . --script res://tests/side_activity_director_test.gd
 
-      - name: Test Ghibli visual upgrade
-        run: godot --headless --path . --script res://tests/graphics_quality_pass_test.gd
+      - name: Test Ghibli visual upgrade (strict cleanup)
+        run: bash tools/run_godot_clean_test.sh res://tests/graphics_quality_pass_test.gd
 
       - name: Test reference composition, camera, and live HUD
         run: godot --headless --path . --script res://tests/reference_composition_hud_test.gd
 
-      - name: Run main scene headless runtime smoke test
-        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p build
-          godot --headless --path . --quit-after 180 2>&1 | tee build/main-scene-smoke.log
-          if grep -Eq "ERROR:|SCRIPT ERROR:" build/main-scene-smoke.log; then
-            echo "Main scene smoke test emitted runtime errors."
-            exit 1
-          fi
+      - name: Run main scene lifecycle smoke test (strict cleanup)
+        run: bash tools/run_godot_clean_test.sh res://tests/main_scene_cleanup_smoke_test.gd
