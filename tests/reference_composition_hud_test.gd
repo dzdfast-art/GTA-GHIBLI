@@ -216,6 +216,8 @@ func _run_test() -> void:
 	_cleanup()
 	await process_frame
 	await process_frame
+	await process_frame
+	await process_frame
 	print("PASS: reference composition, trailing camera, circular minimap, live HUD data, mobile buttons and jump; test world released.")
 	quit(0)
 
