@@ -48,7 +48,11 @@ func _run_test() -> void:
 		return
 
 	_cleanup()
-	print("PASS: live world contains the rideable bicycle, caretaker house portal, red bridge mesh, ravine backdrop, and walkable deck collision; test world released.")
+	await process_frame
+	await process_frame
+	await process_frame
+	await process_frame
+	print("PASS: live world contains the rideable bicycle, caretaker house portal, red bridge mesh, ravine backdrop, and walkable deck collision; test world and audio playback released.")
 	quit(0)
 
 
