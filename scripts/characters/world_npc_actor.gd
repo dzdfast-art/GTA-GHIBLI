@@ -136,6 +136,8 @@ func _build_model() -> void:
 	_legs.append(_mesh("LegLeft",_capsule(0.13,0.84),Vector3(-0.17,0.39,0),Color(0.16,0.20,0.27)))
 	_legs.append(_mesh("LegRight",_capsule(0.13,0.84),Vector3(0.17,0.39,0),Color(0.16,0.20,0.27)))
 	var tag := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	tag.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	tag.name = "NameTag"
 	tag.text = character_name_ar
 	tag.position.y = 2.48
