@@ -47,18 +47,34 @@ func _run_test() -> void:
 		_fail("The opening ambience theme changed unexpectedly during validation.")
 		return
 	_ambience.call("set_biome", "coast")
+	await process_frame
+	await process_frame
+	await process_frame
+	await process_frame
 	if str(_ambience.get("_field_recording_theme")) != "coast":
 		_fail("Coastal ambience was not selected for the coastal biome.")
 		return
 	_ambience.call("set_weather", "rain")
+	await process_frame
+	await process_frame
+	await process_frame
+	await process_frame
 	if str(_ambience.get("_field_recording_theme")) != "rain":
 		_fail("Rain ambience did not override the biome ambience.")
 		return
 	_ambience.call("set_weather", "storm")
+	await process_frame
+	await process_frame
+	await process_frame
+	await process_frame
 	if str(_ambience.get("_field_recording_theme")) != "storm":
 		_fail("Storm ambience was not selected.")
 		return
 	_ambience.call("set_weather", "clear")
+	await process_frame
+	await process_frame
+	await process_frame
+	await process_frame
 	if str(_ambience.get("_field_recording_theme")) != "coast":
 		_fail("Clearing the weather did not restore coastal ambience.")
 		return
