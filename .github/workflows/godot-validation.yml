@@ -59,6 +59,10 @@ jobs:
       - name: Validate OBJ material-library dependencies
         run: python tools/validate_obj_material_libraries.py
 
+      - name: Prepare pinned Arabic font and license
+        shell: bash
+        run: bash .github/scripts/prepare-arabic-font.sh
+
       - name: Import project resources (strict error gate)
         shell: bash
         run: |
@@ -69,6 +73,9 @@ jobs:
             echo "Godot resource import reported one or more errors."
             exit 1
           fi
+
+      - name: Verify Arabic font glyph coverage
+        run: godot --headless --path . --script res://tests/arabic_font_coverage_test.gd
 
       - name: Parse gameplay scripts
         shell: bash
