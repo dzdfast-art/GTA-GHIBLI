@@ -281,3 +281,8 @@ The run measured 39,889,538 bytes uncompressed (38.042 MiB, seven files) and a 1
 Repository-state correction: GitHub reports PR #35 as closed and merged, with merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`; it is not an open Draft. This record corrects earlier stale statements and does not attempt to alter PR history. Current `main` is `e302ff023955d6019fbdb7df68ecbeb56eee7c9b`.
 
 No new gameplay code was changed during this verification. The next engineering milestone remains collision-aware GPS endpoint projection and validated walkable connectors. The present 24 m nearest-node bound rejects distant endpoints but does not prove that the straight connector avoids buildings, cliffs, water or other obstacles. Full world, campaign, characters, persistence, vehicles, AI, combat, weather, audio, cross-browser coverage and the 4 GB genuine-content goal remain incomplete.
+
+
+## 2026-12-08 GPS routing correction
+
+The road planner must not collapse two endpoints that snap to the same graph node into a direct straight-line segment. It now retains the shared graph node as an intermediate waypoint and measures both endpoint-to-node legs. A regression case covers endpoints on opposite sides of the shared node. This is a graph-routing safeguard only: it does **not** establish collision-safe connectors or prove avoidance of buildings, water or terrain; those require world-physics validation and remain incomplete.
