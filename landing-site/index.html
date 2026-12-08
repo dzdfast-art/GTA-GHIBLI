@@ -180,7 +180,41 @@ a{color:inherit;text-decoration:none}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-</head>
+<style id="gta-ghibli-desktop-reference-compact">
+@media(min-width:851px){
+ .top{min-height:39px;padding:4px clamp(12px,2.2vw,30px)}
+ .brand{font-size:clamp(17px,1.5vw,22px)}
+ .nav button{font-size:clamp(9px,.82vw,11px);padding:6px 2px}
+ .lang{font-size:10px;padding:5px 10px}
+ .hero{height:clamp(190px,19vw,275px);min-height:0}
+ .hero-copy{padding-top:18px;padding-bottom:18px}
+ .hero h1{font-size:clamp(44px,5.5vw,76px);margin:8px 0}
+ .hero p{font-size:clamp(12px,1.2vw,15px);line-height:1.6}
+ .band{padding:6px;font-size:10px}
+ .container{padding-top:10px;padding-bottom:12px}
+ .grid{gap:8px}
+ .split-card{min-height:132px}
+ .split-card .cover{min-height:132px}
+ .panel-content{padding:10px}
+ .panel h2{font-size:clamp(14px,1.35vw,19px);margin-bottom:6px}
+ .desc{font-size:10.5px;line-height:1.5}
+ .ticks{font-size:10.5px;line-height:1.55}
+ .person img{height:clamp(68px,6.1vw,88px)}
+ .person b{font-size:8px;padding:4px 1px;min-height:23px}
+ .lower{gap:8px;margin-top:7px}
+ .lower .panel{min-height:88px}
+ .lower .panel img{min-height:88px}
+ .lower .panel .panel-content{padding:7px}
+ .regions{gap:4px}
+ .region{height:59px}
+ .region b{font-size:8px;padding:4px 1px}
+ .reference-footer{min-height:48px;padding:6px 2%;gap:12px}
+ .footer-social{gap:6px}
+ .footer-social button{width:23px;height:23px;font-size:13px}
+ .reference-footer strong{font-size:clamp(12px,1.25vw,17px)}
+ .footer-tag{padding:6px 10px;font-size:9px}
+}
+</style></head>
 <body>
 <header class="top">
 <button class="brand" type="button" data-view="home" aria-label="GTA GHIBLI — Home">♛ <span>GTA GHIBLI</span></button>
@@ -223,12 +257,12 @@ a{color:inherit;text-decoration:none}
 </div><p class="desc" style="margin-top:9px" data-i18n="charactersText">أبطال الحكاية وشخصيات ترافقك في رحلتك.</p></div>
 </article>
 <article class="panel split-card gameplay">
-<img class="cover" src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/gameplay-reference.webp" alt="Motorcycle gameplay">
+<img class="cover" src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/gameplay-reference.webp" alt="Motorcycle gameplay">
 <div class="panel-content"><h2 data-i18n="gameplayTitle">🎮 أسلوب اللعب</h2><ul class="ticks"><li data-i18n="gameplay1">حركة سلسة وواقعية</li><li data-i18n="gameplay2">عالم مفتوح وممتع</li><li data-i18n="gameplay3">مهام متنوعة ومثيرة</li><li data-i18n="gameplay4">تحكم مريح على الجوال</li></ul></div>
 </article>
 </div>
 <div class="lower">
-<article class="panel" id="home-updates"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/updates-reference.webp" alt="City at sunset"><div class="panel-content"><h2 data-i18n="updatesTitle">📣 آخر التحديثات</h2><p class="desc" data-i18n="updatesText">أهلاً بكم في GTA GHIBLI — مغامرة جديدة تتوسع مع كل تحديث.</p><button class="btn-secondary" style="margin-top:8px" type="button" data-view="updates" data-i18n="moreUpdates">عرض التحديثات</button></div></article>
+<article class="panel" id="home-updates"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/updates-reference.webp" alt="City at sunset"><div class="panel-content"><h2 data-i18n="updatesTitle">📣 آخر التحديثات</h2><p class="desc" data-i18n="updatesText">أهلاً بكم في GTA GHIBLI — مغامرة جديدة تتوسع مع كل تحديث.</p><button class="btn-secondary" style="margin-top:8px" type="button" data-view="updates" data-i18n="moreUpdates">عرض التحديثات</button></div></article>
 <article class="panel"><div class="panel-content"><h2 data-i18n="regionsTitle">📍 المناطق الرئيسية</h2><div class="regions">
 <button class="region" type="button" data-region="harbor" aria-pressed="false"><img src="https://gta-ghibli-world.vercel.app/assets/harbor-city.webp" alt="Harbor City"><b>Harbor City</b></button>
 <button class="region" type="button" data-region="sapphire" aria-pressed="false"><img src="https://gta-ghibli-world.vercel.app/assets/sapphire-coast.webp" alt="Sapphire Coast"><b>Sapphire Coast</b></button>
@@ -236,7 +270,7 @@ a{color:inherit;text-decoration:none}
 <button class="region" type="button" data-region="amber" aria-pressed="false"><img src="https://gta-ghibli-world.vercel.app/assets/amber-valley.webp" alt="Amber Valley"><b>Amber Valley</b></button>
 <button class="region" type="button" data-region="marsa" aria-pressed="false"><img src="https://gta-ghibli-world.vercel.app/assets/marsa-al-noor.webp" alt="Marsa Al-Noor"><b>Marsa Al-Noor</b></button>
 </div><div class="live-status" id="home-region-status" aria-live="polite" data-i18n="regionHint">اختر منطقة لعرض تفاصيلها.</div></div></article>
-<article class="panel"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/features-reference.webp" alt="Upcoming features"><div class="panel-content"><h2 data-i18n="featuresTitle">★ المميزات القادمة</h2><ul class="ticks"><li data-i18n="feature1">مزيد من المركبات</li><li data-i18n="feature2">مهمات أعمق</li><li data-i18n="feature3">تحسينات رسومية مذهلة</li></ul><button class="btn-secondary" style="margin-top:8px" type="button" data-view="features" data-i18n="allFeatures">كل المميزات</button></div></article>
+<article class="panel"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/features-reference.webp" alt="Upcoming features"><div class="panel-content"><h2 data-i18n="featuresTitle">★ المميزات القادمة</h2><ul class="ticks"><li data-i18n="feature1">مزيد من المركبات</li><li data-i18n="feature2">مهمات أعمق</li><li data-i18n="feature3">تحسينات رسومية مذهلة</li></ul><button class="btn-secondary" style="margin-top:8px" type="button" data-view="features" data-i18n="allFeatures">كل المميزات</button></div></article>
 </div>
 </div>
 </section>
@@ -245,7 +279,7 @@ a{color:inherit;text-decoration:none}
 <div class="container">
 <div class="page-heading"><div><div class="eyebrow" data-i18n="gameEyebrow">ABOUT THE GAME</div><h1 data-i18n="gamePageTitle">عن لعبة GTA GHIBLI</h1></div><p data-i18n="gameIntro">مغامرة عالم مفتوح بطابع بصري أصلي.</p></div>
 <div class="game-layout">
-<img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/gameplay-reference.webp" alt="Motorcycle gameplay">
+<img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/gameplay-reference.webp" alt="Motorcycle gameplay">
 <div class="info-box"><h2 data-i18n="gamePageHeading">استكشف، قد، واكتب قصتك</h2><p data-i18n="gamePageCopy">GTA GHIBLI مشروع مغامرات وعالم مفتوح يركز على استكشاف المناطق، الشخصيات، والقيادة. هذه الصفحة تعرض معلومات المشروع ولا تشغّل اللعبة داخل الموقع.</p><ul class="ticks"><li data-i18n="gameplay1">حركة سلسة وواقعية</li><li data-i18n="gameplay2">عالم مفتوح وممتع</li><li data-i18n="gameplay3">مهام متنوعة ومثيرة</li><li data-i18n="gameplay4">تحكم مريح على الجوال</li></ul><div class="view-actions"><button class="btn-primary" type="button" data-view="world" data-i18n="discoverWorld">اكتشف العالم</button><button class="btn-secondary" type="button" data-view="gallery" data-i18n="openGallery">افتح المعرض</button></div></div>
 </div>
 </div>
@@ -281,9 +315,9 @@ a{color:inherit;text-decoration:none}
 <div class="container">
 <div class="page-heading"><div><div class="eyebrow" data-i18n="featuresEyebrow">FEATURES</div><h1 data-i18n="featuresTitle">★ المميزات القادمة</h1></div><p data-i18n="featuresIntro">معلومات المميزات المعروضة هنا كما وردت في صفحة المشروع.</p></div>
 <div class="feature-list">
-<article class="feature-card"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/gameplay-reference.webp" alt="Driving gameplay"><div class="panel-content"><h2 data-i18n="feature1">مزيد من المركبات</h2><p class="desc" data-i18n="featureVehicleCopy">توسيع خيارات المركبات داخل عالم اللعبة.</p><span class="status-label" data-i18n="planned">مخطط / قادم</span></div></article>
+<article class="feature-card"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/gameplay-reference.webp" alt="Driving gameplay"><div class="panel-content"><h2 data-i18n="feature1">مزيد من المركبات</h2><p class="desc" data-i18n="featureVehicleCopy">توسيع خيارات المركبات داخل عالم اللعبة.</p><span class="status-label" data-i18n="planned">مخطط / قادم</span></div></article>
 <article class="feature-card"><img src="https://gta-ghibli-world.vercel.app/assets/world-scene.webp" alt="Open world"><div class="panel-content"><h2 data-i18n="feature2">مهمات أعمق</h2><p class="desc" data-i18n="featureMissionCopy">محتوى مهام إضافي ضمن خطة تطوير المشروع.</p><span class="status-label" data-i18n="planned">مخطط / قادم</span></div></article>
-<article class="feature-card"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/features-reference.webp" alt="City scene"><div class="panel-content"><h2 data-i18n="feature3">تحسينات رسومية مذهلة</h2><p class="desc" data-i18n="featureVisualCopy">تحسين جودة العرض والمشاهد البصرية.</p><span class="status-label" data-i18n="planned">مخطط / قادم</span></div></article>
+<article class="feature-card"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/features-reference.webp" alt="City scene"><div class="panel-content"><h2 data-i18n="feature3">تحسينات رسومية مذهلة</h2><p class="desc" data-i18n="featureVisualCopy">تحسين جودة العرض والمشاهد البصرية.</p><span class="status-label" data-i18n="planned">مخطط / قادم</span></div></article>
 </div>
 </div>
 </section>
@@ -294,8 +328,8 @@ a{color:inherit;text-decoration:none}
 <div class="gallery-grid">
 <button class="gallery-item" type="button" data-gallery-src="https://gta-ghibli-world.vercel.app/assets/hero.webp" data-gallery-caption="hero"><img src="https://gta-ghibli-world.vercel.app/assets/hero.webp" alt="GTA GHIBLI hero"><span data-i18n="galleryHero">مشهد الواجهة الرئيسية</span></button>
 <button class="gallery-item" type="button" data-gallery-src="https://gta-ghibli-world.vercel.app/assets/world-scene.webp" data-gallery-caption="world"><img src="https://gta-ghibli-world.vercel.app/assets/world-scene.webp" alt="World scene"><span data-i18n="galleryWorld">عالم اللعبة</span></button>
-<button class="gallery-item" type="button" data-gallery-src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/gameplay-reference.webp" data-gallery-caption="gameplay"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/gameplay-reference.webp" alt="Motorcycle gameplay"><span data-i18n="galleryGameplay">أسلوب اللعب</span></button>
-<button class="gallery-item" type="button" data-gallery-src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/updates-reference.webp" data-gallery-caption="updates"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/updates-reference.webp" alt="Updates scene"><span data-i18n="galleryUpdates">التحديثات</span></button>
+<button class="gallery-item" type="button" data-gallery-src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/gameplay-reference.webp" data-gallery-caption="gameplay"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/gameplay-reference.webp" alt="Motorcycle gameplay"><span data-i18n="galleryGameplay">أسلوب اللعب</span></button>
+<button class="gallery-item" type="button" data-gallery-src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/updates-reference.webp" data-gallery-caption="updates"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/updates-reference.webp" alt="Updates scene"><span data-i18n="galleryUpdates">التحديثات</span></button>
 <button class="gallery-item" type="button" data-gallery-src="https://gta-ghibli-world.vercel.app/assets/harbor-city.webp" data-gallery-caption="harbor"><img src="https://gta-ghibli-world.vercel.app/assets/harbor-city.webp" alt="Harbor City"><span>Harbor City</span></button>
 <button class="gallery-item" type="button" data-gallery-src="https://gta-ghibli-world.vercel.app/assets/sapphire-coast.webp" data-gallery-caption="sapphire"><img src="https://gta-ghibli-world.vercel.app/assets/sapphire-coast.webp" alt="Sapphire Coast"><span>Sapphire Coast</span></button>
 <button class="gallery-item" type="button" data-gallery-src="https://gta-ghibli-world.vercel.app/assets/pine-highlands.webp" data-gallery-caption="pine"><img src="https://gta-ghibli-world.vercel.app/assets/pine-highlands.webp" alt="Pine Highlands"><span>Pine Highlands</span></button>
@@ -312,7 +346,7 @@ a{color:inherit;text-decoration:none}
 <section class="view" id="view-updates" data-view-panel="updates" hidden>
 <div class="container">
 <div class="page-heading"><div><div class="eyebrow" data-i18n="updatesEyebrow">PROJECT UPDATES</div><h1 data-i18n="updatesTitle">📣 آخر التحديثات</h1></div><p data-i18n="updatesIntro">هذه الصفحة تعرض حالة المعلومات المنشورة على الموقع.</p></div>
-<article class="update-card"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/fix/landing-site-mobile-nav-language-20261208/landing-site/assets/updates-reference.webp" alt="GTA GHIBLI updates"><div class="panel-content"><h2 data-i18n="updatesCardTitle">GTA GHIBLI — صفحة المشروع</h2><p class="desc" data-i18n="updatesLong">أهلاً بكم في GTA GHIBLI. هذه مساحة لعرض أخبار المشروع عند نشر تحديثات مؤكدة. لا توجد مواعيد إطلاق أو إصدارات جديدة مؤكدة معروضة حالياً.</p><span class="status-label" data-i18n="updatesStatus">لا يوجد إعلان إصدار جديد هنا</span></div></article>
+<article class="update-card"><img src="https://raw.githubusercontent.com/dzdfast-art/GTA-GHIBLI/cea88c3e0cd402a0bdde35ddb331ab4d098a62d9/landing-site/assets/updates-reference.webp" alt="GTA GHIBLI updates"><div class="panel-content"><h2 data-i18n="updatesCardTitle">GTA GHIBLI — صفحة المشروع</h2><p class="desc" data-i18n="updatesLong">أهلاً بكم في GTA GHIBLI. هذه مساحة لعرض أخبار المشروع عند نشر تحديثات مؤكدة. لا توجد مواعيد إطلاق أو إصدارات جديدة مؤكدة معروضة حالياً.</p><span class="status-label" data-i18n="updatesStatus">لا يوجد إعلان إصدار جديد هنا</span></div></article>
 </div>
 </section>
 </main>
