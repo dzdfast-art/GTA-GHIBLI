@@ -14,10 +14,16 @@ LICENSE_BLOB_SHA="14c589f6384505ede3f8e52627d397513af3662d"
 
 mkdir -p "$FONT_DIR"
 
-curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
-  --connect-timeout 20 --max-time 180 "$FONT_URL" --output "$FONT_PATH"
-curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
-  --connect-timeout 20 --max-time 60 "$LICENSE_URL" --output "$LICENSE_PATH"
+# Keep local checkouts self-contained after the first preparation.
+# On CI, the assets are fetched only when the repository does not already contain them.
+if [[ ! -s "$FONT_PATH" ]]; then
+  curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
+    --connect-timeout 20 --max-time 180 "$FONT_URL" --output "$FONT_PATH"
+fi
+if [[ ! -s "$LICENSE_PATH" ]]; then
+  curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
+    --connect-timeout 20 --max-time 60 "$LICENSE_URL" --output "$LICENSE_PATH"
+fi
 
 actual_font_sha="$(git -C "$ROOT" hash-object "$FONT_PATH")"
 actual_license_sha="$(git -C "$ROOT" hash-object "$LICENSE_PATH")"
