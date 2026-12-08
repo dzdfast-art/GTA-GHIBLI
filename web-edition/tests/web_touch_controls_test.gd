@@ -29,13 +29,16 @@ func _run_web_touch_controls_test() -> void:
 		return
 
 	var joystick_directions := [
-		{"name": "up", "delta": Vector2(0.0, -55.0), "action": &"move_forward"},
-		{"name": "down", "delta": Vector2(0.0, 55.0), "action": &"move_back"},
-		{"name": "left", "delta": Vector2(-55.0, 0.0), "action": &"move_left"},
-		{"name": "right", "delta": Vector2(55.0, 0.0), "action": &"move_right"}
+		{"name": "up", "delta": Vector2(0.0, -55.0), "action": &"move_forward", "axis": "z", "sign": -1.0},
+		{"name": "down", "delta": Vector2(0.0, 55.0), "action": &"move_back", "axis": "z", "sign": 1.0},
+		{"name": "left", "delta": Vector2(-55.0, 0.0), "action": &"move_left", "axis": "x", "sign": -1.0},
+		{"name": "right", "delta": Vector2(55.0, 0.0), "action": &"move_right", "axis": "x", "sign": 1.0}
 	]
 	var touch_index := 40
 	for direction in joystick_directions:
+		# Isolate direction assertions from residual velocity left by the previous
+		# direction so the test measures input response, not braking/coasting.
+		player.velocity = Vector3.ZERO
 		var start_position: Vector3 = player.global_position
 		var touch := InputEventScreenTouch.new()
 		touch.index = touch_index
@@ -55,8 +58,13 @@ func _run_web_touch_controls_test() -> void:
 			return
 		for _frame in range(24):
 			await physics_frame
-		if player.global_position.distance_to(start_position) < 0.2:
-			await _fail_and_quit(game, "Web joystick " + direction.name + " did not move the player.")
+		var displacement := player.global_position - start_position
+		var directional_displacement := displacement.x if direction.axis == "x" else displacement.z
+		if directional_displacement * float(direction.sign) < 0.2:
+			await _fail_and_quit(
+				game,
+				"Web joystick " + direction.name + " did not move the player in the expected direction. Displacement: " + str(displacement)
+			)
 			return
 
 		var release := InputEventScreenTouch.new()
@@ -67,6 +75,7 @@ func _run_web_touch_controls_test() -> void:
 		if Input.is_action_pressed(action):
 			await _fail_and_quit(game, "Web joystick " + direction.name + " remained active after touch release.")
 			return
+		player.velocity = Vector3.ZERO
 		await physics_frame
 		touch_index += 1
 
