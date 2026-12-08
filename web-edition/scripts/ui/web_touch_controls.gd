@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name WebTouchControls
 
-const JOYSTICK_RADIUS := 66.0
+const JOYSTICK_RADIUS := 66
 const JOYSTICK_DEADZONE := 0.12
 const JOYSTICK_CENTER_X := 110.0
 const JOYSTICK_BOTTOM_OFFSET := 110.0
