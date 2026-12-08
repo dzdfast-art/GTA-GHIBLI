@@ -274,6 +274,7 @@ func _sync_field_recording(force: bool = false) -> void:
 	_field_recording_theme = wanted
 	_field_recording_segment = 0
 	_field_recording_player.stop()
+	_field_recording_player.stream = null
 	_play_field_recording_segment()
 
 func _play_field_recording_segment() -> void:
