@@ -30,7 +30,7 @@ on:
       - "export_presets.cfg"
       - ".github/workflows/android-debug-apk.yml"
   push:
-    branches: [main]
+    branches: [main, fix/pr1-runtime-resource-obj-surfaces]
     paths:
       - "**.gd"
       - "**.tscn"

@@ -234,3 +234,17 @@ func _on_field_recording_finished() -> void:
 		return
 	_field_recording_segment = (_field_recording_segment + 1) % tracks.size()
 	_play_field_recording_segment()
+
+
+func _exit_tree() -> void:
+	# Stop playback and release both stream references before Godot tears down
+	# the audio nodes. This keeps headless tests and scene reloads leak-free.
+	if is_instance_valid(_field_recording_player):
+		_field_recording_player.stop()
+		_field_recording_player.stream = null
+	if is_instance_valid(_player):
+		_player.stop()
+		_player.stream = null
+	_playback = null
+	_field_recording_player = null
+	_player = null

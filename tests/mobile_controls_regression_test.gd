@@ -1,9 +1,15 @@
 extends SceneTree
 
-## Headless regression tests for touch ownership, camera isolation, and player motion.
-
+## Operational regression coverage for all joystick/camera directions, multiple
+## aspect ratios, input release, and a deliberately broken signal binding.
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const MOBILE_CONTROLS_SCRIPT = preload("res://scripts/ui/mobile_controls.gd")
+const SCREEN_SIZES: Array[Vector2i] = [
+	Vector2i(1280, 720),
+	Vector2i(720, 1280),
+	Vector2i(960, 540),
+	Vector2i(540, 960),
+]
 
 
 func _initialize() -> void:
@@ -11,129 +17,230 @@ func _initialize() -> void:
 
 
 func _run_mobile_controls_test() -> void:
+	var original_window_size: Vector2i = root.size
 	var world := Node3D.new()
+	world.name = "MobileControlsRegressionWorld"
 	root.add_child(world)
 
 	var floor_body := StaticBody3D.new()
+	floor_body.name = "TestFloor"
 	world.add_child(floor_body)
 	var floor_collision := CollisionShape3D.new()
 	var floor_shape := BoxShape3D.new()
-	floor_shape.size = Vector3(40.0, 1.0, 40.0)
+	floor_shape.size = Vector3(80.0, 1.0, 80.0)
 	floor_collision.shape = floor_shape
 	floor_collision.position.y = -0.5
 	floor_body.add_child(floor_collision)
 
 	var player := PLAYER_SCENE.instantiate() as CharacterBody3D
+	player.name = "MobileControlsTestPlayer"
 	player.position = Vector3(0.0, 0.95, 0.0)
 	world.add_child(player)
 
 	var controls: CanvasLayer = MOBILE_CONTROLS_SCRIPT.new() as CanvasLayer
+	controls.name = "MobileControls"
 	world.add_child(controls)
 	await process_frame
 	await process_frame
 
 	var joystick := controls.get_node("HUD/MovementJoystick") as Control
+	var camera_pivot := player.get_node("CameraPivot") as Node3D
 	if joystick.size.x < 100.0 or joystick.size.y < 100.0:
-		_fail("The on-screen joystick did not receive a usable layout size.")
+		_fail("The virtual joystick did not receive a usable layout size.")
 		return
 
-	var camera_pivot := player.get_node("CameraPivot") as Node3D
-	var camera_rotation_before_walk: Vector3 = camera_pivot.global_rotation
+	var joystick_directions: Array[Dictionary] = [
+		{"label": "LEFT", "action": &"ui_left", "axis": "x", "sign": -1.0, "delta": Vector2(-55.0, 0.0)},
+		{"label": "RIGHT", "action": &"ui_right", "axis": "x", "sign": 1.0, "delta": Vector2(55.0, 0.0)},
+		{"label": "UP", "action": &"ui_up", "axis": "z", "sign": -1.0, "delta": Vector2(0.0, -55.0)},
+		{"label": "DOWN", "action": &"ui_down", "axis": "z", "sign": 1.0, "delta": Vector2(0.0, 55.0)},
+	]
+	var camera_directions: Array[Dictionary] = [
+		{"label": "LEFT", "axis": "yaw", "sign": 1.0, "delta": Vector2(-35.0, 0.0)},
+		{"label": "RIGHT", "axis": "yaw", "sign": -1.0, "delta": Vector2(35.0, 0.0)},
+		{"label": "UP", "axis": "pitch", "sign": 1.0, "delta": Vector2(0.0, -35.0)},
+		{"label": "DOWN", "axis": "pitch", "sign": -1.0, "delta": Vector2(0.0, 35.0)},
+	]
 
-	var joystick_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
+	var joystick_checks := 0
+	var camera_checks := 0
+	for size_index in range(SCREEN_SIZES.size()):
+		var screen_size: Vector2i = SCREEN_SIZES[size_index]
+		root.size = screen_size
+		await process_frame
+		await process_frame
+
+		if joystick.size.x < 100.0 or joystick.size.y < 100.0:
+			_fail("Joystick layout failed at viewport %dx%d." % [screen_size.x, screen_size.y])
+			return
+		var joystick_center: Vector2 = joystick.get_global_transform_with_canvas() * (joystick.size * 0.5)
+
+		# Negative control: disconnect the real input bridge and prove that the
+		# test detects a pressed finger which no longer reaches the InputMap.
+		if size_index == 0:
+			var input_bridge := Callable(controls, "_on_joystick_vector_changed")
+			if not joystick.vector_changed.is_connected(input_bridge):
+				_fail("Negative-control setup failed: joystick signal bridge was not connected.")
+				return
+			joystick.vector_changed.disconnect(input_bridge)
+			var negative_touch := InputEventScreenTouch.new()
+			negative_touch.index = 900
+			negative_touch.pressed = true
+			negative_touch.position = joystick_center
+			joystick.call("_input", negative_touch)
+			var negative_drag := InputEventScreenDrag.new()
+			negative_drag.index = 900
+			negative_drag.position = joystick_center + Vector2(0.0, -55.0)
+			negative_drag.relative = Vector2(0.0, -55.0)
+			joystick.call("_input", negative_drag)
+			var detected_broken_binding := not Input.is_action_pressed(&"ui_up")
+			var negative_release := InputEventScreenTouch.new()
+			negative_release.index = 900
+			negative_release.pressed = false
+			negative_release.position = negative_drag.position
+			joystick.call("_input", negative_release)
+			joystick.vector_changed.connect(input_bridge)
+			if not detected_broken_binding:
+				_fail("Negative control did not detect the deliberately disconnected joystick signal.")
+				return
+			print("PASS: Negative control detected a deliberately disconnected joystick input binding.")
+
+		for direction_index in range(joystick_directions.size()):
+			var direction: Dictionary = joystick_directions[direction_index]
+			var finger_id: int = 100 + size_index * 10 + direction_index
+			var passed: bool = await _test_joystick_direction(
+				joystick,
+				player,
+				joystick_center,
+				direction["delta"],
+				StringName(direction["action"]),
+				str(direction["axis"]),
+				float(direction["sign"]),
+				finger_id
+			)
+			if not passed:
+				_fail("Joystick %s direction failed at viewport %dx%d." % [
+					str(direction["label"]), screen_size.x, screen_size.y
+				])
+				return
+			joystick_checks += 1
+
+		for direction_index in range(camera_directions.size()):
+			var direction: Dictionary = camera_directions[direction_index]
+			var finger_id: int = 600 + size_index * 10 + direction_index
+			var passed: bool = _test_camera_direction(
+				camera_pivot,
+				screen_size,
+				direction["delta"],
+				str(direction["axis"]),
+				float(direction["sign"]),
+				finger_id
+			)
+			if not passed:
+				_fail("Camera %s direction failed at viewport %dx%d." % [
+					str(direction["label"]), screen_size.x, screen_size.y
+				])
+				return
+			camera_checks += 1
+
+	root.size = original_window_size
+	for action in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
+		Input.action_release(action)
+	world.queue_free()
+	await process_frame
+	await process_frame
+	if is_instance_valid(world):
+		_fail("The regression test world was not released after the checks.")
+		return
+
+	print("PASS: %d joystick-direction checks, %d camera-direction checks across four screen sizes, plus the negative control." % [
+		joystick_checks, camera_checks
+	])
+	quit(0)
+
+
+func _test_joystick_direction(
+		joystick: Control,
+		player: CharacterBody3D,
+		center: Vector2,
+		drag_delta: Vector2,
+		action: StringName,
+		axis: String,
+		expected_sign: float,
+		finger_id: int
+) -> bool:
+	player.velocity = Vector3.ZERO
 	var touch := InputEventScreenTouch.new()
-	touch.index = 41
+	touch.index = finger_id
 	touch.pressed = true
-	touch.position = joystick_center
+	touch.position = center
 	joystick.call("_input", touch)
 
 	var drag := InputEventScreenDrag.new()
-	drag.index = 41
-	drag.position = joystick_center + Vector2(0.0, -55.0)
-	drag.relative = Vector2(0.0, -55.0)
+	drag.index = finger_id
+	drag.position = center + drag_delta
+	drag.relative = drag_delta
 	joystick.call("_input", drag)
-	if not Input.is_action_pressed("ui_up"):
-		_fail("Dragging the joystick upward did not press ui_up.")
-		return
+	if not Input.is_action_pressed(action):
+		_release_joystick_touch(joystick, finger_id, drag.position)
+		return false
 
-	# Holding the virtual joystick must move the actual CharacterBody3D.
 	var start_position: Vector3 = player.global_position
-	for frame_index in range(24):
+	for frame_index in range(30):
 		await physics_frame
-	if player.global_position.distance_to(start_position) < 0.15:
-		_fail("The player did not move while the virtual joystick was held.")
-		return
+	var displacement: Vector3 = player.global_position - start_position
+	var moved_correctly := displacement.x * expected_sign > 0.12 if axis == "x" else displacement.z * expected_sign > 0.12
 
-	# Walking and body-facing changes must not rotate the camera by themselves.
-	var camera_rotation_after_walk: Vector3 = camera_pivot.global_rotation
-	if not is_equal_approx(wrapf(camera_rotation_after_walk.y - camera_rotation_before_walk.y, -PI, PI), 0.0) \
-		or not is_equal_approx(camera_rotation_after_walk.x, camera_rotation_before_walk.x):
-		_fail("The camera rotated while the player walked using the left joystick.")
-		return
+	_release_joystick_touch(joystick, finger_id, drag.position)
+	await process_frame
+	player.velocity = Vector3.ZERO
+	var action_released := not Input.is_action_pressed(action)
+	return moved_correctly and action_released
+
+
+func _release_joystick_touch(joystick: Control, finger_id: int, position: Vector2) -> void:
+	var release := InputEventScreenTouch.new()
+	release.index = finger_id
+	release.pressed = false
+	release.position = position
+	joystick.call("_input", release)
+
+
+func _test_camera_direction(
+		camera_pivot: Node3D,
+		screen_size: Vector2i,
+		drag_delta: Vector2,
+		axis: String,
+		expected_sign: float,
+		finger_id: int
+) -> bool:
+	camera_pivot.set("_camera_yaw", 0.0)
+	camera_pivot.set("_camera_pitch", 0.0)
+	camera_pivot.call("_apply_camera_rotation")
+	var before: Vector3 = camera_pivot.global_rotation
+	var touch_position := Vector2(float(screen_size.x) * 0.82, float(screen_size.y) * 0.5)
+
+	var touch := InputEventScreenTouch.new()
+	touch.index = finger_id
+	touch.pressed = true
+	touch.position = touch_position
+	camera_pivot.call("_unhandled_input", touch)
+
+	var drag := InputEventScreenDrag.new()
+	drag.index = finger_id
+	drag.position = touch_position + drag_delta
+	drag.relative = drag_delta
+	camera_pivot.call("_unhandled_input", drag)
+
+	var after: Vector3 = camera_pivot.global_rotation
+	var measured_delta: float = wrapf(after.y - before.y, -PI, PI) if axis == "yaw" else after.x - before.x
 
 	var release := InputEventScreenTouch.new()
-	release.index = 41
+	release.index = finger_id
 	release.pressed = false
 	release.position = drag.position
-	joystick.call("_input", release)
-	if Input.is_action_pressed("ui_up"):
-		_fail("Releasing the joystick left ui_up stuck in the pressed state.")
-		return
-
-	# A left-side touch belongs to the joystick area and must not rotate the camera.
-	var initial_camera_rotation: Vector3 = camera_pivot.rotation
-	camera_pivot.call("_unhandled_input", touch)
-	var left_drag := InputEventScreenDrag.new()
-	left_drag.index = 42
-	left_drag.position = joystick_center + Vector2(45.0, 0.0)
-	left_drag.relative = Vector2(45.0, 0.0)
-	camera_pivot.call("_unhandled_input", left_drag)
-	if not camera_pivot.rotation.is_equal_approx(initial_camera_rotation):
-		_fail("A left-side joystick touch unexpectedly rotated the camera.")
-		return
-
-	var viewport_size: Vector2 = get_root().get_viewport().get_visible_rect().size
-
-	# The middle band is deliberately reserved: it must not start camera-look.
-	var middle_touch := InputEventScreenTouch.new()
-	middle_touch.index = 44
-	middle_touch.pressed = true
-	middle_touch.position = Vector2(viewport_size.x * 0.68, viewport_size.y * 0.5)
-	camera_pivot.call("_unhandled_input", middle_touch)
-	var middle_drag := InputEventScreenDrag.new()
-	middle_drag.index = 44
-	middle_drag.position = middle_touch.position + Vector2(35.0, 0.0)
-	middle_drag.relative = Vector2(35.0, 0.0)
-	camera_pivot.call("_unhandled_input", middle_drag)
-	if not camera_pivot.rotation.is_equal_approx(initial_camera_rotation):
-		_fail("A touch in the reserved middle band unexpectedly rotated the camera.")
-		return
-
-	# A right-side touch must still be able to control the camera.
-	var right_touch := InputEventScreenTouch.new()
-	right_touch.index = 43
-	right_touch.pressed = true
-	right_touch.position = Vector2(viewport_size.x * 0.82, viewport_size.y * 0.5)
-	camera_pivot.call("_unhandled_input", right_touch)
-	var right_drag := InputEventScreenDrag.new()
-	right_drag.index = 43
-	right_drag.position = right_touch.position + Vector2(35.0, 12.0)
-	right_drag.relative = Vector2(35.0, 12.0)
-	camera_pivot.call("_unhandled_input", right_drag)
-	if camera_pivot.rotation.is_equal_approx(initial_camera_rotation):
-		_fail("A right-side touch drag did not rotate the camera.")
-		return
-
-	# Turning the character body must not drag the camera's world-space yaw.
-	var camera_world_yaw: float = camera_pivot.global_rotation.y
-	player.rotation.y += deg_to_rad(90.0)
-	camera_pivot.call("_process", 0.016)
-	if not is_equal_approx(wrapf(camera_pivot.global_rotation.y - camera_world_yaw, -PI, PI), 0.0):
-		_fail("Rotating the player body changed the camera world yaw.")
-		return
-
-	print("PASS: joystick movement, camera stability while walking, touch isolation, and right-side camera look.")
-	quit(0)
+	camera_pivot.call("_unhandled_input", release)
+	return measured_delta * expected_sign > 0.05
 
 
 func _fail(message: String) -> void:

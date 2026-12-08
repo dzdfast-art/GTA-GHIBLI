@@ -2,7 +2,7 @@ name: Godot validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/pr1-runtime-resource-obj-surfaces]
   pull_request:
   workflow_dispatch:
 
@@ -37,8 +37,18 @@ jobs:
       - name: Audit Android privacy permissions
         run: python tools/privacy_audit.py
 
-      - name: Import project resources
-        run: godot --headless --editor --path . --quit
+      - name: Validate OBJ surface budgets
+        run: python tools/validate_obj_surface_limits.py
+
+      - name: Import project resources and reject surface-limit errors
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path . --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -q "MAX_MESH_SURFACES" /tmp/godot-import.log; then
+            echo "OBJ import exceeded Godot's mesh surface limit."
+            exit 1
+          fi
 
       - name: Parse gameplay scripts
         shell: bash
@@ -121,8 +131,15 @@ jobs:
       - name: Test last train escort mission 004
         run: godot --headless --path . --script res://tests/mission_004_runtime_test.gd
 
-      - name: Test original ambience audio assets
-        run: godot --headless --path . --script res://tests/nature_ambience_assets_test.gd
+      - name: Test original ambience assets and enforce audio cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --verbose --path . --script res://tests/nature_ambience_assets_test.gd 2>&1 | tee /tmp/nature-ambience-test.log
+          if grep -Eq 'ObjectDB instances were leaked|resources still in use at exit' /tmp/nature-ambience-test.log; then
+            echo "Audio ambience test left ObjectDB instances or resources alive."
+            exit 1
+          fi
 
       - name: Test global weather transitions
         run: godot --headless --path . --script res://tests/world_weather_test.gd
@@ -139,5 +156,12 @@ jobs:
       - name: Test optional world side activities and wallet rewards
         run: godot --headless --path . --script res://tests/side_activity_director_test.gd
 
-      - name: Run main scene smoke test
-        run: godot --headless --path . --quit-after 180
+      - name: Run main scene lifecycle test and enforce clean shutdown
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --verbose --path . --script res://tests/main_scene_lifecycle_test.gd 2>&1 | tee /tmp/main-scene-lifecycle-test.log
+          if grep -Eq 'ObjectDB instances were leaked|resources still in use at exit' /tmp/main-scene-lifecycle-test.log; then
+            echo "Main scene lifecycle test left ObjectDB instances or resources alive."
+            exit 1
+          fi
