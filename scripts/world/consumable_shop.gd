@@ -86,6 +86,8 @@ func _build_stall() -> void:
 	awning.material_override = cloth
 	add_child(awning)
 	var sign := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	sign.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	sign.name = "ShopSign"
 	sign.text = "متجر القرية"
 	sign.position = Vector3(0.0, 2.05, 0.0)
