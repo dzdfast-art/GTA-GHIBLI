@@ -17,6 +17,7 @@ var _orbiting: bool = false
 var _current_target: Node3D
 var _driven_vehicle: Node3D
 var _camera_sensitivity: float = 0.0045
+var _camera_yaw: float = 0.0
 var _last_browser_position := Vector3(INF, INF, INF)
 
 
@@ -78,6 +79,8 @@ func _physics_process(delta: float) -> void:
 	if move_direction.length_squared() > 0.002:
 		var target_angle := atan2(-move_direction.x, -move_direction.z)
 		rotation.y = lerp_angle(rotation.y, target_angle, clampf(13.0 * delta, 0.0, 1.0))
+		# Keep the camera's world yaw independent from the character's facing yaw.
+		_camera_pivot.rotation.y = wrapf(_camera_yaw - global_rotation.y, -PI, PI)
 	move_and_slide()
 	_publish_browser_position()
 
@@ -107,7 +110,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func apply_camera_look(relative: Vector2) -> void:
 	if not is_instance_valid(_camera_pivot):
 		return
-	_camera_pivot.rotate_y(-relative.x * _camera_sensitivity)
+	_camera_yaw = wrapf(_camera_yaw - relative.x * _camera_sensitivity, -PI, PI)
+	_camera_pivot.rotation.y = wrapf(_camera_yaw - global_rotation.y, -PI, PI)
 	_camera_pivot.rotation.x = clampf(
 		_camera_pivot.rotation.x - relative.y * _camera_sensitivity,
 		-0.72,
@@ -121,7 +125,7 @@ func _publish_browser_camera() -> void:
 		return
 	JavaScriptBridge.eval(
 		"window.__GTA_GHIBLI_AUDIT = window.__GTA_GHIBLI_AUDIT || {};"
-		+ "window.__GTA_GHIBLI_AUDIT.cameraYaw = " + str(_camera_pivot.rotation.y) + ";"
+		+ "window.__GTA_GHIBLI_AUDIT.cameraYaw = " + str(_camera_pivot.global_rotation.y) + ";"
 		+ "window.__GTA_GHIBLI_AUDIT.cameraPitch = " + str(_camera_pivot.rotation.x) + ";"
 	)
 
@@ -254,6 +258,7 @@ func _create_camera() -> void:
 	_spring_arm.margin = 0.25
 	_spring_arm.collision_mask = 1
 	_camera_pivot.add_child(_spring_arm)
+	_camera_yaw = global_rotation.y + _camera_pivot.rotation.y
 
 	var camera := Camera3D.new()
 	camera.current = true
