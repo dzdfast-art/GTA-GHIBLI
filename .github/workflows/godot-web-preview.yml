@@ -317,7 +317,9 @@ jobs:
             metadata="$(curl --silent --show-error --location --connect-timeout 10 --max-time 30 \
               --output "$response_file" --write-out '%{http_code}|%{url_effective}' "$PAGES_URL" || true)"
             status="${metadata%%|*}"
+            status="${status:-000}"
             effective_url="${metadata#*|}"
+            effective_url="${effective_url:-$PAGES_URL}"
             if [[ "$status" == "200" ]]; then
               break
             fi
@@ -361,7 +363,8 @@ jobs:
                   elif not self.in_hidden:
                       self.visible.append(text)
 
-          html = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          with open(sys.argv[1], encoding="utf-8", errors="replace") as source:
+              html = source.read()
           page = PageSummary()
           page.feed(html)
           title = " ".join(page.title).strip()
