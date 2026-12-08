@@ -15,7 +15,7 @@ func _initialize() -> void:
 
 func _run_mobile_controls_test() -> void:
 	if OS.get_cmdline_user_args().has("--negative-control"):
-		_fail("NEGATIVE CONTROL: intentional failure used to prove the test gate detects a failing test.")
+		await _fail("NEGATIVE CONTROL: intentional failure used to prove the test gate detects a failing test.")
 		return
 
 	_world = Node3D.new()
@@ -41,7 +41,7 @@ func _run_mobile_controls_test() -> void:
 
 	var joystick := controls.get_node("HUD/MovementJoystick") as Control
 	if joystick.size.x < 100.0 or joystick.size.y < 100.0:
-		_fail("The on-screen joystick did not receive a usable layout size.")
+		await _fail("The on-screen joystick did not receive a usable layout size.")
 		return
 
 	var camera_pivot := player.get_node("CameraPivot") as Node3D
@@ -72,14 +72,14 @@ func _run_mobile_controls_test() -> void:
 
 		var action: StringName = direction.action
 		if not Input.is_action_pressed(action):
-			_fail("Joystick " + direction.name + " did not activate " + String(action) + ".")
+			await _fail("Joystick " + direction.name + " did not activate " + String(action) + ".")
 			return
 
 		var start_position: Vector3 = player.global_position
 		for frame_index in range(24):
 			await physics_frame
 		if player.global_position.distance_to(start_position) < 0.15:
-			_fail("Player did not move while joystick direction " + direction.name + " was held.")
+			await _fail("Player did not move while joystick direction " + direction.name + " was held.")
 			return
 
 		var release := InputEventScreenTouch.new()
@@ -88,7 +88,7 @@ func _run_mobile_controls_test() -> void:
 		release.position = drag.position
 		joystick.call("_input", release)
 		if Input.is_action_pressed(action):
-			_fail("Joystick " + direction.name + " left " + String(action) + " stuck after release.")
+			await _fail("Joystick " + direction.name + " left " + String(action) + " stuck after release.")
 			return
 		touch_index += 1
 
@@ -97,7 +97,7 @@ func _run_mobile_controls_test() -> void:
 	player.rotation.y += deg_to_rad(90.0)
 	camera_pivot.call("_process", 0.016)
 	if not is_equal_approx(wrapf(camera_pivot.global_rotation.y - camera_rotation_before_body_turn.y, -PI, PI), 0.0):
-		_fail("Rotating the player body changed the camera world yaw.")
+		await _fail("Rotating the player body changed the camera world yaw.")
 		return
 
 	# Left-side and reserved-middle touches must not claim camera look.
@@ -113,7 +113,7 @@ func _run_mobile_controls_test() -> void:
 	left_drag.relative = Vector2(35.0, 0.0)
 	camera_pivot.call("_unhandled_input", left_drag)
 	if not camera_pivot.rotation.is_equal_approx(initial_camera_rotation):
-		_fail("A left-side touch unexpectedly rotated the camera.")
+		await _fail("A left-side touch unexpectedly rotated the camera.")
 		return
 
 	var middle_touch := InputEventScreenTouch.new()
@@ -127,7 +127,7 @@ func _run_mobile_controls_test() -> void:
 	middle_drag.relative = Vector2(35.0, 0.0)
 	camera_pivot.call("_unhandled_input", middle_drag)
 	if not camera_pivot.rotation.is_equal_approx(initial_camera_rotation):
-		_fail("A touch in the reserved middle band unexpectedly rotated the camera.")
+		await _fail("A touch in the reserved middle band unexpectedly rotated the camera.")
 		return
 
 	# All four camera-look directions must independently change the intended axis.
@@ -153,7 +153,7 @@ func _run_mobile_controls_test() -> void:
 		camera_pivot.call("_unhandled_input", right_drag)
 		var changed := not is_equal_approx(camera_pivot.rotation.y, before.y) if direction.axis == 1 else not is_equal_approx(camera_pivot.rotation.x, before.x)
 		if not changed:
-			_fail("Camera look " + direction.name + " did not change its expected rotation axis.")
+			await _fail("Camera look " + direction.name + " did not change its expected rotation axis.")
 			return
 
 		var camera_release := InputEventScreenTouch.new()
@@ -164,7 +164,6 @@ func _run_mobile_controls_test() -> void:
 		camera_touch_index += 1
 
 	# Explicitly release every virtual action and free the entire fixture tree.
-	controls.call("_exit_tree")
 	_world.free()
 	_world = null
 	await process_frame
