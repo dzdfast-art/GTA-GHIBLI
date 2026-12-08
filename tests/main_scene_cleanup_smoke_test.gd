@@ -35,6 +35,8 @@ func _run_test() -> void:
 	_main = null
 	await process_frame
 	await process_frame
+	await process_frame
+	await process_frame
 	print("PASS: main scene runtime nodes created and the complete world/audio tree exited cleanly.")
 	quit(0)
 
