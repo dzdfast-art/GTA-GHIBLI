@@ -1,4 +1,4 @@
-name: GTA GHIBLI Fresh Web Edition CI
+name: GTA GHIBLI Fresh Web Edition CI (no public build artifact)
 
 on:
   workflow_dispatch:
@@ -29,12 +29,12 @@ concurrency:
 
 jobs:
   validate-and-export:
-    name: Godot 4.7 Web export and Chromium validation
+    name: Godot 4.7 Web export and Chromium validation (runner only)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Check out standalone Web project
-        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
           lfs: false
@@ -57,18 +57,18 @@ jobs:
           python3 -m py_compile web-edition/tools/research_helper.py
           python3 -m unittest discover -s web-edition/tests -p 'test_*.py' -v
 
-      - name: Import the new standalone Godot project
+      - name: Import the standalone Godot project
         run: godot --headless --editor --path web-edition --quit
 
       - name: Run gameplay foundation regression test
         run: godot --headless --path web-edition --script res://tests/web_foundation_test.gd
 
-      - name: Export WebAssembly game
+      - name: Export WebAssembly game to the ephemeral runner
         run: |
           mkdir -p web-edition/build/web
           godot --headless --path web-edition --export-release "Web" build/web/index.html
 
-      - name: Verify Web export files
+      - name: Verify temporary Web export files
         shell: bash
         run: |
           set -euo pipefail
@@ -79,7 +79,7 @@ jobs:
           test -n "$wasm_file"
           test -n "$pck_file"
           test -n "$js_file"
-          echo "HTML, JavaScript, WebAssembly and PCK are present."
+          echo "Temporary Web export contains HTML, JavaScript, WebAssembly and PCK."
 
       - name: Install pinned Chromium
         run: |
@@ -87,47 +87,7 @@ jobs:
           npm install --prefix /tmp/gta-ghibli-playwright playwright@1.55.0
           /tmp/gta-ghibli-playwright/node_modules/.bin/playwright install --with-deps chromium
 
-      - name: Test Web runtime in Chromium on localhost
+      - name: Test temporary Web runtime in Chromium on localhost
         env:
           NODE_PATH: /tmp/gta-ghibli-playwright/node_modules
         run: node .github/scripts/web-edition-browser-smoke.cjs
-
-      - name: Package Web export and record exact size and hash
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p web-edition/build
-          (cd web-edition/build/web && zip -q -r ../GTA-GHIBLI-Web.zip .)
-          bytes="$(stat -c%s web-edition/build/GTA-GHIBLI-Web.zip)"
-          python3 - "$bytes" <<'PY' > web-edition/build/web-size.txt
-          import hashlib
-          import os
-          import sys
-          size = int(sys.argv[1])
-          print(f"WEB_ZIP_BYTES={size}")
-          print(f"WEB_ZIP_MB_DECIMAL={size / 1_000_000:.3f}")
-          print(f"WEB_ZIP_MIB={size / 1_048_576:.3f}")
-          with open("web-edition/build/GTA-GHIBLI-Web.zip", "rb") as handle:
-              print(f"WEB_ZIP_SHA256={hashlib.sha256(handle.read()).hexdigest()}")
-          total = 0
-          files = 0
-          for root, _, names in os.walk("web-edition/build/web"):
-              for name in names:
-                  total += os.path.getsize(os.path.join(root, name))
-                  files += 1
-          print(f"WEB_EXPORT_FILES={files}")
-          print(f"WEB_EXPORT_BYTES={total}")
-          print(f"WEB_EXPORT_MIB={total / 1_048_576:.3f}")
-          PY
-          cat web-edition/build/web-size.txt
-
-      - name: Upload playable Web Edition package
-        uses: actions/upload-artifact@v4
-        with:
-          name: GTA-GHIBLI-Web-Edition
-          path: |
-            web-edition/build/GTA-GHIBLI-Web.zip
-            web-edition/build/web-size.txt
-          if-no-files-found: error
-          retention-days: 14
-          compression-level: 0
