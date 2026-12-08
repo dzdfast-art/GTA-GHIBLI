@@ -41,6 +41,7 @@ func _run_test() -> void:
 			if asset.get_length() < 20.0 or asset.get_length() > 23.0:
 				_fail("An ambience variation has an unexpected duration: " + path)
 				return
+			asset = null
 
 	if str(_ambience.get("_field_recording_theme")) != "dawn":
 		_fail("The opening ambience theme changed unexpectedly during validation.")
@@ -63,6 +64,10 @@ func _run_test() -> void:
 		return
 
 	_cleanup()
+	await process_frame
+	await process_frame
+	await process_frame
+	await process_frame
 	print("PASS: six original stereo ambience variations per theme load and switch by time, biome and weather; audio nodes and stream references released.")
 	quit(0)
 
