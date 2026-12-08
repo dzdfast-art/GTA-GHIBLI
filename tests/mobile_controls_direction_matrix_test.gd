@@ -12,7 +12,7 @@ const MOVEMENT_ACTIONS: Array[StringName] = [
 	&"ui_left", &"ui_right", &"ui_up", &"ui_down"
 ]
 
-var _original_window_size := Vector2i.ZERO
+var _test_viewport: SubViewport
 var _test_world: Node3D
 var _player: CharacterBody3D
 var _controls: CanvasLayer
@@ -21,19 +21,22 @@ var _camera: Node3D
 
 
 func _initialize() -> void:
-	_original_window_size = root.size
 	call_deferred("_run_matrix")
 
 
 func _run_matrix() -> void:
 	for viewport_size in VIEWPORT_SIZES:
-		root.size = viewport_size
+		_test_viewport = SubViewport.new()
+		_test_viewport.name = "MobileTestViewport_%dx%d" % [viewport_size.x, viewport_size.y]
+		_test_viewport.size = viewport_size
+		_test_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		root.add_child(_test_viewport)
 		await process_frame
 		await process_frame
 
-		var actual_size := Vector2i(root.get_viewport().get_visible_rect().size)
+		var actual_size := Vector2i(_test_viewport.get_visible_rect().size)
 		if actual_size != viewport_size:
-			_fail("Viewport resize failed: requested %s, received %s." % [viewport_size, actual_size])
+			_fail("SubViewport size mismatch: requested %s, received %s." % [viewport_size, actual_size])
 			return
 
 		_build_test_world()
@@ -60,7 +63,6 @@ func _run_matrix() -> void:
 
 		_cleanup_test_world()
 
-	root.size = _original_window_size
 	await process_frame
 	print("PASS: joystick movement and camera look verified in four directions at four viewport sizes; unmatched-touch and inverted-direction negative controls passed.")
 	quit(0)
@@ -69,7 +71,7 @@ func _run_matrix() -> void:
 func _build_test_world() -> void:
 	_test_world = Node3D.new()
 	_test_world.name = "MobileDirectionMatrixWorld"
-	root.add_child(_test_world)
+	_test_viewport.add_child(_test_world)
 
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "TestFloor"
@@ -183,7 +185,7 @@ func _test_camera_four_directions() -> bool:
 		{"name": "up", "delta": Vector2(0.0, -45.0), "axis": "pitch", "sign": 1.0},
 		{"name": "down", "delta": Vector2(0.0, 45.0), "axis": "pitch", "sign": -1.0}
 	]
-	var viewport_size := root.get_viewport().get_visible_rect().size
+	var viewport_size := _test_viewport.get_visible_rect().size
 
 	for case_index in range(cases.size()):
 		var test_case: Dictionary = cases[case_index]
@@ -267,10 +269,12 @@ func _cleanup_test_world() -> void:
 	_controls = null
 	_joystick = null
 	_camera = null
+	if _test_viewport != null and is_instance_valid(_test_viewport):
+		_test_viewport.free()
+	_test_viewport = null
 
 
 func _fail(message: String) -> void:
 	_cleanup_test_world()
-	root.size = _original_window_size
 	push_error("FAIL: " + message)
 	quit(1)
