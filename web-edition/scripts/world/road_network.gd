@@ -110,18 +110,26 @@ func find_route(start_position: Vector3, destination_position: Vector3, blocked_
 		return _empty_route("unreachable")
 
 	if start_node_id == goal_node_id:
-		var direct_points := PackedVector3Array()
-		direct_points.append(start_position)
-		if start_position.distance_to(destination_position) > 0.05:
-			direct_points.append(destination_position)
+		# Keep the shared road node in the route. A direct endpoint-to-endpoint
+		# segment can cut across buildings or terrain even when both endpoints
+		# happen to snap to the same graph node.
+		var shared_node_position: Vector3 = _nodes[start_node_id]["position"]
+		var shared_node_points := PackedVector3Array()
+		shared_node_points.append(start_position)
+		if shared_node_points[shared_node_points.size() - 1].distance_to(shared_node_position) > 0.05:
+			shared_node_points.append(shared_node_position)
+		if shared_node_points[shared_node_points.size() - 1].distance_to(destination_position) > 0.05:
+			shared_node_points.append(destination_position)
+		var shared_distance := start_position.distance_to(shared_node_position)
+		shared_distance += shared_node_position.distance_to(destination_position)
 		return {
 			"status": "ok",
 			"start_node": start_node_id,
 			"goal_node": goal_node_id,
 			"node_ids": [start_node_id],
 			"edge_ids": [],
-			"points": direct_points,
-			"distance": start_position.distance_to(destination_position)
+			"points": shared_node_points,
+			"distance": shared_distance
 		}
 
 	var distances: Dictionary = {}
