@@ -4,11 +4,13 @@ const WORLD_SCRIPT = preload("res://scripts/world/world_builder.gd")
 const PLAYER_SCRIPT = preload("res://scripts/player/player_controller.gd")
 const MISSION_SCRIPT = preload("res://scripts/systems/mission_manager.gd")
 const HUD_SCRIPT = preload("res://scripts/ui/game_hud.gd")
+const TOUCH_CONTROLS_SCRIPT = preload("res://scripts/ui/web_touch_controls.gd")
 
 var _world: Node3D
 var _player: CharacterBody3D
 var _missions: Node
 var _hud: CanvasLayer
+var _touch_controls: CanvasLayer
 var _location_elapsed: float = 0.0
 var _minimap_elapsed: float = 0.0
 
@@ -33,6 +35,11 @@ func _ready() -> void:
 	_hud = HUD_SCRIPT.new()
 	_hud.name = "GameplayHUD"
 	add_child(_hud)
+
+	_touch_controls = TOUCH_CONTROLS_SCRIPT.new() as CanvasLayer
+	_touch_controls.name = "WebTouchControls"
+	add_child(_touch_controls)
+	_touch_controls.call("set_player", _player)
 
 	_connect_gameplay_signals()
 	_hud.call("set_objective", _missions.call("get_objective"))
