@@ -15,6 +15,9 @@ func _run_test() -> void:
 	root.add_child(ambience)
 	await process_frame
 	await process_frame
+	# AudioStreamPlayer stop commands are consumed by the mixer thread.
+	# Let the generator and the last WAV playback release their references before exit.
+	await create_timer(0.75).timeout
 	if str(ambience.get("_field_recording_theme")) != "dawn":
 		await _fail("The dawn ambience track was not selected at the opening game hour.")
 		return
@@ -43,18 +46,22 @@ func _run_test() -> void:
 		await _fail("The opening ambience theme changed unexpectedly during validation.")
 		return
 	ambience.call("set_biome", "coast")
+	await create_timer(0.2).timeout
 	if str(ambience.get("_field_recording_theme")) != "coast":
 		await _fail("Coastal ambience was not selected for the coastal biome.")
 		return
 	ambience.call("set_weather", "rain")
+	await create_timer(0.2).timeout
 	if str(ambience.get("_field_recording_theme")) != "rain":
 		await _fail("Rain ambience did not override the biome ambience.")
 		return
 	ambience.call("set_weather", "storm")
+	await create_timer(0.2).timeout
 	if str(ambience.get("_field_recording_theme")) != "storm":
 		await _fail("Storm ambience was not selected.")
 		return
 	ambience.call("set_weather", "clear")
+	await create_timer(0.2).timeout
 	if str(ambience.get("_field_recording_theme")) != "coast":
 		await _fail("Clearing the weather did not restore coastal ambience.")
 		return
