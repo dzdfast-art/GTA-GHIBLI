@@ -110,6 +110,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Arabic font glyph coverage
+        run: godot --headless --path . --script res://tests/arabic_font_coverage_test.gd
+
       - name: Export x86_64 debug APK
         run: |
           mkdir -p build
