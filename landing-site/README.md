@@ -1,52 +1,53 @@
-# GTA GHIBLI — Landing Page Reference Alignment
+# GTA GHIBLI — تقرير إصلاح الموقع التفاعلي
 
-Branch: `fix/landing-site-mobile-nav-language-20261208`
+الفرع: `fix/landing-site-mobile-nav-language-20261208`
 
-## Visual source
-The desktop layout was aligned against page 3 of the user-provided `GTA_GHIBLI_Visual_References.pdf`.
+## المراجع
+تمت مراجعة ملف `GTA_GHIBLI_Visual_References.pdf`، واستُخدمت الصفحة الثالثة مرجعاً لترتيب واجهة الكمبيوتر: الشعار والقائمة واللغة، صورة Hero، بطاقات العالم والشخصيات واللعب، صف التحديثات والمناطق والمميزات، والتذييل الأسود والذهبي.
 
-The reference composition includes:
-- Brand at the left of the desktop header, a horizontal navigation row, and the language control at the right.
-- A wide hero with the title and copy aligned to the left.
-- Three upper cards: World, Characters, Gameplay.
-- Three lower cards: Updates, five World Regions, Upcoming Features.
-- A compact black-and-gold footer strip with social icons, a centered invitation, and a small highlighted tag.
+## المنفذ
+- واجهة مستقلة لكل قسم: الرئيسية، عن اللعبة، العالم والمناطق، الشخصيات، المميزات، المعرض، والتحديثات.
+- أزرار القائمة تغيّر المشهد المعروض فعلياً، وتحدّث حالة الزر النشط وعنوان الصفحة.
+- أزرار «ابدأ الرحلة» و«اكتشف العالم» و«عرض التحديثات» و«كل المميزات» و«افتح المعرض» تنقل إلى الواجهة المقصودة.
+- يدعم سجل المتصفح الرجوع والتقدم بين الواجهات.
+- اختيار المنطقة يحدّث الصورة والعنوان وحالة الاختيار.
+- اختيار شخصية يفتح نافذة تعريفية مع الصورة، وتغلق بزر الإغلاق أو Escape أو النقر خارج النافذة.
+- صور المعرض قابلة للفتح في نافذة معاينة.
+- أيقونات YouTube وDiscord وX وFacebook تفتح رسائل تشرح أن روابط الحسابات الرسمية لم تُعتمد بعد؛ لم تُستخدم روابط خارجية غير مؤكدة.
+- تبديل العربية والإنجليزية يحدّث النصوص واتجاه الصفحة `RTL/LTR` ويحفظ الاختيار محلياً.
+- تم تثبيت مراجع الصور الثلاث على commit محدد في GitHub بدلاً من الاعتماد على اسم فرع متغير.
+- أُضيف ضغط إضافي لتخطيط الكمبيوتر، مع تمرير أفقي للقائمة في الشاشات الضيقة.
 
-## Implemented changes
-- Functional Arabic/English toggle for the main navigation and page copy.
-- Correct document language and direction: `ar/rtl` and `en/ltr`.
-- Persists the language choice in local storage with a safe fallback.
-- Horizontally scrollable mobile navigation at narrow widths.
-- Desktop header and content-card order adjusted to match the reference composition.
-- World card image placed to the right of its text; Gameplay image placed to the left of its text.
-- Character portraits and region thumbnails ordered left-to-right.
-- Motorcycle gameplay image replaces the incorrect main-menu thumbnail.
-- Added matching Updates and Upcoming Features image crops.
-- Removed the tall extra gallery/notice block; the Gallery navigation link targets the region gallery.
-- Added the compact gold-and-black footer composition.
+## نتائج اختبار المتصفح
+اختُبرت الصفحة العامة المستقلة في متصفح فعلي ضمن جلسة اختبار:
+- جميع عناصر القائمة السبعة فتحت الواجهة الصحيحة، وظهر عنصر واحد فقط بوصفه الواجهة النشطة.
+- أزرار Hero وDiscover World فتحت الواجهات الصحيحة.
+- المناطق الخمس غيّرت العنصر المحدد والعنوان والصورة.
+- بطاقات الشخصيات الأربع فتحت النوافذ الصحيحة وأُغلقت بـ Escape.
+- المعرض فتح صورة في نافذة معاينة.
+- أيقونات التواصل الأربع فتحت رسالة توضيحية ولم تنقل المتصفح إلى نطاق خارجي.
+- تبديل اللغة في الاتجاهين نجح.
+- أزرار الرجوع والتقدم في سجل المتصفح أعادت الواجهات الصحيحة.
+- لم تُسجّل أخطاء JavaScript في جلسة الاختبار.
 
-## Added visual crops
-- `landing-site/assets/gameplay-reference.webp`
-- `landing-site/assets/updates-reference.webp`
-- `landing-site/assets/features-reference.webp`
+### المقاسات
+| المقاس | عرض المستند | تمرير قائمة الهاتف | تجاوز أفقي للمستند |
+|---|---:|---|---|
+| 360×806 | 345px | متاح | لا |
+| 390×844 | 375px | متاح | لا |
+| 720×1612 | 705px | غير مطلوب | لا |
+| 1280×900 | 1265px | غير مطلوب | لا |
+| 1440×900 | 1425px | غير مطلوب | لا |
 
-The HTML loads these crops from this public branch using `raw.githubusercontent.com`. Existing original site images remain served from the existing public asset host.
+كل الصور الفعلية التي تحمل `src` وعددها 41 حمّلت بنجاح في الاختبار. يوجد عنصر صورة فارغ ومخفي داخل نافذة المعاينة قبل فتحها؛ لا يمثل ملف صورة مكسوراً.
 
-## Browser verification
-The exact latest committed HTML was loaded in a browser context and tested at four viewport sizes:
+## ما لا يمكن ادعاء اكتماله
+- لم يُنفّذ اختبار على جهاز Infinix SMART 8 المادي؛ تم اختبار مقاس 720×1612 ومحاكاة مقاسات هاتف أخرى في المتصفح.
+- لم يُثبت تطابق pixel-perfect مع PDF؛ التصميم أعيد تنظيمه وتقريبه إلى المرجع، لكن لا يوجد قياس بصري آلي يثبت تطابق كل بكسل.
+- روابط الحسابات الاجتماعية الرسمية غير متوفرة، ولذلك تفتح الأيقونات رسالة معلومات بدلاً من توجيه المستخدم إلى حسابات غير مؤكدة.
+- المحتوى داخل الموقع تعريفي، ولا يشغّل لعبة Web فعلية.
 
-| Viewport | Document width | Navigation | Hero CTA | Image elements |
-|---|---:|---|---|---:|
-| 360×806 | 345px | Horizontal scroll: 392px / 319px | Inside Hero | 13/13 |
-| 720×1612 | 705px | Fits; no scroll required | Inside Hero | 13/13 |
-| 1280×900 | 1280px | Fits; no scroll required | Inside Hero | 13/13 |
-| 1440×900 | 1425px | Fits; no scroll required | Inside Hero | 13/13 |
-
-At every viewport, the document width did not exceed the viewport width. The language button was clicked in both directions:
-- Arabic → English: `lang=en`, `dir=ltr`, first navigation item becomes `Home`.
-- English → Arabic: `lang=ar`, `dir=rtl`, first navigation item becomes `الرئيسية`.
-
-## Verification limits
-- Browser testing used the exact committed HTML in an isolated browser context. It was not a physical Infinix SMART 8 device test.
-- The Vercel Preview deployment is SSO-protected, so a normal browser may ask for Vercel sign-in even though Vercel's deployment fetch confirms the page returns HTTP 200.
-- No production domain alias, default Git branch, or merged pull request was changed.
+## الاستضافة والحماية
+- أُنشئ مشروع Vercel مستقل باسم `gta-ghibli-public-preview` دون SSO، لمعاينة الموقع التفاعلي علناً.
+- مشروع `gta-ghibli-world` ونطاقه Production الأصلي لم تُعدّل إعداداته أو نطاقاته.
+- لم يتغير فرع `main` ولم يُدمج هذا الفرع ولم يُنشأ PR.
