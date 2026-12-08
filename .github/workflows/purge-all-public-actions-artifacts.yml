@@ -1,0 +1,48 @@
+name: Purge all public GitHub Actions artifacts
+
+on:
+  push:
+    branches:
+      - security/public-repo-web-lockdown-2026-12-08
+    paths:
+      - ".github/workflows/purge-all-public-actions-artifacts.yml"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: purge-all-actions-artifacts
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    name: Delete all previously exposed Actions artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Delete all existing repository artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t artifact_ids < <(
+            gh api --paginate "repos/${GH_REPO}/actions/artifacts?per_page=100" \
+              --jq '.artifacts[] | .id'
+          )
+          printf 'Existing Actions artifacts to delete: %s\n' "${#artifact_ids[@]}"
+          delete_one() {
+            local artifact_id="$1"
+            gh api --silent --method DELETE "repos/${GH_REPO}/actions/artifacts/${artifact_id}" \
+              || true
+          }
+          export -f delete_one
+          export GH_TOKEN GH_REPO
+          printf '%s\n' "${artifact_ids[@]}" | \
+            xargs -r -P 10 -I '{}' bash -c 'delete_one "$1"' _ '{}'
+          remaining="$(gh api --paginate "repos/${GH_REPO}/actions/artifacts?per_page=100" \
+            --jq '.artifacts | length' | awk '{s+=$1} END {print s+0}')"
+          printf 'Actions artifacts remaining after purge: %s\n' "$remaining"
+          test "$remaining" -eq 0
