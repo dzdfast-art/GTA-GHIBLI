@@ -108,7 +108,7 @@ func _run_mobile_controls_test() -> void:
 		for direction_index in range(joystick_directions.size()):
 			var direction: Dictionary = joystick_directions[direction_index]
 			var finger_id: int = 100 + size_index * 10 + direction_index
-			var passed: bool = await _test_joystick_direction(
+			var joystick_passed: bool = await _test_joystick_direction(
 				joystick,
 				player,
 				joystick_center,
@@ -118,7 +118,7 @@ func _run_mobile_controls_test() -> void:
 				float(direction["sign"]),
 				finger_id
 			)
-			if not passed:
+			if not joystick_passed:
 				_fail("Joystick %s direction failed at viewport %dx%d." % [
 					str(direction["label"]), screen_size.x, screen_size.y
 				])
@@ -128,7 +128,7 @@ func _run_mobile_controls_test() -> void:
 		for direction_index in range(camera_directions.size()):
 			var direction: Dictionary = camera_directions[direction_index]
 			var finger_id: int = 600 + size_index * 10 + direction_index
-			var passed: bool = _test_camera_direction(
+			var camera_passed: bool = _test_camera_direction(
 				camera_pivot,
 				screen_size,
 				direction["delta"],
@@ -136,7 +136,7 @@ func _run_mobile_controls_test() -> void:
 				float(direction["sign"]),
 				finger_id
 			)
-			if not passed:
+			if not camera_passed:
 				_fail("Camera %s direction failed at viewport %dx%d." % [
 					str(direction["label"]), screen_size.x, screen_size.y
 				])
@@ -218,7 +218,8 @@ func _test_camera_direction(
 	camera_pivot.set("_camera_pitch", 0.0)
 	camera_pivot.call("_apply_camera_rotation")
 	var before: Vector3 = camera_pivot.global_rotation
-	var touch_position := Vector2(float(screen_size.x) * 0.82, float(screen_size.y) * 0.5)
+	var visible_size: Vector2 = camera_pivot.get_viewport().get_visible_rect().size
+	var touch_position := Vector2(visible_size.x * 0.82, visible_size.y * 0.5)
 
 	var touch := InputEventScreenTouch.new()
 	touch.index = finger_id
