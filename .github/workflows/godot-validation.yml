@@ -209,8 +209,8 @@ jobs:
       - name: Test Ghibli visual upgrade (strict cleanup)
         run: bash tools/run_godot_clean_test.sh res://tests/graphics_quality_pass_test.gd
 
-      - name: Test reference composition, camera, and live HUD
-        run: godot --headless --path . --script res://tests/reference_composition_hud_test.gd
+      - name: Test reference composition, camera, and live HUD (strict cleanup)
+        run: bash tools/run_godot_clean_test.sh res://tests/reference_composition_hud_test.gd
 
       - name: Run main scene lifecycle smoke test (strict cleanup)
         run: bash tools/run_godot_clean_test.sh res://tests/main_scene_cleanup_smoke_test.gd
