@@ -142,13 +142,19 @@ jobs:
           })().catch(error => { console.error(error); process.exit(1); });
           NODE
 
-      - name: Prepare a content-free Pages fallback
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+
+
+  prepare-pages:
+    name: Prepare neutral 404 Pages artifact (independent of game tests)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create content-free Pages fallback
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p build/public-pages
-          cat > build/public-pages/index.html <<'HTML'
+          mkdir -p public-pages
+          cat > public-pages/index.html <<'HTML'
           <!doctype html>
           <html lang="en">
           <head>
@@ -168,18 +174,18 @@ jobs:
           <body><main><h1>404</h1><p>Page not found.</p></main></body>
           </html>
           HTML
-          cp build/public-pages/index.html build/public-pages/404.html
+          cp public-pages/index.html public-pages/404.html
 
       - name: Upload only the neutral Pages fallback
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
-          path: build/public-pages
+          path: public-pages
+
 
   deploy-pages:
     name: Publish neutral fallback only
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: validate-web
+    needs: prepare-pages
     runs-on: ubuntu-latest
     environment:
       name: github-pages
