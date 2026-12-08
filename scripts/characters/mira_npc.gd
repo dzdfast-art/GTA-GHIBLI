@@ -49,6 +49,8 @@ func _build_character() -> void:
 	apron_mesh.size=Vector3(0.48,0.62,0.08)
 	_add_mesh("Apron",apron_mesh,Vector3(0,0.83,0.25),Color(0.83,0.77,0.58))
 	var tag:=Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	tag.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	tag.name="NameTag"
 	tag.text="ميرا"
 	tag.position=Vector3(0,2.35,0)
