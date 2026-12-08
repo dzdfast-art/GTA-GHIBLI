@@ -51,8 +51,13 @@ jobs:
           python -m json.tool data/world/wildlife_audio_manifest.json > /dev/null
           python -m json.tool audio/ambience/manifest.json > /dev/null
 
-      - name: Validate OBJ mesh surface budgets
-        run: python tools/validate_obj_surface_counts.py
+      - name: Audit all 140 OBJ files and enforce the mesh surface budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          python3 tools/validate_obj_surface_counts.py | tee build/obj-surface-audit.log
+          grep -q "PASS: checked 140 OBJ files" build/obj-surface-audit.log
 
       - name: Audit Android privacy permissions
         run: python tools/privacy_audit.py
@@ -70,6 +75,19 @@ jobs:
             echo "Godot resource import reported an error or lifetime diagnostic."
             exit 1
           fi
+
+      - name: Prove CI rejects the deliberate failure sentinel
+        shell: bash
+        run: |
+          set -euo pipefail
+          if bash tools/ci/run_godot_leak_checked.sh res://tests/ci_negative_control_test.gd > build/negative-control.log 2>&1; then
+            cat build/negative-control.log
+            echo "FAIL: CI accepted the deliberate failure sentinel."
+            exit 1
+          fi
+          cat build/negative-control.log
+          grep -q "CI_NEGATIVE_CONTROL" build/negative-control.log
+          echo "PASS: CI rejected the isolated deliberate failure; gameplay tests remain independent."
 
       - name: Parse gameplay scripts
         shell: bash
