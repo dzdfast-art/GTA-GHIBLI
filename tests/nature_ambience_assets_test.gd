@@ -15,9 +15,6 @@ func _run_test() -> void:
 	root.add_child(ambience)
 	await process_frame
 	await process_frame
-	# AudioStreamPlayer stop commands are consumed by the mixer thread.
-	# Let the generator and the last WAV playback release their references before exit.
-	await create_timer(0.75).timeout
 	if str(ambience.get("_field_recording_theme")) != "dawn":
 		await _fail("The dawn ambience track was not selected at the opening game hour.")
 		return
@@ -81,3 +78,6 @@ func _cleanup_fixture() -> void:
 		_ambience = null
 	await process_frame
 	await process_frame
+	# AudioStreamPlayer stop commands are consumed by the mixer thread.
+	# Let the generator and the final WAV playback release their references before exit.
+	await create_timer(0.75).timeout
