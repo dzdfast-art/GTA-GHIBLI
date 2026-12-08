@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail CI when a single imported OBJ mesh would exceed Godot's surface cap."""
+"""Fail CI when an OBJ exceeds Godot ResourceImporterOBJ's single-mesh surface cap."""
 
 from pathlib import Path
 import sys
@@ -9,7 +9,10 @@ MAX_MESH_SURFACES = 256
 
 
 def max_surfaces_per_mesh(path: Path) -> int:
-    current_surfaces = 0
+    # ResourceImporterOBJ::import() calls _parse_obj(..., p_single_mesh=true).
+    # In that mode both 'usemtl' and 'o' commit a surface; 'o' does NOT reset
+    # the mesh surface count. Only a face-bearing chunk creates a surface.
+    surface_count = 0
     maximum = 0
     has_faces = False
 
@@ -22,18 +25,13 @@ def max_surfaces_per_mesh(path: Path) -> int:
 
             if line.startswith("usemtl ") or line.startswith("o "):
                 if has_faces:
-                    current_surfaces += 1
-                    maximum = max(maximum, current_surfaces)
+                    surface_count += 1
+                    maximum = max(maximum, surface_count)
                     has_faces = False
 
-                # Godot's OBJ importer starts a separate mesh at each object.
-                if line.startswith("o "):
-                    current_surfaces = 0
-                continue
-
     if has_faces:
-        current_surfaces += 1
-        maximum = max(maximum, current_surfaces)
+        surface_count += 1
+        maximum = max(maximum, surface_count)
 
     return maximum
 
@@ -63,8 +61,8 @@ def main() -> int:
 
     highest_path, highest_count = max(measurements, key=lambda item: item[1])
     print(
-        f"PASS: checked {len(measurements)} OBJ assets; maximum is "
-        f"{highest_count}/{MAX_MESH_SURFACES} surfaces in "
+        f"PASS: checked {len(measurements)} OBJ assets using Godot's single-mesh import rules; "
+        f"maximum is {highest_count}/{MAX_MESH_SURFACES} surfaces in "
         f"{highest_path.relative_to(ROOT)}."
     )
     return 0
