@@ -50,6 +50,8 @@ func _build_region(region_id: String, region_name: String, center: Vector3,
 	district.add_child(pad)
 
 	var title := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	title.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	title.name = "DistrictName"
 	title.text = region_name
 	title.position = Vector3(0.0, 5.6, -15.2)
