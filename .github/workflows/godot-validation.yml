@@ -1,6 +1,8 @@
 name: Godot validation
 
-on:\n  workflow_call: {}\n  push:
+on:
+  workflow_call: {}
+  push:
     branches: [main]
   pull_request:
     paths:
