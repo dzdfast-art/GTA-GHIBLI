@@ -137,7 +137,7 @@ jobs:
               await page.waitForFunction(() => {
                 const canvas = document.querySelector('canvas');
                 return !!canvas && canvas.isConnected && canvas.width > 0 && canvas.height > 0;
-              }, { timeout: 90000 });
+              }, null, { timeout: 90000 });
               await page.waitForTimeout(10000);
 
               // Read and focus the canvas through the page execution context.
@@ -310,14 +310,14 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$PAGES_URL"
-          response_file="build/pages-response.html"
+          response_file="$(mktemp)"
           status="000"
           effective_url="$PAGES_URL"
           for attempt in $(seq 1 10); do
             metadata="$(curl --silent --show-error --location --connect-timeout 10 --max-time 30 \
-              --output "$response_file" --write-out %{http_code}\t%{url_effective}' "$PAGES_URL" || true)"
-            status="${metadata%%\t'*}"
-            effective_url="${metadata#*\t'}"
+              --output "$response_file" --write-out '%{http_code}|%{url_effective}' "$PAGES_URL" || true)"
+            status="${metadata%%|*}"
+            effective_url="${metadata#*|}"
             if [[ "$status" == "200" ]]; then
               break
             fi
@@ -366,7 +366,7 @@ jobs:
           page.feed(html)
           title = " ".join(page.title).strip()
           visible = " ".join(page.visible).strip()
-          has_canvas = bool(re.search(r"<canvas\\b", html, re.IGNORECASE))
+          has_canvas = bool(re.search(r"<canvas\b", html, re.IGNORECASE))
           print("PAGES_TITLE=" + (title or "(missing)"))
           print("PAGES_VISIBLE_CONTENT=" + (visible[:400] or "(canvas-based game shell; no static body text)"))
           print("PAGES_CANVAS_IN_HTML=" + str(has_canvas).lower())
