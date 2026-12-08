@@ -431,3 +431,11 @@ Obtain a Web CI run for the current branch head and inspect its complete job log
 
 ### Next technical step
 Implement collision-validated road-edge projection / walkable endpoint connectors, preserving the 24 m rejection boundary. Add deterministic regressions for blocked buildings/cliffs/water and reachable alternatives before expanding road coverage. Then rerun the full Web CI and inspect its logs.
+
+
+## 2026-12-08 — same-road-node GPS shortcut regression
+
+- **Change:** when the start and destination snap to the same road-graph node, the route now retains that shared road node as an intermediate waypoint instead of returning a direct endpoint-to-endpoint segment.
+- **Regression coverage:** the foundation test places both endpoints on opposite sides of the same node and asserts that the generated route contains the node and measures the two legs.
+- **Validation status:** code and regression test committed; GitHub Actions validation is pending. This is not yet classified as TESTED until the run for the new branch head passes.
+- **Known limitation:** this graph-level correction does not perform physics collision/raycast checks against buildings, water or terrain. Full collision-aware endpoint connectors and GPS route validation remain PLANNED / NOT VERIFIED.
