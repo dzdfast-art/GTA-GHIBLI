@@ -24,6 +24,14 @@ on:
       - main
     paths:
       - "web-edition/**"
+      - "assets/**/*.obj"
+      - "main.gd"
+      - "project.godot"
+      - "scripts/**"
+      - "tests/**"
+      - "tools/**"
+      - ".github/workflows/godot-validation.yml"
+      - ".github/workflows/pr1-runtime-mobile-audit.yml"
       - ".github/workflows/web-edition-ci.yml"
       - ".github/scripts/web-edition-browser-smoke.cjs"
       - "docs/WEB_EDITION_*.md"
@@ -64,6 +72,17 @@ jobs:
           mkdir -p build
           python3 tools/validate_obj_surface_counts.py | tee build/web-obj-surface-audit.log
           grep -q "PASS: checked 140 OBJ files" build/web-obj-surface-audit.log
+
+      - name: Import and strictly audit the root Godot project for the Web gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --verbose --editor --path . --quit 2>&1 | tee build/web-root-import.log
+          if grep -Eiq 'ERROR:|ObjectDB instances were leaked|resources still in use|RID of type .* was leaked|MAX_MESH_SURFACES' build/web-root-import.log; then
+            echo "FAIL: root Godot import reported a strict validation diagnostic."
+            exit 1
+          fi
 
       - name: Prove CI rejects the deliberate failure sentinel
         shell: bash
