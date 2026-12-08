@@ -2,18 +2,23 @@ extends SceneTree
 
 const MAIN_SCENE: PackedScene = preload("res://main.tscn")
 
+var _main: Node3D
+
 
 func _initialize() -> void:
 	call_deferred("_run_test")
 
 
 func _run_test() -> void:
-	var main := MAIN_SCENE.instantiate() as Node3D
-	root.add_child(main)
+	_main = MAIN_SCENE.instantiate() as Node3D
+	if _main == null:
+		_fail("Main scene could not be instantiated.")
+		return
+	root.add_child(_main)
 	await process_frame
 	await process_frame
 
-	var player := main.get_node_or_null("Player") as CharacterBody3D
+	var player := _main.get_node_or_null("Player") as CharacterBody3D
 	if player == null:
 		_fail("Main scene did not create the player.")
 		return
@@ -30,12 +35,12 @@ func _run_test() -> void:
 			_fail("Missing stylized player part: " + part_name)
 			return
 
-	var car := main.get_node_or_null("StarterCar")
+	var car := _main.get_node_or_null("StarterCar")
 	if car == null or car.get_node_or_null("Spoiler") == null:
 		_fail("The upgraded red starter car visuals were not created.")
 		return
 
-	var harbor := main.get_node_or_null("OpenWorldRegions/HarborCity") as Node3D
+	var harbor := _main.get_node_or_null("OpenWorldRegions/HarborCity") as Node3D
 	if harbor == null:
 		_fail("Harbor City was not created.")
 		return
@@ -58,25 +63,33 @@ func _run_test() -> void:
 		_fail("The sports-car paint texture was not imported.")
 		return
 
-	var opening_road := main.get_node_or_null("GhibliVisualPass/ReferenceStreetComposition/OpeningBoulevard") as MeshInstance3D
+	var opening_road := _main.get_node_or_null("GhibliVisualPass/ReferenceStreetComposition/OpeningBoulevard") as MeshInstance3D
 	if opening_road == null or opening_road.material_override == null or (opening_road.material_override as StandardMaterial3D).albedo_texture == null:
 		_fail("The opening boulevard asphalt texture was not imported.")
 		return
 
-	var facade := main.get_node_or_null("GhibliVisualPass/ReferenceStreetComposition/OpeningSkyline/OpeningTower_Center/Facade") as MeshInstance3D
+	var facade := _main.get_node_or_null("GhibliVisualPass/ReferenceStreetComposition/OpeningSkyline/OpeningTower_Center/Facade") as MeshInstance3D
 	if facade == null or facade.material_override == null or (facade.material_override as StandardMaterial3D).albedo_texture == null:
 		_fail("The city facade texture was not imported.")
 		return
 
-	var village := main.get_node_or_null("WillowVillage/GhibliCherryBlossoms") as Node3D
+	var village := _main.get_node_or_null("WillowVillage/GhibliCherryBlossoms") as Node3D
 	if village == null or village.get_node_or_null("BlossomTree_01") == null:
 		_fail("The village cherry-blossom additions were not created.")
 		return
 
-	print("PASS: stylized player, upgraded sports car, instanced Harbor City skyline, and village blossom trees.")
+	_cleanup()
+	print("PASS: stylized player, upgraded sports car, instanced Harbor City skyline, and village blossom trees; main scene instance released.")
 	quit(0)
 
 
 func _fail(message: String) -> void:
+	_cleanup()
 	push_error("FAIL: " + message)
 	quit(1)
+
+
+func _cleanup() -> void:
+	if _main != null and is_instance_valid(_main):
+		_main.free()
+	_main = null
