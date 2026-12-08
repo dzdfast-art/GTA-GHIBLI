@@ -56,6 +56,10 @@ jobs:
           version: 4.7-stable
           export-templates: true
 
+      - name: Prepare pinned Arabic font and license
+        shell: bash
+        run: bash .github/scripts/prepare-arabic-font.sh
+
       - name: Import project resources
         shell: bash
         run: |
@@ -66,6 +70,9 @@ jobs:
             echo "Godot resource import reported one or more errors."
             exit 1
           fi
+
+      - name: Verify Arabic font glyph coverage
+        run: godot --headless --path . --script res://tests/arabic_font_coverage_test.gd
 
       - name: Export HTML5 Web build
         shell: bash
@@ -103,63 +110,156 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm install --no-save playwright
+          npm install --no-save playwright@1.55.0 pixelmatch@5.3.0 pngjs@6.0.0
           npx playwright install --with-deps chromium
           mkdir -p build/test-evidence
           python3 -m http.server 8000 --directory build/web > /tmp/godot-web-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
           const { chromium } = require('playwright');
+          const { PNG } = require('pngjs');
+          const pixelmatch = require('pixelmatch');
+
           (async () => {
+            fs.mkdirSync('build/test-evidence', { recursive: true });
             const browser = await chromium.launch({
               headless: true,
               args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
             });
-            const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-            const pageErrors = [];
-            page.on('pageerror', error => pageErrors.push(error.message));
-            await page.goto('http://127.0.0.1:8000/index.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
-            await page.waitForFunction(() => {
-              const canvas = document.querySelector('canvas');
-              return !!canvas && canvas.width > 0 && canvas.height > 0;
-            }, { timeout: 90000 });
-            await page.waitForTimeout(10000);
-            const canvas = page.locator('canvas').first();
-            const canvasInfo = await canvas.evaluate(el => {
-              el.focus();
-              return {
-                width: el.width,
-                height: el.height,
-                focused: document.activeElement === el,
-                bounds: (() => {
-                  const r = el.getBoundingClientRect();
-                  return { x: r.x, y: r.y, width: r.width, height: r.height };
-                })()
+            try {
+              const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+              const pageErrors = [];
+              page.on('pageerror', error => pageErrors.push(error.message));
+              await page.goto('http://127.0.0.1:8000/index.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
+              await page.waitForFunction(() => {
+                const canvas = document.querySelector('canvas');
+                return !!canvas && canvas.isConnected && canvas.width > 0 && canvas.height > 0;
+              }, { timeout: 90000 });
+              await page.waitForTimeout(10000);
+
+              // Read and focus the canvas through the page execution context.
+              // Avoid Playwright locator.evaluate, which timed out in the previous Pages run.
+              const canvasInfo = await page.evaluate(() => {
+                const canvas = document.querySelector('canvas');
+                if (!canvas || !canvas.isConnected) return null;
+                canvas.focus({ preventScroll: true });
+                const rect = canvas.getBoundingClientRect();
+                const x = Math.max(0, Math.floor(rect.x));
+                const y = Math.max(0, Math.floor(rect.y));
+                return {
+                  width: canvas.width,
+                  height: canvas.height,
+                  focused: document.activeElement === canvas,
+                  bounds: {
+                    x,
+                    y,
+                    width: Math.max(1, Math.min(window.innerWidth - x, Math.ceil(rect.width))),
+                    height: Math.max(1, Math.min(window.innerHeight - y, Math.ceil(rect.height)))
+                  }
+                };
+              });
+              assert.ok(canvasInfo && canvasInfo.width > 0 && canvasInfo.height > 0, 'Godot canvas has an empty drawing buffer.');
+              assert.ok(canvasInfo.focused, 'Godot canvas did not receive keyboard focus.');
+
+              const captureCanvas = async (name) => {
+                const buffer = await page.screenshot({
+                  path: `build/test-evidence/${name}.png`,
+                  clip: canvasInfo.bounds,
+                  timeout: 120000,
+                  animations: 'disabled'
+                });
+                return PNG.sync.read(buffer);
               };
-            });
-            if (!canvasInfo.width || !canvasInfo.height) {
-              throw new Error('Godot canvas has an empty drawing buffer.');
+              const changedPixels = (before, after) => {
+                assert.equal(before.width, after.width, 'Canvas screenshot widths differ.');
+                assert.equal(before.height, after.height, 'Canvas screenshot heights differ.');
+                const diff = Buffer.alloc(before.data.length);
+                return pixelmatch(before.data, after.data, diff, before.width, before.height, {
+                  threshold: 0.12,
+                  includeAA: false
+                });
+              };
+
+              await page.mouse.move(30, 30);
+              const arrowBefore = await captureCanvas('arrowup-before');
+              await page.waitForTimeout(900);
+              const arrowIdle = await captureCanvas('arrowup-idle-control');
+              await page.keyboard.down('ArrowUp');
+              await page.waitForTimeout(1400);
+              await page.keyboard.up('ArrowUp');
+              await page.waitForTimeout(400);
+              const arrowAfter = await captureCanvas('arrowup-after');
+
+              const arrowIdleDiff = changedPixels(arrowBefore, arrowIdle);
+              const arrowInputDiff = changedPixels(arrowIdle, arrowAfter);
+              const arrowRequiredDiff = Math.max(150, Math.ceil(arrowIdleDiff * 1.2));
+              assert.ok(
+                arrowInputDiff > arrowRequiredDiff,
+                `ArrowUp produced no measurable canvas change above idle drift (idle=${arrowIdleDiff}, input=${arrowInputDiff}, required>${arrowRequiredDiff}).`
+              );
+
+              const cameraBefore = await captureCanvas('camera-before');
+              await page.waitForTimeout(900);
+              const cameraIdle = await captureCanvas('camera-idle-control');
+              const centerX = canvasInfo.bounds.x + canvasInfo.bounds.width / 2;
+              const centerY = canvasInfo.bounds.y + canvasInfo.bounds.height / 2;
+              await page.mouse.move(centerX, centerY);
+              await page.mouse.down({ button: 'right' });
+              await page.mouse.move(centerX + 80, centerY + 10, { steps: 8 });
+              await page.mouse.up({ button: 'right' });
+              await page.waitForTimeout(500);
+              const cameraAfter = await captureCanvas('camera-after');
+
+              const cameraIdleDiff = changedPixels(cameraBefore, cameraIdle);
+              const cameraInputDiff = changedPixels(cameraIdle, cameraAfter);
+              const cameraRequiredDiff = Math.max(120, Math.ceil(cameraIdleDiff * 1.2));
+              assert.ok(
+                cameraInputDiff > cameraRequiredDiff,
+                `Right-drag produced no measurable canvas change above idle drift (idle=${cameraIdleDiff}, input=${cameraInputDiff}, required>${cameraRequiredDiff}).`
+              );
+
+              const metrics = {
+                title: await page.title(),
+                canvas: canvasInfo,
+                arrow_up: {
+                  idle_changed_pixels: arrowIdleDiff,
+                  input_changed_pixels: arrowInputDiff,
+                  required_minimum: arrowRequiredDiff,
+                  passed: true
+                },
+                right_drag: {
+                  idle_changed_pixels: cameraIdleDiff,
+                  input_changed_pixels: cameraInputDiff,
+                  required_minimum: cameraRequiredDiff,
+                  passed: true
+                },
+                page_errors: pageErrors
+              };
+              fs.writeFileSync('build/test-evidence/browser-visual-metrics.json', JSON.stringify(metrics, null, 2));
+              await page.screenshot({
+                path: 'build/test-evidence/web-preview-chromium.png',
+                fullPage: false,
+                timeout: 120000,
+                animations: 'disabled'
+              });
+              assert.deepEqual(pageErrors, [], 'The browser reported JavaScript page errors.');
+
+              console.log('PASS: Godot canvas initialized and received keyboard focus.');
+              console.log('PASS: ArrowUp produced measurable canvas pixel change above idle drift: ' + JSON.stringify(metrics.arrow_up));
+              console.log('PASS: right-button drag produced measurable canvas pixel change above idle drift: ' + JSON.stringify(metrics.right_drag));
+              console.log('PASS: no browser page errors.');
+              console.log('NOTE: pixel-difference evidence measures rendered response; it is not a player-coordinate readout or full-game acceptance test.');
+            } finally {
+              await browser.close();
             }
-
-            // Focus the Godot canvas directly. A pointer click is not required
-            // and can time out when the canvas is covered by the engine overlay.
-            await page.keyboard.down('ArrowUp');
-            await page.waitForTimeout(1200);
-            await page.keyboard.up('ArrowUp');
-            await page.waitForTimeout(500);
-            await page.screenshot({ path: 'build/test-evidence/web-preview-chromium.png', fullPage: false, timeout: 120000, animations: 'disabled' });
-
-            console.log(JSON.stringify({
-              title: await page.title(),
-              url: page.url(),
-              canvasCount: await page.locator('canvas').count(),
-              canvasInfo,
-              pageErrors
-            }, null, 2));
-            await browser.close();
-            if (pageErrors.length) process.exit(1);
-          })().catch(error => { console.error(error); process.exit(1); });
+          })().catch(error => {
+            console.error('FAIL: Web Preview Chromium visual smoke test.');
+            console.error(error && error.stack ? error.stack : error);
+            process.exit(1);
+          });
           NODE
 
       - name: Upload browser test evidence
@@ -202,3 +302,74 @@ jobs:
       - name: Deploy browser preview
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify published GitHub Pages HTTP response
+        shell: bash
+        env:
+          PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          test -n "$PAGES_URL"
+          response_file="build/pages-response.html"
+          status="000"
+          effective_url="$PAGES_URL"
+          for attempt in $(seq 1 10); do
+            metadata="$(curl --silent --show-error --location --connect-timeout 10 --max-time 30 \
+              --output "$response_file" --write-out %{http_code}\t%{url_effective}' "$PAGES_URL" || true)"
+            status="${metadata%%\t'*}"
+            effective_url="${metadata#*\t'}"
+            if [[ "$status" == "200" ]]; then
+              break
+            fi
+            echo "Pages request attempt $attempt returned HTTP $status; retrying."
+            sleep 5
+          done
+          echo "PAGES_HTTP_STATUS=$status"
+          echo "PAGES_FINAL_URL=$effective_url"
+          [[ "$status" == "200" ]] || { echo "GitHub Pages did not return HTTP 200."; exit 1; }
+          python3 - "$response_file" <<'PY'
+          from html.parser import HTMLParser
+          import re
+          import sys
+
+          class PageSummary(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_title = False
+                  self.in_hidden = 0
+                  self.title = []
+                  self.visible = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "title":
+                      self.in_title = True
+                  if tag.lower() in ("script", "style", "noscript"):
+                      self.in_hidden += 1
+
+              def handle_endtag(self, tag):
+                  if tag.lower() == "title":
+                      self.in_title = False
+                  if tag.lower() in ("script", "style", "noscript") and self.in_hidden:
+                      self.in_hidden -= 1
+
+              def handle_data(self, data):
+                  text = " ".join(data.split())
+                  if not text:
+                      return
+                  if self.in_title:
+                      self.title.append(text)
+                  elif not self.in_hidden:
+                      self.visible.append(text)
+
+          html = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          page = PageSummary()
+          page.feed(html)
+          title = " ".join(page.title).strip()
+          visible = " ".join(page.visible).strip()
+          has_canvas = bool(re.search(r"<canvas\\b", html, re.IGNORECASE))
+          print("PAGES_TITLE=" + (title or "(missing)"))
+          print("PAGES_VISIBLE_CONTENT=" + (visible[:400] or "(canvas-based game shell; no static body text)"))
+          print("PAGES_CANVAS_IN_HTML=" + str(has_canvas).lower())
+          if not title or not has_canvas:
+              raise SystemExit("Pages returned HTTP 200 but the expected Godot page title/canvas shell was missing.")
+          PY
