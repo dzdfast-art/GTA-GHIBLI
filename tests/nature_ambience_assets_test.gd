@@ -52,7 +52,9 @@ func _run_test() -> void:
 	await process_frame
 	player = null
 	ambience = null
-	await process_frame
+	# AudioServer fades stopped playbacks out on its mixer thread; keep the
+	# process alive long enough for those references to be released.
+	await create_timer(1.0).timeout
 
 	print("PASS: Original stereo ambience WAVs load, switch by time/biome/weather, and release all audio resources.")
 	quit(0)
