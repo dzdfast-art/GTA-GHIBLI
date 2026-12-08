@@ -307,6 +307,8 @@ func _create_witness() -> void:
 	body.material_override = material
 	_witness.add_child(body)
 	var label := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	label.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	label.text = "الشاهد"
 	label.position.y = 2.0
 	label.font_size = 28
