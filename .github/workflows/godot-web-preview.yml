@@ -1,4 +1,4 @@
-name: GTA GHIBLI Web preview
+name: GTA GHIBLI Web validation (no public game deployment)
 
 on:
   pull_request:
@@ -38,20 +38,22 @@ permissions:
   id-token: write
 
 concurrency:
-  group: gta-ghibli-web-${{ github.ref }}
+  group: gta-ghibli-web-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-web:
-    name: Import and export browser build
-    runs-on: ubuntu-latest
+  validate-web:
+    name: Import, export and locally smoke-test (no public artifact)
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
 
       - name: Install Godot 4.7 and Web export templates
-        uses: solarlabyrinth/action-setup-godot@v3
+        uses: solarlabyrinth/action-setup-godot@d9f6c080367bc8e35dd623433be29e9f59f53a87
         with:
           version: 4.7-stable
           export-templates: true
@@ -67,7 +69,7 @@ jobs:
             exit 1
           fi
 
-      - name: Export HTML5 Web build
+      - name: Export and verify in the ephemeral runner only
         shell: bash
         run: |
           set -euo pipefail
@@ -90,22 +92,18 @@ jobs:
             "data/items/consumables.json" \
             "data/world/regions.json"; do
             if ! grep -aFq "$required_data" "$pck_file"; then
-              echo "Required game data file is missing from the Web PCK: $required_data"
+              echo "Required game data is missing from the temporary Web export."
               exit 1
             fi
           done
-          echo "Verified required game JSON data in the Web PCK."
-          echo "Web export file inventory:"
-          find build/web -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
-          du -sh build/web
+          echo "Temporary Web export structure verified; no game files will be uploaded."
 
-      - name: Smoke-test Web build in Chromium (Playwright)
+      - name: Smoke-test temporary Web build in Chromium
         shell: bash
         run: |
           set -euo pipefail
-          npm install --no-save playwright
+          npm install --no-save playwright@1.55.0
           npx playwright install --with-deps chromium
-          mkdir -p build/test-evidence
           python3 -m http.server 8000 --directory build/web > /tmp/godot-web-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
@@ -123,36 +121,18 @@ jobs:
             await page.waitForFunction(() => {
               const canvas = document.querySelector('canvas');
               return !!canvas && canvas.width > 0 && canvas.height > 0;
-            }, { timeout: 90000 });
+            }, null, { timeout: 90000 });
             await page.waitForTimeout(10000);
-            const canvas = page.locator('canvas').first();
-            const canvasInfo = await canvas.evaluate(el => {
+            const canvasInfo = await page.locator('canvas').first().evaluate(el => {
               el.focus();
-              return {
-                width: el.width,
-                height: el.height,
-                focused: document.activeElement === el,
-                bounds: (() => {
-                  const r = el.getBoundingClientRect();
-                  return { x: r.x, y: r.y, width: r.width, height: r.height };
-                })()
-              };
+              return { width: el.width, height: el.height, focused: document.activeElement === el };
             });
-            if (!canvasInfo.width || !canvasInfo.height) {
-              throw new Error('Godot canvas has an empty drawing buffer.');
-            }
-
-            // Focus the Godot canvas directly. A pointer click is not required
-            // and can time out when the canvas is covered by the engine overlay.
+            if (!canvasInfo.width || !canvasInfo.height) throw new Error('Godot canvas has an empty drawing buffer.');
             await page.keyboard.down('ArrowUp');
             await page.waitForTimeout(1200);
             await page.keyboard.up('ArrowUp');
-            await page.waitForTimeout(500);
-            await page.screenshot({ path: 'build/test-evidence/web-preview-chromium.png', fullPage: false, timeout: 120000, animations: 'disabled' });
-
             console.log(JSON.stringify({
               title: await page.title(),
-              url: page.url(),
               canvasCount: await page.locator('canvas').count(),
               canvasInfo,
               pageErrors
@@ -162,32 +142,44 @@ jobs:
           })().catch(error => { console.error(error); process.exit(1); });
           NODE
 
-      - name: Upload browser test evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: GTA-GHIBLI-Web-Browser-Evidence
-          path: build/test-evidence/**
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload downloadable Web preview artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: GTA-GHIBLI-Web-Preview
-          path: build/web/**
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload GitHub Pages artifact
+      - name: Prepare a content-free Pages fallback
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/public-pages
+          cat > build/public-pages/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="robots" content="noindex, nofollow, noarchive">
+            <meta name="referrer" content="no-referrer">
+            <title>404 — Not Found</title>
+            <style>
+              html,body{height:100%;margin:0;background:#0b0d12;color:#d9dde5;font:16px system-ui,sans-serif}
+              body{display:grid;place-items:center}
+              main{text-align:center;padding:32px}
+              h1{font-size:clamp(42px,12vw,72px);margin:0;color:#aeb7c5}
+              p{color:#8c96a5}
+            </style>
+          </head>
+          <body><main><h1>404</h1><p>Page not found.</p></main></body>
+          </html>
+          HTML
+          cp build/public-pages/index.html build/public-pages/404.html
+
+      - name: Upload only the neutral Pages fallback
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
-          path: build/web
+          path: build/public-pages
 
   deploy-pages:
-    name: Publish browser preview to GitHub Pages
+    name: Publish neutral fallback only
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build-web
+    needs: validate-web
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -197,8 +189,8 @@ jobs:
       id-token: write
     steps:
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
 
-      - name: Deploy browser preview
+      - name: Deploy neutral fallback
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
