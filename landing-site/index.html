@@ -100,17 +100,106 @@ img{max-width:100%}
 html[dir="ltr"] .hero-copy{text-align:left}
 html[dir="ltr"] .hero h1{text-align:left}
 html[dir="ltr"] .ticks li:before{margin-left:0;margin-right:9px}
-</style></head><body>
+</style>
+<style id="gta-ghibli-reference-layout">
+/* Desktop composition follows page 3 of GTA_GHIBLI_Visual_References.pdf. */
+.top{direction:ltr;display:flex;align-items:center;justify-content:space-between;gap:clamp(10px,1.4vw,22px);padding:7px clamp(14px,2.4vw,38px)}
+.top .brand{order:0;flex:0 0 auto;direction:ltr;text-align:left;font-size:clamp(18px,1.7vw,25px);line-height:.9}
+.top .nav{order:1;direction:ltr;display:flex;flex:1 1 auto;justify-content:space-evenly;align-items:center;gap:clamp(7px,1.3vw,20px);white-space:nowrap;overflow:visible;padding:0}
+.top .nav a{direction:rtl;unicode-bidi:plaintext;flex:0 0 auto}
+.top .lang{order:2;flex:0 0 auto}
+.hero{height:clamp(310px,27vw,420px);align-items:center}
+.hero:before{background-image:linear-gradient(90deg,#000e 0%,#0009 29%,#0004 62%,#0002 100%),url('https://gta-ghibli-world.vercel.app/assets/hero.webp');background-position:center 42%;background-size:cover}
+.hero-copy{width:min(43%,610px);max-width:610px;margin:0 auto 0 0;padding:clamp(22px,4vw,62px) 0 clamp(22px,4vw,62px) clamp(20px,6vw,92px);direction:ltr;text-align:left}
+.hero h1{font-size:clamp(48px,6.2vw,86px);line-height:.98;letter-spacing:-.045em;text-align:left;direction:ltr;text-shadow:0 4px 18px #000}
+.hero-copy .eyebrow{direction:ltr;text-align:left}
+.hero-copy p{direction:rtl;text-align:left;max-width:460px;margin-left:0;margin-right:auto}
+.hero-copy .cta{direction:rtl;margin-right:auto;margin-left:0}
+.grid,.lower{direction:ltr}
+.grid>.panel,.lower>.panel{direction:rtl}
+.grid>.panel:first-child,.grid>.panel:last-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch;min-height:180px}
+.grid>.panel:first-child>.cover{grid-column:2;grid-row:1;height:100%;min-height:180px}
+.grid>.panel:first-child>.inner{grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:center}
+.grid>.panel:last-child>.cover{grid-column:1;grid-row:1;height:100%;min-height:180px}
+.grid>.panel:last-child>.inner{grid-column:2;grid-row:1;display:flex;flex-direction:column;justify-content:center}
+.people{direction:ltr}
+.people .person{direction:ltr}
+.regions{direction:ltr}
+.region{height:clamp(78px,8vw,112px)}
+.lower{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.lower>.panel{min-height:145px}
+.lower .lower-cover{display:block;grid-column:1;grid-row:1;width:100%;height:100%;min-height:145px;object-fit:cover}
+.lower #updates,.lower #features{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);align-items:stretch}
+.lower #updates>.inner,.lower #features>.inner{grid-column:2;grid-row:1;display:flex;flex-direction:column;justify-content:center;padding:11px}
+.lower #world>.inner{padding:12px}
+.anchor-alias{display:block;position:relative;top:-70px;visibility:hidden}
+.section{padding:13px 0}
+.panel h2{font-size:clamp(15px,1.55vw,21px);margin-bottom:8px}
+.desc{font-size:clamp(11px,1.05vw,13px);line-height:1.65}
+.ticks{font-size:clamp(11px,1vw,13px);line-height:1.9}
+.person img{height:clamp(82px,8vw,128px)}
+.person b{font-size:10px;padding:6px 2px}
+.regions{gap:6px}
+.region b{font-size:clamp(8px,.8vw,10px)}
+.reference-footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;min-height:72px;margin-top:0;padding:10px clamp(16px,2.5vw,40px);border:0;border-top:2px solid #d39a24;border-radius:0;background:radial-gradient(ellipse at 50% 30%,#6d4810 0%,#201504 55%,#030303 100%);box-shadow:inset 0 8px 20px #c58a2a20;color:#ffd45c}
+.reference-footer strong{text-align:center;font-size:clamp(14px,1.55vw,21px);font-weight:1000;text-shadow:0 2px 8px #000}
+.footer-social{display:flex;align-items:center;gap:9px}
+.footer-social span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#f3b72d;color:#090909;font-weight:1000;font-size:17px}
+.footer-tag{display:block;padding:8px 16px;border-radius:24px;background:linear-gradient(120deg,#ffe17a,#d99b20);color:#171006;font-size:11px;font-weight:1000;white-space:nowrap}
+.foot{display:none}
+@media(max-width:1100px) and (min-width:851px){
+ .top{gap:8px;padding-inline:14px}
+ .top .nav{gap:7px;font-size:11px}
+ .top .lang{font-size:10px;padding:6px 9px}
+ .grid{gap:9px}
+ .lower{gap:9px}
+ .lower .inner{padding:9px}
+ .footer-tag{font-size:9px;padding:7px 10px}
+}
+@media(max-width:850px){
+ .top{direction:ltr;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:9px 13px}
+ .top .brand{grid-column:1;grid-row:1;justify-self:start}
+ .top .lang{grid-column:2;grid-row:1;justify-self:end}
+ .top .nav{grid-column:1/-1;grid-row:2;display:flex;direction:ltr;flex:0 0 auto;width:100%;max-width:100%;min-width:0;flex-wrap:nowrap;justify-content:flex-start;gap:18px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;padding:7px 1px 9px}
+ .top .nav a{flex:0 0 auto}
+ .hero{height:clamp(430px,112vw,570px);align-items:flex-end}
+ .hero-copy{width:100%;max-width:100%;margin:0;padding:24px 18px 28px;text-align:left}
+ .hero h1{font-size:clamp(42px,11vw,62px);text-align:left}
+ .hero-copy p{max-width:100%;width:100%;text-align:left}
+ .grid,.lower{grid-template-columns:minmax(0,1fr);gap:11px}
+ .grid>.panel:first-child,.grid>.panel:last-child{display:block;min-height:0}
+ .grid>.panel:first-child>.cover,.grid>.panel:last-child>.cover{width:100%;height:clamp(150px,45vw,220px);min-height:0}
+ .grid>.panel:first-child>.inner,.grid>.panel:last-child>.inner{display:block}
+ .lower #updates,.lower #features{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);min-height:145px}
+ .lower .lower-cover{min-height:145px}
+ .lower #updates>.inner,.lower #features>.inner{padding:12px}
+ .regions{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .region{height:clamp(75px,20vw,105px)}
+ .reference-footer{grid-template-columns:1fr;justify-items:center;gap:9px;text-align:center;padding:14px 12px}
+ .reference-footer strong{font-size:14px}
+ .footer-social{justify-content:center}
+ .footer-tag{font-size:10px}
+}
+@media(max-width:390px){
+ .top .nav{gap:16px;font-size:10px}
+ .hero-copy{padding-inline:15px}
+ .hero h1{font-size:clamp(38px,11vw,46px)}
+ .lower #updates,.lower #features{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+ .lower .inner{padding:9px}
+ .regions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .region:last-child{grid-column:span 2}
+}
+</style>
+</head><body>
 <header class="top"><a class="brand" href="#home">♛ GTA<br>GHIBLI</a><nav class="nav"><a href="#home" data-i18n="navHome">الرئيسية</a><a href="#game" data-i18n="navGame">عن اللعبة</a><a href="#world" data-i18n="navWorld">العالم والمناطق</a><a href="#characters" data-i18n="navCharacters">الشخصيات</a><a href="#features" data-i18n="navFeatures">المميزات</a><a href="#gallery" data-i18n="navGallery">المعرض</a><a href="#updates" data-i18n="navUpdates">التحديثات</a></nav><button class="lang" id="language-toggle" type="button" aria-label="Switch language" aria-pressed="false">◎ English</button></header>
 <main><section class="hero" id="home"><div class="hero-copy"><div class="eyebrow">AN ORIGINAL OPEN-WORLD ADVENTURE</div><h1>GTA GHIBLI</h1><p data-i18n="heroText">اكتشف مدينة نابضة بالحياة، وسواحل ذهبية، ومرتفعات خضراء. قابل الشخصيات، وخض مغامراتك، واكتب حكايتك في عالم GTA GHIBLI.</p><a class="cta" href="#game" data-i18n="heroCta">▶ ابدأ رحلتك الآن　❯</a></div></section><div class="band" data-i18n="band">✦ عِش المغامرة — اكتشف العالم — اصنع قصتك ✦</div>
 <div class="section" id="game"><div class="grid"><article class="panel"><img class="cover" src="https://gta-ghibli-world.vercel.app/assets/world-scene.webp" alt="مشهد من عالم اللعبة"><div class="inner"><h2 data-i18n="gameWorldTitle">🌐 عالم اللعبة</h2><p class="desc" data-i18n="gameWorldText">من الشوارع النابضة إلى الشواطئ والجبال، استكشف مناطق متنوعة مليئة بالحياة.</p><a class="cta" href="#world" data-i18n="discoverWorld">اكتشف العالم</a></div></article>
 <article class="panel" id="characters"><div class="inner"><h2 data-i18n="charactersTitle">✦ الشخصيات الرئيسية</h2><div class="people"><div class="person"><img src="https://gta-ghibli-world.vercel.app/assets/leo-bennett.webp" alt="Leo Bennett"><b>Leo Bennett</b></div><div class="person"><img src="https://gta-ghibli-world.vercel.app/assets/claire-bennett.webp" alt="Claire Bennett"><b>Claire Bennett</b></div><div class="person"><img src="https://gta-ghibli-world.vercel.app/assets/mia-bennett.webp" alt="Mia Bennett"><b>Mia Bennett</b></div><div class="person"><img src="https://gta-ghibli-world.vercel.app/assets/nora-blake.webp" alt="Nora Blake"><b>Nora Blake</b></div></div><p class="desc" data-i18n="charactersText">أبطال الحكاية وشخصيات ترافقك في رحلتك.</p></div></article>
-<article class="panel"><img class="cover" src="https://gta-ghibli-world.vercel.app/assets/main-menu.webp" alt="القائمة الرئيسية للعبة"><div class="inner"><h2 data-i18n="gameplayTitle">🎮 أسلوب اللعب</h2><ul class="ticks"><li data-i18n="gameplay1">حركة سلسة وواقعية</li><li data-i18n="gameplay2">عالم مفتوح وممتع</li><li data-i18n="gameplay3">مهام متنوعة ومثيرة</li><li data-i18n="gameplay4">تحكم مريح على الجوال</li></ul></div></article></div>
-<div class="lower"><article class="panel" id="updates"><div class="inner"><h2 data-i18n="updatesTitle">📣 آخر التحديثات</h2><p class="desc" data-i18n="updatesText">أهلاً بكم في GTA GHIBLI — مغامرة جديدة تتوسع مع كل تحديث.</p></div></article>
-<article class="panel" id="world"><div class="inner"><h2 data-i18n="regionsTitle">📍 المناطق الرئيسية</h2><div class="regions"><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/harbor-city.webp" alt="Harbor City"><b>Harbor City</b></div><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/sapphire-coast.webp" alt="Sapphire Coast"><b>Sapphire Coast</b></div><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/pine-highlands.webp" alt="Pine Highlands"><b>Pine Highlands</b></div><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/amber-valley.webp" alt="Amber Valley"><b>Amber Valley</b></div><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/marsa-al-noor.webp" alt="Marsa Al-Noor"><b>Marsa Al-Noor</b></div></div></div></article>
-<article class="panel" id="features"><div class="inner"><h2 data-i18n="featuresTitle">★ المميزات القادمة</h2><ul class="ticks"><li data-i18n="feature1">مزيد من المركبات</li><li data-i18n="feature2">مهمات أعمق</li><li data-i18n="feature3">تحسينات رسومية مذهلة</li></ul></div></article></div>
-<section class="section" id="gallery"><div class="world"><div><div class="eyebrow">EXPLORE • DRIVE • DISCOVER</div><h2 data-i18n="galleryTitle" style="color:var(--gold);font-size:28px">رحلتك تبدأ من هنا</h2><p class="desc" data-i18n="galleryText">مدينة واحدة، خمس مناطق، وشخصيات لكل منها قصتها. انطلق واكتشف تفاصيل عالم GTA GHIBLI.</p></div><img src="https://gta-ghibli-world.vercel.app/assets/harbor-city.webp" alt="مشهد من عالم GTA GHIBLI" loading="lazy"></div></section>
-<div class="notice"><b data-i18n="noticeLabel">ملاحظة:</b> <span data-i18n="noticeText">هذا الموقع تعريفي بمشروع GTA GHIBLI. تشغيل نسخة اللعبة داخل المتصفح يحتاج نشر نسخة Web فعلية منفصلة ومختبرة.</span></div></div></main><footer data-i18n="footer">♛ انضم إلى عالم GTA GHIBLI ... حيث تبدأ قصتك الخاصة! ♛</footer><div class="foot">GTA GHIBLI System — Ultimate Driving Suite 19　|　© 2026 GTA GHIBLI</div><script id="gta-ghibli-language-switcher">
+<article class="panel"><img class="cover" src="/assets/gameplay-reference.webp" alt="مشهد قيادة دراجة في عالم اللعبة"><div class="inner"><h2 data-i18n="gameplayTitle">🎮 أسلوب اللعب</h2><ul class="ticks"><li data-i18n="gameplay1">حركة سلسة وواقعية</li><li data-i18n="gameplay2">عالم مفتوح وممتع</li><li data-i18n="gameplay3">مهام متنوعة ومثيرة</li><li data-i18n="gameplay4">تحكم مريح على الجوال</li></ul></div></article></div>
+<div class="lower"><article class="panel" id="updates"><img class="lower-cover" src="/assets/updates-reference.webp" alt="مروحية فوق المدينة عند الغروب"><div class="inner"><h2 data-i18n="updatesTitle">📣 آخر التحديثات</h2><p class="desc" data-i18n="updatesText">أهلاً بكم في GTA GHIBLI — مغامرة جديدة تتوسع مع كل تحديث.</p></div></article>
+<article class="panel" id="world"><div class="inner"><span id="gallery" class="anchor-alias" aria-hidden="true"></span><h2 data-i18n="regionsTitle">📍 المناطق الرئيسية</h2><div class="regions"><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/harbor-city.webp" alt="Harbor City"><b>Harbor City</b></div><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/sapphire-coast.webp" alt="Sapphire Coast"><b>Sapphire Coast</b></div><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/pine-highlands.webp" alt="Pine Highlands"><b>Pine Highlands</b></div><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/amber-valley.webp" alt="Amber Valley"><b>Amber Valley</b></div><div class="region"><img src="https://gta-ghibli-world.vercel.app/assets/marsa-al-noor.webp" alt="Marsa Al-Noor"><b>Marsa Al-Noor</b></div></div></div></article>
+<article class="panel" id="features"><img class="lower-cover" src="/assets/features-reference.webp" alt="شخصية تطل على المدينة عند الغروب"><div class="inner"><h2 data-i18n="featuresTitle">★ المميزات القادمة</h2><ul class="ticks"><li data-i18n="feature1">مزيد من المركبات</li><li data-i18n="feature2">مهمات أعمق</li><li data-i18n="feature3">تحسينات رسومية مذهلة</li></ul></div></article></div>
+</div></main><footer class="reference-footer"><div class="footer-social" aria-label="Social icons"><span aria-label="YouTube">▶</span><span aria-label="Discord">●</span><span aria-label="X">𝕏</span><span aria-label="Facebook">f</span></div><strong data-i18n="footer">♛ انضم إلى عالم GTA GHIBLI ... حيث تبدأ قصتك الخاصة! ♛</strong><span class="footer-tag" data-i18n="footerTag">اللعبة القادمة ... كن أول من يعرفها</span></footer><script id="gta-ghibli-language-switcher">
 (() => {
 const dictionaries = {
 ar:{
@@ -124,7 +213,7 @@ updatesTitle:"📣 آخر التحديثات",updatesText:"أهلاً بكم ف�
 regionsTitle:"📍 المناطق الرئيسية",featuresTitle:"★ المميزات القادمة",feature1:"مزيد من المركبات",feature2:"مهمات أعمق",feature3:"تحسينات رسومية مذهلة",
 galleryTitle:"رحلتك تبدأ من هنا",galleryText:"مدينة واحدة، خمس مناطق، وشخصيات لكل منها قصتها. انطلق واكتشف تفاصيل عالم GTA GHIBLI.",
 noticeLabel:"ملاحظة:",noticeText:"هذا الموقع تعريفي بمشروع GTA GHIBLI. تشغيل نسخة اللعبة داخل المتصفح يحتاج نشر نسخة Web فعلية منفصلة ومختبرة.",
-footer:"♛ انضم إلى عالم GTA GHIBLI ... حيث تبدأ قصتك الخاصة! ♛"
+footer:"♛ انضم إلى عالم GTA GHIBLI ... حيث تبدأ قصتك الخاصة! ♛",footerTag:"اللعبة القادمة ... كن أول من يعرفها"
 },
 en:{
 navHome:"Home",navGame:"About the game",navWorld:"World & regions",navCharacters:"Characters",navFeatures:"Features",navGallery:"Gallery",navUpdates:"Updates",
@@ -137,7 +226,7 @@ updatesTitle:"📣 Latest updates",updatesText:"Welcome to GTA GHIBLI — a new 
 regionsTitle:"📍 Main regions",featuresTitle:"★ Upcoming features",feature1:"More vehicles",feature2:"Deeper missions",feature3:"Impressive visual improvements",
 galleryTitle:"Your journey starts here",galleryText:"One city, five regions, and characters with stories of their own. Set out and discover the world of GTA GHIBLI.",
 noticeLabel:"Note:",noticeText:"This is an informational website for the GTA GHIBLI project. Playing the game in a browser requires a separate, tested Web build.",
-footer:"♛ Join the world of GTA GHIBLI ... where your own story begins! ♛"
+footer:"♛ Join the world of GTA GHIBLI ... where your own story begins! ♛",footerTag:"Coming soon ... be the first to know"
 }
 };
 const button=document.getElementById("language-toggle");
