@@ -102,7 +102,7 @@ func _fail(message: String) -> void:
 
 
 func _cleanup_fixture() -> void:
-	get_tree().paused = false
+	get_root().get_tree().paused = false
 	if is_instance_valid(_fixture):
 		_fixture.free()
 		_fixture = null
