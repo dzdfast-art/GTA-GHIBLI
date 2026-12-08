@@ -1,0 +1,71 @@
+name: PR1 runtime and mobile regression audit
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "assets/**/*.obj"
+      - "tests/mobile_controls_regression_test.gd"
+      - "scripts/ui/mobile_controls.gd"
+      - "scripts/ui/virtual_joystick.gd"
+      - "scripts/player/player_controller.gd"
+      - "scripts/camera/third_person_camera.gd"
+      - "tools/validate_obj_surface_counts.py"
+      - ".github/workflows/pr1-runtime-mobile-audit.yml"
+      - "project.godot"
+      - "**/*.tscn"
+      - "**/*.tres"
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-mobile-audit:
+    name: OBJ surface budget, leak-free teardown, and four-way controls
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: false
+
+      - name: Import project and capture diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --editor --path . --quit 2>&1 | tee build/godot-import.log
+          if grep -Eiq 'MAX_MESH_SURFACES|ObjectDB instances were leaked|resources still in use' build/godot-import.log; then
+            echo "Godot import reported a mesh-surface or resource-lifetime diagnostic."
+            exit 1
+          fi
+
+      - name: Enforce OBJ mesh surface budget
+        run: python3 tools/validate_obj_surface_counts.py
+
+      - name: Run four-direction mobile controls regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --script tests/mobile_controls_regression_test.gd 2>&1 | tee build/mobile-controls.log
+          if grep -Eiq 'ObjectDB instances were leaked|resources still in use|MAX_MESH_SURFACES' build/mobile-controls.log; then
+            echo "Mobile regression test leaked objects/resources or hit the mesh-surface limit."
+            exit 1
+          fi
+
+      - name: Prove the regression gate catches an intentional failure
+        shell: bash
+        run: |
+          set -euo pipefail
+          if godot --headless --path . --script tests/mobile_controls_regression_test.gd -- --negative-control > build/mobile-negative-control.log 2>&1; then
+            cat build/mobile-negative-control.log
+            echo "Negative control unexpectedly passed."
+            exit 1
+          fi
+          grep -q "NEGATIVE CONTROL" build/mobile-negative-control.log
+          echo "PASS: intentional negative control was detected."
