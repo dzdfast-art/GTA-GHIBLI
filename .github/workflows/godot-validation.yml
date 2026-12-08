@@ -1,3 +1,4 @@
+# Dedicated PR #1 regression branch; this workflow does not modify or merge main.
 name: Godot validation
 
 on:
