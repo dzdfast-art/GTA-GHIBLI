@@ -35,3 +35,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+      - name: Scan complete Git history for previously committed secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          gitleaks detect --source . --redact --exit-code=2
