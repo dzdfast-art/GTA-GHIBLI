@@ -93,6 +93,18 @@ func _run() -> void:
 	if str(forward_route.get("status", "")) != "ok":
 		_fail("A one-way edge could not be traversed in its permitted direction.")
 		return
+	var shared_node_route: Dictionary = routing_probe.call(
+		"find_route",
+		Vector3(0.0, 0.0, 10.0),
+		Vector3(0.0, 0.0, -10.0)
+	)
+	var shared_node_points: PackedVector3Array = shared_node_route.get("points", PackedVector3Array())
+	if str(shared_node_route.get("status", "")) != "ok" or shared_node_points.size() != 3:
+		_fail("A short route whose endpoints snap to one road node did not retain that road node.")
+		return
+	if shared_node_points[1].distance_to(Vector3.ZERO) > 0.01 or float(shared_node_route.get("distance", 0.0)) < 19.99:
+		_fail("A short same-node GPS route incorrectly used a direct off-road shortcut.")
+		return
 	var reverse_route: Dictionary = routing_probe.call("find_route", Vector3(20.0, 0.0, 0.0), Vector3.ZERO)
 	if str(reverse_route.get("status", "")) != "unreachable":
 		_fail("The route planner incorrectly traversed a one-way edge in reverse.")
