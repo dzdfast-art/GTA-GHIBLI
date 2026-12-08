@@ -177,6 +177,8 @@ func _add_city_sign(parent: Node3D) -> void:
 		Vector3(0.0, 9.0, -23.0), _make_material(Color(0.12, 0.28, 0.36), 0.48))
 
 	var title := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	title.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	title.name = "CitySignTitle"
 	title.text = "HARBOR CITY  •  مدينة الميناء"
 	title.position = Vector3(0.0, 9.0, -22.80)
@@ -415,6 +417,8 @@ func _build_reference_skyline(parent: Node3D) -> void:
 	_add_mesh(skyline, "SkylineRooftopWaterTank", CylinderMesh.new(),
 		Vector3(-13.0, 35.0, 87.8), _make_material(Color(0.45, 0.52, 0.55), 0.62))
 	var city_name := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	city_name.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	city_name.name = "HarborCityWelcome"
 	city_name.text = "HARBOR CITY  •  مدينة الميناء"
 	city_name.position = Vector3(0.0, 7.0, 72.0)
@@ -485,6 +489,8 @@ func _build_reference_hill(parent: Node3D) -> void:
 		var scaled := _add_mesh(hill, "HillMound_%02d" % index, mound, offset, hill_color)
 		scaled.scale = Vector3(1.45, 0.72, 0.80)
 	var title := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	title.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	title.name = "HillTitle"
 	title.text = "GHIBLI"
 	title.position = Vector3(0.0, 15.0, -8.7)
@@ -545,6 +551,8 @@ func _build_reference_billboard(parent: Node3D) -> void:
 			_make_material(Color(0.84, 0.08, 0.13), 0.7))
 		bow_part.scale = Vector3(1.2, 0.7, 0.35)
 	var caption := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	caption.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	caption.name = "BillboardTitle"
 	caption.text = "GHIBLI  •  STORIES TO EXPLORE"
 	caption.position = Vector3(-2.9, 8.0, -0.43)
@@ -577,6 +585,8 @@ func _build_reference_shop(parent: Node3D) -> void:
 	_add_mesh(shop, "ShopOpenSign", sign, Vector3(0.0, 4.65, -2.18),
 		_make_material(Color(0.045, 0.12, 0.13), 0.42))
 	var open_label := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	open_label.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	open_label.name = "ShopOpenText"
 	open_label.text = "24/7  OPEN"
 	open_label.position = Vector3(0.0, 4.62, -2.30)
@@ -586,6 +596,8 @@ func _build_reference_shop(parent: Node3D) -> void:
 	open_label.outline_size = 7
 	shop.add_child(open_label)
 	var store_title := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	store_title.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	store_title.name = "StoreTitle"
 	store_title.text = "MARKET  •  بقالة"
 	store_title.position = Vector3(0.0, 3.72, -2.24)
