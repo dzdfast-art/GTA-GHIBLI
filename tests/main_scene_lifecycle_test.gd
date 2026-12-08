@@ -32,7 +32,8 @@ func _run_lifecycle_test() -> void:
 		_fail("The main scene instance remained alive after queue_free().")
 		return
 	main_instance = null
-	await process_frame
+	# Let AudioServer complete its fade-out deletion for scene-owned audio.
+	await create_timer(1.0).timeout
 
 	print("PASS: Main scene ran for 180 frames, audio initialized, and all scene nodes/resources were released.")
 	quit(0)
