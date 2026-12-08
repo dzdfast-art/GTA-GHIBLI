@@ -113,6 +113,8 @@ func _build_interior() -> void:
 		Vector3(2.3, 1.15, 0.04), Color(0.42, 0.68, 0.79), false)
 
 	var title := Label3D.new()
+	# Explicit font assignment is required: Label3D does not inherit the Control theme.
+	title.font = preload("res://assets/fonts/NotoSansArabic.ttf")
 	title.name = "InteriorRoomTitle"
 	title.text = room_title_ar
 	title.position = Vector3(0.0, 3.0, -4.20)
