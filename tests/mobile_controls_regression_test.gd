@@ -14,10 +14,6 @@ func _initialize() -> void:
 
 
 func _run_mobile_controls_test() -> void:
-	if OS.get_cmdline_user_args().has("--negative-control"):
-		await _fail("NEGATIVE CONTROL: intentional failure used to prove the test gate detects a failing test.")
-		return
-
 	_world = Node3D.new()
 	root.add_child(_world)
 

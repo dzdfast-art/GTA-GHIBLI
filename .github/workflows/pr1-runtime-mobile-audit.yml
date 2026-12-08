@@ -6,6 +6,7 @@ on:
     paths:
       - "assets/**/*.obj"
       - "tests/mobile_controls_regression_test.gd"
+      - "tests/ci_negative_control_test.gd"
       - "tests/pause_settings_menu_test.gd"
       - "tests/video_reference_world_flow_test.gd"
       - "tests/nature_ambience_assets_test.gd"
@@ -65,14 +66,15 @@ jobs:
             exit 1
           fi
 
-      - name: Prove the regression gate catches an intentional failure
+      - name: Verify CI rejects a deliberate failure (isolated control)
         shell: bash
         run: |
           set -euo pipefail
-          if godot --headless --verbose --path . --script tests/mobile_controls_regression_test.gd -- --negative-control > build/mobile-negative-control.log 2>&1; then
-            cat build/mobile-negative-control.log
-            echo "Negative control unexpectedly passed."
+          if bash tools/ci/run_godot_leak_checked.sh res://tests/ci_negative_control_test.gd > build/negative-control.log 2>&1; then
+            cat build/negative-control.log
+            echo "FAIL: CI accepted the deliberate failure sentinel."
             exit 1
           fi
-          grep -q "NEGATIVE CONTROL" build/mobile-negative-control.log
-          echo "PASS: intentional negative control was detected."
+          grep -q "CI_NEGATIVE_CONTROL" build/negative-control.log
+          grep -q "FAIL: Godot reported" build/negative-control.log
+          echo "PASS: CI rejected the separate deliberate failure sentinel; gameplay tests remain independent."

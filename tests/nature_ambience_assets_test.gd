@@ -4,7 +4,6 @@ const AMBIENCE_SCRIPT = preload("res://scripts/audio/nature_ambience.gd")
 const EXPECTED_THEMES := ["dawn", "forest_day", "night", "coast", "rain", "storm"]
 
 var _ambience: Node
-var _loaded_assets: Array[AudioStreamWAV] = []
 
 func _initialize() -> void:
 	call_deferred("_run_test")
@@ -32,14 +31,13 @@ func _run_test() -> void:
 			if not ResourceLoader.exists(path):
 				await _fail("An ambience variation is missing: " + path)
 				return
-			var asset := load(path) as AudioStreamWAV
+			var asset := ResourceLoader.load(path, "AudioStreamWAV", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamWAV
 			if asset == null or asset.mix_rate != 22050 or not asset.stereo:
 				await _fail("An ambience variation is not stereo 22050 Hz PCM WAV: " + path)
 				return
 			if asset.get_length() < 20.0 or asset.get_length() > 23.0:
 				await _fail("An ambience variation has an unexpected duration: " + path)
 				return
-			_loaded_assets.append(asset)
 			asset = null
 	if str(ambience.get("_field_recording_theme")) != "dawn":
 		await _fail("The opening ambience theme changed unexpectedly during validation.")
@@ -74,6 +72,5 @@ func _cleanup_fixture() -> void:
 	if is_instance_valid(_ambience):
 		_ambience.free()
 		_ambience = null
-	_loaded_assets.clear()
 	await process_frame
 	await process_frame
