@@ -215,7 +215,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build
-          godot --headless --verbose --path . --quit-after 180 2>&1 | tee build/main-scene-smoke.log
+          godot --headless --verbose --path . --script res://tests/main_scene_runtime_smoke_test.gd 2>&1 | tee build/main-scene-smoke.log
           if grep -Eq "ERROR:|SCRIPT ERROR:" build/main-scene-smoke.log; then
             echo "Main scene smoke test emitted runtime errors."
             exit 1
