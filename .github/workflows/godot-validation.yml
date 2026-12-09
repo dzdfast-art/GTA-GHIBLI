@@ -15,6 +15,7 @@ on:
       - "scripts/**"
       - "tests/**"
       - "tools/**"
+      - ".github/workflows/godot-validation.yml"
   schedule:
     - cron: "0 8 * * *"
       timezone: "Africa/Algiers"
@@ -177,7 +178,7 @@ jobs:
         run: godot --headless --path . --script res://tests/mission_004_runtime_test.gd
 
       - name: Test original ambience audio assets
-        run: godot --headless --path . --script res://tests/nature_ambience_assets_test.gd
+        run: godot --headless --verbose --path . --script res://tests/nature_ambience_assets_test.gd
 
       - name: Test Arabic voice emotion and acting directions
         run: godot --headless --path . --script res://tests/voice_performance_data_test.gd
@@ -204,7 +205,7 @@ jobs:
         run: godot --headless --path . --script res://tests/side_activity_director_test.gd
 
       - name: Test Ghibli visual upgrade
-        run: godot --headless --path . --script res://tests/graphics_quality_pass_test.gd
+        run: godot --headless --verbose --path . --script res://tests/graphics_quality_pass_test.gd
 
       - name: Test reference composition, camera, and live HUD
         run: godot --headless --path . --script res://tests/reference_composition_hud_test.gd
@@ -214,7 +215,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build
-          godot --headless --path . --quit-after 180 2>&1 | tee build/main-scene-smoke.log
+          godot --headless --verbose --path . --quit-after 180 2>&1 | tee build/main-scene-smoke.log
           if grep -Eq "ERROR:|SCRIPT ERROR:" build/main-scene-smoke.log; then
             echo "Main scene smoke test emitted runtime errors."
             exit 1
