@@ -1,0 +1,66 @@
+name: Publish neutral 404 page to GitHub Pages
+
+on:
+  push:
+    branches:
+      - fix/github-pages-404-only-20261210
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gta-ghibli-pages-404
+  cancel-in-progress: false
+
+jobs:
+  deploy-404:
+    name: Build and publish only the neutral 404 page
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+        with:
+          enablement: true
+
+      - name: Create neutral 404 page
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p public-pages
+          cat > public-pages/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="robots" content="noindex, nofollow, noarchive">
+            <meta name="referrer" content="no-referrer">
+            <title>404 — Not Found</title>
+            <style>
+              html,body{height:100%;margin:0;background:#0b0d12;color:#d9dde5;font:16px system-ui,sans-serif}
+              body{display:grid;place-items:center}
+              main{text-align:center;padding:32px}
+              h1{font-size:clamp(42px,12vw,72px);margin:0;color:#aeb7c5}
+              p{color:#8c96a5}
+            </style>
+          </head>
+          <body><main><h1>404</h1><p>Page not found.</p></main></body>
+          </html>
+          HTML
+          cp public-pages/index.html public-pages/404.html
+
+      - name: Upload the 404-only Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: public-pages
+
+      - name: Deploy 404 page
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
