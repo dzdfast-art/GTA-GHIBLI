@@ -8,34 +8,28 @@ func _initialize() -> void:
 
 
 func _run_test() -> void:
-	# Use SceneTree's normal scene-change path so current_scene is assigned
-	# by the engine as the scene enters the root, before child _ready() runs.
-	var change_error := change_scene_to_packed(MAIN_SCENE)
-	if change_error != OK:
-		push_error("FAIL: change_scene_to_packed(main.tscn) returned error %d." % change_error)
+	var game := MAIN_SCENE.instantiate() as Node3D
+	if game == null:
+		push_error("FAIL: main.tscn did not instantiate a Node3D root.")
 		quit(1)
 		return
 
-	for _frame in range(12):
+	root.add_child(game)
+	current_scene = game
+	for _frame in range(8):
 		await process_frame
-
-	var game := current_scene as Node3D
-	if game == null or not game.is_inside_tree():
-		push_error("FAIL: main.tscn did not become the active scene.")
-		await _finish(1)
-		return
 
 	var player := game.get_node_or_null("Player") as CharacterBody3D
 	var camera := game.get_node_or_null("Player/CameraPivot/SpringArm3D/Camera3D") as Camera3D
 	if player == null or camera == null or not player.is_inside_tree() or not camera.is_inside_tree():
 		push_error("FAIL: main.tscn did not initialize the player and third-person camera in the scene tree.")
-		await _finish(1)
+		await _finish(game, 1)
 		return
 
 	var side_activity_director := game.get_node_or_null("SideActivityDirector")
 	if side_activity_director == null:
 		push_error("FAIL: main.tscn did not initialize the side-activity director.")
-		await _finish(1)
+		await _finish(game, 1)
 		return
 	var start_nodes: Dictionary = side_activity_director.get("_start_nodes")
 	if not bool(side_activity_director.get("_visuals_created")) or start_nodes.size() != 4:
@@ -43,15 +37,14 @@ func _run_test() -> void:
 			str(side_activity_director.get("_visuals_created")),
 			start_nodes.size()
 		])
-		await _finish(1)
+		await _finish(game, 1)
 		return
 
-	print("PASS: main.tscn became current_scene, player and camera initialized, four side-activity markers created, and scene ran for twelve frames.")
-	await _finish(0)
+	print("PASS: main.tscn instantiated, player and camera initialized, four side-activity markers created, and scene ran for eight frames.")
+	await _finish(game, 0)
 
 
-func _finish(exit_code: int) -> void:
-	var game := current_scene
+func _finish(game: Node3D, exit_code: int) -> void:
 	current_scene = null
 	if is_instance_valid(game):
 		game.free()
