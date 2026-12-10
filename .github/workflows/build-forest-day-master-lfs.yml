@@ -68,6 +68,12 @@ jobs:
         run: |
           git add .gitattributes audio/ambience/source_master/willow_forest_day_master_07min.wav
           git lfs ls-files
-          git commit -m "Add original 7-minute forest ambience master via Git LFS"
-          git push origin HEAD:main
+
+          if git diff --cached --quiet; then
+            echo "LFS source and attributes are already committed; skipping empty commit and push."
+          else
+            git commit -m "Add original 7-minute forest ambience master via Git LFS"
+            git push origin HEAD:main
+          fi
+
           git lfs fsck
