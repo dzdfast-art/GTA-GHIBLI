@@ -439,3 +439,20 @@ Implement collision-validated road-edge projection / walkable endpoint connector
 - **Regression coverage:** the foundation test places both endpoints on opposite sides of the same node and asserts that the generated route contains the node and measures the two legs.
 - **Validation status:** code and regression test committed; GitHub Actions validation is pending. This is not yet classified as TESTED until the run for the new branch head passes.
 - **Known limitation:** this graph-level correction does not perform physics collision/raycast checks against buildings, water or terrain. Full collision-aware endpoint connectors and GPS route validation remain PLANNED / NOT VERIFIED.
+
+---
+
+## Scheduled audit — 2026-12-10 10:35 Africa/Algiers
+
+- Direct GitHub read: `main` is `20406acaf606532902e1cf0db0d942aa93fd4372` (commit dated 2026-12-08); Web branch is `web/standalone-from-empty-2026-11-22` at `c1e936ef11757baa5e389e5b6da284d76391e9c1` (commit dated 2026-12-08). No branch write or merge was made in this audit.
+- Historical PR #35 is closed and merged; GitHub reports merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`. It is not Draft/open. No attempt was made to reopen, retarget or alter it.
+- Exact branch validation: [Web CI run #536](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48028608031), head SHA `c1e936ef11757baa5e389e5b6da284d76391e9c1`, completed SUCCESS on 2026-12-08 09:23 UTC. All 12 substantive steps passed: checkout, Godot 4.7/templates, JSON validation, research helper validation, import, gameplay foundation regression, WebAssembly export, export-file verification, Chromium installation, localhost Chromium/WebGL2 runtime smoke, and temporary size/hash measurement/deletion.
+- GPS status at this tested SHA: Dijkstra road-graph routing, directed-edge handling, bounded endpoint snap, blocked-edge detours, unreachable handling, and the same-node waypoint regression are covered by `web-edition/tests/web_foundation_test.gd`. The same-node case explicitly retains the shared road node to prevent a direct chord between endpoints. This is graph-level correctness only; endpoint connectors and road edges are not collision-validated against world geometry. **Collision-aware GPS remains PLANNED / NOT VERIFIED**, not implemented.
+- The current source is a small 16-node / 16-edge prototype graph with generated blockout road geometry. Four region labels and a few primitive buildings/props remain blockout content. Full road coverage, bridge/terrain transitions, interiors, world streaming, NPC/traffic behavior and complete campaign remain incomplete.
+- This scheduled audit did not run Godot locally or alter gameplay code. The verified run above is the exact available CI evidence; it must not be attributed to a newer SHA. No current export size/hash is asserted here beyond the run's own log because the complete measurement lines were not independently re-read in this audit. Export output is ephemeral by workflow design; no public artifact is expected.
+- No Firefox/Safari test, manual visual review, physical-device test, full save/restart coverage, original bundled audio/Arabic human voice performance, or 4 GB genuine-content milestone is established.
+- Repository-wide note: `main` has a separate recent workflow run [#48515221366](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48515221366) for the neutral Pages fallback. This is not the Web game CI and does not validate or deploy this standalone game. No Pages/Vercel action was initiated by this audit.
+
+### Next engineering gate
+
+Implement collision-aware road projection/endpoint connectors and segment validation against actual drivable road surfaces and blocking collision geometry, with positive/negative regression fixtures. Keep graph topology routing separate from geometric validation; return a clear invalid/unreachable result when a start or destination cannot be safely connected. Then rerun the full Web CI and Chromium smoke on the resulting exact commit before changing this ledger to TESTED.
