@@ -126,9 +126,13 @@ jobs:
             const errors = [];
             const badAssets = [];
             const loadedAssets = new Set();
+            const loadedAssets = new Set();
             page.on('pageerror', error => errors.push(error.message));
             page.on('response', response => {
-              if (/\\.(wasm|pck|js)(\\?|$)/i.test(response.url()) && !response.ok()) {
+              const pathname = new URL(response.url()).pathname.toLowerCase();
+              const extension = ['.wasm', '.pck', '.js'].find(ext => pathname.endsWith(ext));
+              if (extension) loadedAssets.add(extension);
+              if (extension && !response.ok()) {
                 badAssets.push({ url: response.url(), status: response.status() });
               }
             });
@@ -183,9 +187,13 @@ jobs:
             const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
             const errors = [];
             const badAssets = [];
+            const loadedAssets = new Set();
             page.on('pageerror', error => errors.push(error.message));
             page.on('response', response => {
-              if (/\\.(wasm|pck|js)(\\?|$)/i.test(response.url()) && !response.ok()) {
+              const pathname = new URL(response.url()).pathname.toLowerCase();
+              const extension = ['.wasm', '.pck', '.js'].find(ext => pathname.endsWith(ext));
+              if (extension) loadedAssets.add(extension);
+              if (extension && !response.ok()) {
                 badAssets.push({ url: response.url(), status: response.status() });
               }
             });
@@ -202,8 +210,8 @@ jobs:
             const info = await page.locator('canvas').first().evaluate(canvas => ({
               width: canvas.width, height: canvas.height, webgl2: !!canvas.getContext('webgl2')
             }));
-            if (errors.length || badAssets.length) throw new Error(JSON.stringify({ errors, badAssets }));
-            console.log('PUBLIC_WEB_ACCEPTANCE=PASS ' + JSON.stringify({ url: process.env.GAME_URL, title: await page.title(), ...info, errors, badAssets }));
+            if (errors.length || badAssets.length || ['.wasm', '.pck', '.js'].some(ext => !loadedAssets.has(ext))) throw new Error(JSON.stringify({ errors, badAssets, loadedAssets: [...loadedAssets] }));
+            console.log('PUBLIC_WEB_ACCEPTANCE=PASS ' + JSON.stringify({ url: process.env.GAME_URL, title: await page.title(), ...info, errors, badAssets, loadedAssets: [...loadedAssets] }));
             await browser.close();
           })().catch(error => { console.error(error); process.exit(1); });
           NODE
