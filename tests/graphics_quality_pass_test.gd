@@ -2,13 +2,16 @@ extends SceneTree
 
 const MAIN_SCENE: PackedScene = preload("res://main.tscn")
 
+var _main_scene_instance: Node3D
+
 
 func _initialize() -> void:
 	call_deferred("_run_test")
 
 
 func _run_test() -> void:
-	var main := MAIN_SCENE.instantiate() as Node3D
+	_main_scene_instance = MAIN_SCENE.instantiate() as Node3D
+	var main := _main_scene_instance
 	root.add_child(main)
 	await process_frame
 	await process_frame
@@ -74,9 +77,18 @@ func _run_test() -> void:
 		return
 
 	print("PASS: stylized player, upgraded sports car, instanced Harbor City skyline, and village blossom trees.")
-	quit(0)
+	await _finish(0)
 
 
 func _fail(message: String) -> void:
 	push_error("FAIL: " + message)
-	quit(1)
+	call_deferred("_finish", 1)
+
+
+func _finish(exit_code: int) -> void:
+	if is_instance_valid(_main_scene_instance):
+		_main_scene_instance.free()
+	_main_scene_instance = null
+	await process_frame
+	await process_frame
+	quit(exit_code)
