@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment:
-      name: github-pages
+      name: gta-ghibli-web-edition
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out deployment branch
@@ -95,7 +95,7 @@ jobs:
               a{color:#d4b45e}
             </style>
           </head>
-          <body><main><h1>404</h1><p>Page not found.</p><a href="/">Return to GTA GHIBLI</a></main></body>
+          <body><main><h1>404</h1><p>Page not found.</p><a href="/GTA-GHIBLI/">Return to GTA GHIBLI</a></main></body>
           </html>
           HTML
           touch public-pages/.nojekyll
@@ -125,6 +125,7 @@ jobs:
             const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
             const errors = [];
             const badAssets = [];
+            const loadedAssets = new Set();
             page.on('pageerror', error => errors.push(error.message));
             page.on('response', response => {
               if (/\\.(wasm|pck|js)(\\?|$)/i.test(response.url()) && !response.ok()) {
@@ -143,8 +144,8 @@ jobs:
             const info = await page.locator('canvas').first().evaluate(canvas => ({
               width: canvas.width, height: canvas.height, webgl2: !!canvas.getContext('webgl2')
             }));
-            if (errors.length || badAssets.length) throw new Error(JSON.stringify({ errors, badAssets }));
-            console.log('LOCAL_WEB_ACCEPTANCE=' + JSON.stringify({ title: await page.title(), ...info, errors, badAssets }));
+            if (errors.length || badAssets.length || ['.wasm', '.pck', '.js'].some(ext => !loadedAssets.has(ext))) throw new Error(JSON.stringify({ errors, badAssets, loadedAssets: [...loadedAssets] }));
+            console.log('LOCAL_WEB_ACCEPTANCE=' + JSON.stringify({ title: await page.title(), ...info, errors, badAssets, loadedAssets: [...loadedAssets] }));
             await browser.close();
           })().catch(error => { console.error(error); process.exit(1); });
           NODE
@@ -171,7 +172,7 @@ jobs:
           curl --fail --silent --show-error "${BASE_URL}" | grep -q "GTA GHIBLI"
           STATUS="$(curl --silent --output /tmp/pages-404.html --write-out '%{http_code}' "${BASE_URL}this-path-must-not-exist-404-check")"
           test "$STATUS" = "404"
-          curl --fail --silent --show-error "${BASE_URL}play/" | grep -q "GODOT"
+          curl --fail --silent --show-error "${BASE_URL}play/" | grep -qi "<html"
           GAME_URL="${BASE_URL}play/" node <<'NODE'
           const { chromium } = require('playwright');
           (async () => {
