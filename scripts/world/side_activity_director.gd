@@ -78,6 +78,13 @@ func _ready() -> void:
 
 func setup(player: CharacterBody3D) -> void:
 	_player = player
+	if (_world_root == null or not is_instance_valid(_world_root)) and is_instance_valid(_player):
+		_world_root = get_tree().current_scene as Node3D
+		if _world_root == null:
+			var candidate: Node = _player
+			while candidate.get_parent() != null and candidate.get_parent() != get_tree().root:
+				candidate = candidate.get_parent()
+			_world_root = candidate as Node3D
 	_ensure_world_content()
 
 
