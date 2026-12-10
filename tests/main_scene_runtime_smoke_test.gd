@@ -32,10 +32,12 @@ func _run_test() -> void:
 		await _finish(game, 1)
 		return
 	var start_nodes: Dictionary = side_activity_director.get("_start_nodes")
-	if not bool(side_activity_director.get("_visuals_created")) or start_nodes.size() != 4:
-		push_error("FAIL: main.tscn did not create all four side-activity world markers (created=%s, markers=%d)." % [
+	var completed_ids: Array = side_activity_director.get("_completed_ids")
+	if not bool(side_activity_director.get("_visuals_created")) or start_nodes.size() + completed_ids.size() != 4:
+		push_error("FAIL: main.tscn did not initialize all four side activities (created=%s, markers=%d, completed=%d)." % [
 			str(side_activity_director.get("_visuals_created")),
-			start_nodes.size()
+			start_nodes.size(),
+			completed_ids.size()
 		])
 		await _finish(game, 1)
 		return
