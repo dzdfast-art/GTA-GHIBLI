@@ -4,6 +4,8 @@ extends CanvasLayer
 ## All characters and props are lightweight blockout placeholders.
 
 const SAVE_PATH := "user://gta_ghibli_side_activities.json"
+
+var progress_save_path := SAVE_PATH
 const START_RADIUS := 4.0
 const TARGET_RADIUS := 2.6
 const RETURN_RADIUS := 4.0
@@ -116,9 +118,9 @@ func _physics_process(_delta: float) -> void:
 
 
 func _load_progress() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(progress_save_path):
 		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var file := FileAccess.open(progress_save_path, FileAccess.READ)
 	if file == null:
 		return
 	var parsed = JSON.parse_string(file.get_as_text())
@@ -133,7 +135,7 @@ func _load_progress() -> void:
 
 
 func _save_progress() -> void:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var file := FileAccess.open(progress_save_path, FileAccess.WRITE)
 	if file == null:
 		push_warning("Could not save side activity progress.")
 		return
