@@ -3,7 +3,7 @@ extends SceneTree
 ## Headless test for a complete optional side activity.
 const DIRECTOR_SCRIPT = preload("res://scripts/world/side_activity_director.gd")
 const WALLET_SCRIPT = preload("res://scripts/systems/player_wallet.gd")
-const SAVE_PATH := "user://gta_ghibli_side_activities.json"
+const SAVE_PATH := "user://gta_ghibli_side_activities_test.json"
 
 var _world: Node3D
 var _director: CanvasLayer
@@ -28,6 +28,7 @@ func _run_test() -> void:
 	wallet.set("initial_balance", 100)
 	player.add_child(wallet)
 	_director = DIRECTOR_SCRIPT.new() as CanvasLayer
+	_director.set("progress_save_path", SAVE_PATH)
 	root.add_child(_director)
 	_director._world_root = _world
 	_director.setup(player)
