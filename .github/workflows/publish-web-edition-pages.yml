@@ -1,0 +1,216 @@
+name: Publish GTA GHIBLI Web Edition to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "web-edition/**"
+      - ".github/workflows/publish-web-edition-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gta-ghibli-web-edition-pages
+  cancel-in-progress: true
+
+jobs:
+  build-test-deploy:
+    name: Export, test and publish playable Web Edition
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: gta-ghibli-web-edition
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out deployment branch
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+          lfs: false
+
+      - name: Install Godot 4.7 and Web export templates
+        uses: SolarLabyrinth/Action-Setup-Godot@6ca948845e6489770ebb3be5fd1cc4589c65b8ad
+        with:
+          version: 4.7-stable
+          export-templates: true
+
+      - name: Import and export the standalone Web game
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path web-edition --quit
+          mkdir -p web-edition/build/web
+          godot --headless --path web-edition --export-release "Web" build/web/index.html
+          test -s web-edition/build/web/index.html
+          test -n "$(find web-edition/build/web -maxdepth 1 -type f -name '*.wasm' -print -quit)"
+          test -n "$(find web-edition/build/web -maxdepth 1 -type f -name '*.pck' -print -quit)"
+          test -n "$(find web-edition/build/web -maxdepth 1 -type f -name '*.js' -print -quit)"
+
+      - name: Assemble Pages site while preserving the 404 page
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p public-pages/play
+          cp -a web-edition/build/web/. public-pages/play/
+          cat > public-pages/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="robots" content="noindex, nofollow, noarchive">
+            <title>GTA GHIBLI — Web Edition</title>
+            <style>
+              *{box-sizing:border-box}
+              html,body{min-height:100%;margin:0;background:#0b0d12;color:#e7eaf0;font:16px system-ui,sans-serif}
+              body{display:grid;place-items:center;padding:24px}
+              main{max-width:640px;text-align:center}
+              h1{color:#d4b45e;letter-spacing:.04em}
+              p{color:#aab2c0;line-height:1.6}
+              a{display:inline-block;margin-top:16px;padding:13px 22px;border-radius:10px;background:#d4b45e;color:#111;font-weight:700;text-decoration:none}
+            </style>
+          </head>
+          <body><main><h1>GTA GHIBLI</h1><p>Fresh Web Edition — browser-playable foundation.</p><a href="./play/">Play Web Edition</a></main></body>
+          </html>
+          HTML
+          cat > public-pages/404.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="robots" content="noindex, nofollow, noarchive">
+            <title>404 — Not Found</title>
+            <style>
+              html,body{height:100%;margin:0;background:#0b0d12;color:#d9dde5;font:16px system-ui,sans-serif}
+              body{display:grid;place-items:center}
+              main{text-align:center;padding:32px}
+              h1{font-size:clamp(42px,12vw,72px);margin:0;color:#aeb7c5}
+              p{color:#8c96a5}
+              a{color:#d4b45e}
+            </style>
+          </head>
+          <body><main><h1>404</h1><p>Page not found.</p><a href="/GTA-GHIBLI/">Return to GTA GHIBLI</a></main></body>
+          </html>
+          HTML
+          touch public-pages/.nojekyll
+          printf 'Published game files: '
+          find public-pages/play -maxdepth 1 -type f | wc -l
+          du -sh public-pages/play
+
+      - name: Install pinned Chromium for browser acceptance
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Run local browser acceptance before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8000 --directory public-pages >/tmp/gta-ghibli-pages-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          GAME_URL="http://127.0.0.1:8000/play/" node <<'NODE'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({
+              headless: true,
+              args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
+            });
+            const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+            const errors = [];
+            const badAssets = [];
+            const loadedAssets = new Set();
+            page.on('pageerror', error => errors.push(error.message));
+            page.on('response', response => {
+              const pathname = new URL(response.url()).pathname.toLowerCase();
+              const extension = ['.wasm', '.pck', '.js'].find(ext => pathname.endsWith(ext));
+              if (extension) loadedAssets.add(extension);
+              if (extension && !response.ok()) {
+                badAssets.push({ url: response.url(), status: response.status() });
+              }
+            });
+            await page.goto(process.env.GAME_URL, { waitUntil: 'domcontentloaded', timeout: 120000 });
+            await page.waitForFunction(() => {
+              const canvas = document.querySelector('canvas');
+              return !!canvas && canvas.width > 0 && canvas.height > 0 && !!canvas.getContext('webgl2');
+            }, null, { timeout: 120000 });
+            await page.waitForTimeout(5000);
+            await page.keyboard.down('w');
+            await page.waitForTimeout(250);
+            await page.keyboard.up('w');
+            const info = await page.locator('canvas').first().evaluate(canvas => ({
+              width: canvas.width, height: canvas.height, webgl2: !!canvas.getContext('webgl2')
+            }));
+            if (errors.length || badAssets.length || ['.wasm', '.pck', '.js'].some(ext => !loadedAssets.has(ext))) throw new Error(JSON.stringify({ errors, badAssets, loadedAssets: [...loadedAssets] }));
+            console.log('LOCAL_WEB_ACCEPTANCE=' + JSON.stringify({ title: await page.title(), ...info, errors, badAssets, loadedAssets: [...loadedAssets] }));
+            await browser.close();
+          })().catch(error => { console.error(error); process.exit(1); });
+          NODE
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: public-pages
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+        with:
+          enablement: true
+
+      - name: Deploy Pages site
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+
+      - name: Verify public landing page, 404 response and deployed game
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="${{ steps.deployment.outputs.page_url }}"
+          curl --fail --silent --show-error "${BASE_URL}" | grep -q "GTA GHIBLI"
+          STATUS="$(curl --silent --output /tmp/pages-404.html --write-out '%{http_code}' "${BASE_URL}this-path-must-not-exist-404-check")"
+          test "$STATUS" = "404"
+          curl --fail --silent --show-error "${BASE_URL}play/" | grep -qi "<html"
+          GAME_URL="${BASE_URL}play/" node <<'NODE'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({
+              headless: true,
+              args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
+            });
+            const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+            const errors = [];
+            const badAssets = [];
+            const loadedAssets = new Set();
+            page.on('pageerror', error => errors.push(error.message));
+            page.on('response', response => {
+              const pathname = new URL(response.url()).pathname.toLowerCase();
+              const extension = ['.wasm', '.pck', '.js'].find(ext => pathname.endsWith(ext));
+              if (extension) loadedAssets.add(extension);
+              if (extension && !response.ok()) {
+                badAssets.push({ url: response.url(), status: response.status() });
+              }
+            });
+            const response = await page.goto(process.env.GAME_URL, { waitUntil: 'domcontentloaded', timeout: 120000 });
+            if (!response || !response.ok()) throw new Error('Public game page did not return HTTP success.');
+            await page.waitForFunction(() => {
+              const canvas = document.querySelector('canvas');
+              return !!canvas && canvas.width > 0 && canvas.height > 0 && !!canvas.getContext('webgl2');
+            }, null, { timeout: 120000 });
+            await page.waitForTimeout(7000);
+            await page.keyboard.down('w');
+            await page.waitForTimeout(250);
+            await page.keyboard.up('w');
+            const info = await page.locator('canvas').first().evaluate(canvas => ({
+              width: canvas.width, height: canvas.height, webgl2: !!canvas.getContext('webgl2')
+            }));
+            if (errors.length || badAssets.length || ['.wasm', '.pck', '.js'].some(ext => !loadedAssets.has(ext))) throw new Error(JSON.stringify({ errors, badAssets, loadedAssets: [...loadedAssets] }));
+            console.log('PUBLIC_WEB_ACCEPTANCE=PASS ' + JSON.stringify({ url: process.env.GAME_URL, title: await page.title(), ...info, errors, badAssets, loadedAssets: [...loadedAssets] }));
+            await browser.close();
+          })().catch(error => { console.error(error); process.exit(1); });
+          NODE
