@@ -21,16 +21,22 @@ on:
       timezone: "Africa/Algiers"
   workflow_dispatch:
 
+# This workflow only validates code and must never need a write token.
+permissions:
+  contents: read
+
 jobs:
   validate:
     name: Import, parse, privacy-audit, and smoke-test
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Godot 4
-        uses: solarlabyrinth/action-setup-godot@v3
+        uses: solarlabyrinth/action-setup-godot@d9f6c080367bc8e35dd623433be29e9f59f53a87 # v3
         with:
           version: 4.7-stable
           export-templates: false
