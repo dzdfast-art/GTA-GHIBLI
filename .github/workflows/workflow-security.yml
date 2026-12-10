@@ -40,7 +40,8 @@ jobs:
       - name: Run zizmor workflow security analysis
         uses: zizmorcore/zizmor-action@53290badfa369cb0bf7ad16342cb62c2fa47ac7b # v0.8.0
         with:
-          version: "1.33.1"
+          # Use the action's supported stable-version resolver. Pinning a
+          # future zizmor CLI release here caused a resolver failure.
           advanced-security: false
           min-severity: high
           min-confidence: high
