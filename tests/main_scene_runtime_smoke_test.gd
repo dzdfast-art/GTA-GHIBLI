@@ -14,8 +14,10 @@ func _run_test() -> void:
 		quit(1)
 		return
 
-	root.add_child(game)
+	# Set current_scene before add_child(): child _ready() callbacks run
+	# synchronously during add_child(), and depend on current_scene being ready.
 	current_scene = game
+	root.add_child(game)
 	for _frame in range(8):
 		await process_frame
 
@@ -33,7 +35,10 @@ func _run_test() -> void:
 		return
 	var start_nodes: Dictionary = side_activity_director.get("_start_nodes")
 	if not bool(side_activity_director.get("_visuals_created")) or start_nodes.size() != 4:
-		push_error("FAIL: main.tscn did not create all four side-activity world markers.")
+		push_error("FAIL: main.tscn did not create all four side-activity world markers (created=%s, markers=%d)." % [
+			str(side_activity_director.get("_visuals_created")),
+			start_nodes.size()
+		])
 		await _finish(game, 1)
 		return
 
