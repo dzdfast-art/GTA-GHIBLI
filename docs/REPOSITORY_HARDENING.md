@@ -44,7 +44,7 @@ The connected integration could write to repository branches, but it could not a
 - The CodeQL and secret-scan workflows declare read-only repository permissions plus only the additional permission needed to upload code-scanning results.
 - The Web validation workflow uses `contents: read` and checks out source with persisted credentials disabled.
 - The Pages deployment workflow requests Pages and OIDC permissions because it publishes a site. Keep this workflow restricted to trusted `main` changes and the intended protected deployment environment.
-- The forest-audio LFS workflow has `contents: write` because it commits a generated LFS object to `main`. This is a high-impact permission: preserve its narrow path filters, keep it off pull-request events, and protect `main` with required review/checks before accepting workflow changes.
+- The forest-audio LFS workflow grants `contents: write` only to its single publishing job because it commits a generated LFS object to `main`. This is a high-impact permission: preserve its narrow path filters, keep it off pull-request events, and protect `main` with required review/checks before accepting workflow changes.
 - Do not expose repository or environment secrets to workflows that execute untrusted pull-request code.
 - Review every third-party action before use. Prefer immutable full commit-SHA references over mutable version tags, and update pinned SHAs only after verifying the upstream release.
 
