@@ -62,16 +62,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p build/web
-          godot --headless --path . --export-release "Web Preview" build/web/index.html
-
-          # Godot stores ordinary project resources in the PCK. The script is
-          # also referenced by html/head_include as a browser URL, so stage an
-          # external copy beside the exported HTML for the browser to load.
-          install -D -m 0644 scripts/web/voice_fetch_redirect_guard.js \
-            build/web/scripts/web/voice_fetch_redirect_guard.js
-          cmp scripts/web/voice_fetch_redirect_guard.js \
-            build/web/scripts/web/voice_fetch_redirect_guard.js
+          bash tools/export_web_preview.sh build/web
 
           require_file() {
             if [[ ! -s "$1" ]]; then
@@ -129,6 +120,64 @@ jobs:
             page.on('pageerror', error => pageErrors.push(error.message));
             await page.goto('http://127.0.0.1:8000/index.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
             await page.waitForFunction(() => window.__GTA_GHIBLI_VOICE_FETCH_GUARD__ === true, null, { timeout: 15000 });
+
+            // Exercise a real browser redirect response through the exported
+            // fetch wrapper. The target must never receive the redirected request.
+            let redirectTargetRequests = 0;
+            await page.route('https://resource2.heygen.ai/voices/redirect-probe.mp3', route =>
+              route.fulfill({
+                status: 302,
+                headers: {
+                  'access-control-allow-origin': '*',
+                  location: 'https://redirect-target.invalid/followed'
+                }
+              })
+            );
+            await page.route('https://redirect-target.invalid/**', async route => {
+              redirectTargetRequests += 1;
+              await route.fulfill({
+                status: 200,
+                headers: { 'access-control-allow-origin': '*' },
+                body: 'redirect target must not be reached'
+              });
+            });
+            const redirectProbe = await page.evaluate(async () => {
+              try {
+                const response = await fetch('https://resource2.heygen.ai/voices/redirect-probe.mp3');
+                return { rejected: false, status: response.status };
+              } catch (error) {
+                return { rejected: true, name: error.name };
+              }
+            });
+            if (!redirectProbe.rejected || redirectTargetRequests !== 0) {
+              throw new Error('Approved voice redirect was not blocked: ' + JSON.stringify({
+                redirectProbe,
+                redirectTargetRequests
+              }));
+            }
+            await page.unroute('https://resource2.heygen.ai/voices/redirect-probe.mp3');
+            await page.unroute('https://redirect-target.invalid/**');
+
+            // Direct approved-host downloads must remain usable.
+            await page.route('https://resource2.heygen.ai/voices/direct-probe.mp3', route =>
+              route.fulfill({
+                status: 200,
+                headers: {
+                  'access-control-allow-origin': '*',
+                  'content-type': 'audio/mpeg'
+                },
+                body: 'ID3-browser-direct-download-probe'
+              })
+            );
+            const directProbe = await page.evaluate(async () => {
+              const response = await fetch('https://resource2.heygen.ai/voices/direct-probe.mp3');
+              return { ok: response.ok, status: response.status, contentType: response.headers.get('content-type') };
+            });
+            if (!directProbe.ok || directProbe.status !== 200 || directProbe.contentType !== 'audio/mpeg') {
+              throw new Error('Direct approved voice download failed: ' + JSON.stringify(directProbe));
+            }
+            await page.unroute('https://resource2.heygen.ai/voices/direct-probe.mp3');
+
             await page.waitForFunction(() => {
               const canvas = document.querySelector('canvas');
               return !!canvas && canvas.width > 0 && canvas.height > 0;

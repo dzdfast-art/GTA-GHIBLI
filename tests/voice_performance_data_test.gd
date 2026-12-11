@@ -56,12 +56,13 @@ func _run_test() -> void:
 		_fail("The exact approved voice host must allow a direct HTTPS URL.")
 		return
 	var malformed_urls: Array[String] = [
-		"https://resource2.heygen.ai/voices/sample.mp3\nX-Injected: yes",
-		"https://resource2.heygen.ai/voices/sample.mp3\rX-Injected: yes",
-		"https://resource2.heygen.ai/voices/sample.mp3\tX-Injected: yes",
+		"https://resource2.heygen.ai/voices/sample\n.mp3",
+		"https://resource2.heygen.ai/voices/sample\r.mp3",
+		"https://resource2.heygen.ai/voices/sample\t.mp3",
 		"https://resource2.heygen.ai.evil.invalid/voices/sample.mp3",
 		"https://attacker@resource2.heygen.ai/voices/sample.mp3",
 		"https://resource2.heygen.ai/voices%0A.mp3",
+		"https://resource2.heygen.ai/voices%0D.mp3",
 		"https://resource2.heygen.ai\\@evil.invalid/voices/sample.mp3"
 	]
 	for malformed_url in malformed_urls:
