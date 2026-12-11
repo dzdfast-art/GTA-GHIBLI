@@ -9,6 +9,7 @@ const BRAIN = preload("res://scripts/systems/npc_brain.gd")
 const MAX_VOICE_BYTES := 2097152
 const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
 const VOICE_AUDIO_VALIDATOR = preload("res://scripts/systems/voice_audio_validator.gd")
+const REMOTE_VOICE_PREFERENCES = preload("res://scripts/systems/remote_voice_preferences.gd")
 var _lines: Array = []
 var _line_index := 0
 var _near := false
@@ -91,6 +92,8 @@ func _play_line_audio(line: Dictionary) -> void:
 		return
 	if FileAccess.file_exists(cache_path):
 		_play_cached(cache_path)
+		return
+	if not REMOTE_VOICE_PREFERENCES.is_enabled():
 		return
 	var url := str(line.get("audio_url",""))
 	if url.is_empty():
