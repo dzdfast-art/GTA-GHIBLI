@@ -118,7 +118,22 @@ jobs:
             });
             const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
             const pageErrors = [];
+            const unexpectedExternalRequests = [];
+            const localOrigin = new URL('http://127.0.0.1:8000').origin;
+            const approvedExternalOrigins = new Set(['https://resource2.heygen.ai']);
             page.on('pageerror', error => pageErrors.push(error.message));
+            page.on('request', request => {
+              let requestUrl;
+              try { requestUrl = new URL(request.url()); } catch { return; }
+              if (!['http:', 'https:'].includes(requestUrl.protocol)) return;
+              if (requestUrl.origin !== localOrigin && !approvedExternalOrigins.has(requestUrl.origin)) {
+                unexpectedExternalRequests.push({
+                  origin: requestUrl.origin,
+                  method: request.method(),
+                  resourceType: request.resourceType()
+                });
+              }
+            });
             await page.goto('http://127.0.0.1:8000/index.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
             await page.waitForFunction(() => window.__GTA_GHIBLI_VOICE_FETCH_GUARD__ === true, null, { timeout: 15000 });
 
@@ -195,14 +210,20 @@ jobs:
             await page.keyboard.down('ArrowUp');
             await page.waitForTimeout(1200);
             await page.keyboard.up('ArrowUp');
+            if (unexpectedExternalRequests.length) {
+              throw new Error('Browser contacted a host outside the outbound allowlist: ' +
+                JSON.stringify(unexpectedExternalRequests));
+            }
             console.log(JSON.stringify({
               title: await page.title(),
               canvasCount: await page.locator('canvas').count(),
               canvasInfo,
+              approvedExternalOrigins: [...approvedExternalOrigins],
+              unexpectedExternalRequests,
               pageErrors
             }, null, 2));
             await browser.close();
-            if (pageErrors.length) process.exit(1);
+            if (pageErrors.length || unexpectedExternalRequests.length) process.exit(1);
           })().catch(error => { console.error(error); process.exit(1); });
           NODE
 
