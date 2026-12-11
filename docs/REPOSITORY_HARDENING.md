@@ -35,13 +35,28 @@ All applicable checks on that exact PR head completed successfully:
 | Root Web Preview export and Chromium smoke test | [48804464830](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48804464830) | Success |
 | Separate Web Edition export and Chromium smoke test | [48804464718](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48804464718) | Success |
 
-The latest checks triggered by the post-merge `main` commit were still running when this record was updated. Re-check the Actions page before treating the post-merge run set as complete.
+### PR #145 — current comprehensive hardening branch
 
-Interpretation limits: Gitleaks success means no matching credential pattern was reported in the scanned repository history; it does not prove that no external or unscanned credential exists. CodeQL success means analysis completed and results were uploaded; it does not prove zero alerts. The alert inventory was not available to this audit connection.
+PR #145 is open as a draft, targets `main`, and has **not** been merged. Its head at this verification is `1fa755758721e36e59caf53ee4ed16a50e5bdfd3`. All six Actions runs associated with that exact PR head completed successfully:
+
+| Check | Run | Result |
+|---|---:|---|
+| GitHub Actions security analysis | [48880854330](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854330) | Success |
+| Fresh Web Edition CI | [48880854314](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854314) | Success |
+| CodeQL source analysis | [48880854367](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854367) | Success |
+| Godot validation | [48880854384](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854384) | Success |
+| Root Web Preview validation | [48880854437](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854437) | Success |
+| Secret scanning and full-history scan | [48880854354](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854354) | Success |
+
+PR #145 adds a repository-specific GDScript security scanner and parser coverage, stronger voice MP3/cache validation, SHA-locked browser and Python dependencies, LFS source-to-pointer SHA-256 validation, nested archive secret scanning, low-severity zizmor reporting, CODEOWNERS, and separated GitHub Pages build/deploy/verify permissions. These are PR-branch changes only until a reviewed merge; they do not change `main`.
+
+Interpretation limits: Gitleaks success means no matching credential pattern was reported in the scanned repository history; it does not prove that no external or unscanned credential exists. CodeQL success means analysis completed and results were uploaded; it does not prove zero alerts. The alert inventory was not available to this audit connection. Passing checks do not complete owner-only settings, live Vercel verification, penetration testing, release signing, or account audits.
 
 ## 3. GitHub repository settings — unresolved owner-level control
 
-Direct branch metadata for `main` returned `protected: false`; the repository rulesets endpoint returned an empty array. Therefore `main` is currently **not protected**. This is confirmed, not merely unknown.
+The last successful branch-settings inspection recorded `protected: false` and an empty rulesets array. A fresh read of the branch-protection endpoint in this session returned HTTP 403 (`Resource not accessible by integration`), so that setting could not be refreshed through the current connection. Treat the last observed `main` protection state as **unprotected until the owner verifies otherwise**.
+
+PR #145 adds `.github/CODEOWNERS` for sensitive repository paths. CODEOWNERS alone does not enforce approval: a branch protection rule or ruleset must require CODEOWNER review before merge.
 
 The connected GitHub integration can read repository metadata and checks but cannot administer branch protection/rulesets. It also cannot verify or change:
 1. Required pull-request reviews, required status checks, conversation resolution, force-push restrictions and branch-deletion restrictions.
@@ -75,17 +90,19 @@ The deployment metadata labels commit `20406acaf606532902e1cf0db0d942aa93fd4372`
 
 The inspected API handler reads `BLOB_READ_WRITE_TOKEN` server-side, uses a fixed asset allowlist, and accepts GET/HEAD/OPTIONS. The variable is assigned to Production, Preview and Development scopes; its secret value was not decrypted or exposed. Separate least-privilege token scoping has not been verified.
 
-### Vercel edge controls — last confirmed control-plane state
+### Vercel edge controls — freshly read active firewall configuration
 
-The prior successful Vercel configuration read recorded:
-- Firewall enabled.
-- Managed Bot Protection action set to Challenge.
-- Custom deny rules for sensitive-file discovery and unsupported methods on `/api/game-asset`.
-- Managed CRS groups `gen`, `rce`, `sqli` and `xss` in Log mode, not Deny.
-- The managed OWASP Core Ruleset was unavailable on the Hobby plan; no paid upgrade was purchased.
-- A production routing transform was promoted with HSTS, nosniff, frame, referrer and permissions policies, and removal of the response `Access-Control-Allow-Origin` header.
+The active firewall configuration was successfully read for project `prj_ovOlbFJ85xjhxOFXu0L6ub2N112L2` on 2026-12-11:
+- Firewall is enabled.
+- Managed Bot Protection is active with action `challenge`.
+- Two custom deny rules are active and valid: sensitive-file/VCS metadata discovery, and unsupported methods on `/api/game-asset` (the rule permits GET, HEAD and OPTIONS).
+- CRS groups `gen`, `rce`, `sqli` and `xss` are active but their action is `log`; the other listed CRS groups are inactive.
+- Team plan returned by Vercel is `hobby`.
+- No custom rate-limit rule is confirmed by the active configuration read.
 
-The firewall/routing configuration endpoints returned not-found errors when this audit attempted to refresh them, so those previously observed settings should be re-read in Vercel before making a current assurance claim. No custom rate-limit rule is confirmed.
+An attempted change of the `rce` CRS action from `log` to `deny` was rejected by Vercel with HTTP 402 `payment_required`: “OWASP Core Ruleset must be enabled to modify CRS rules.” The change was not applied. This must be resolved by the account owner in Vercel (plan/feature availability); do not claim CRS enforcement is active.
+
+The older routing-transform record (HSTS, nosniff, frame, referrer and permissions policies, and removal of `Access-Control-Allow-Origin`) was not re-read in this operation. Current response headers, CSP and routing version therefore remain unverified.
 
 ### Live-site verification limitation
 
@@ -97,7 +114,7 @@ Because the external test did not reach the application response, this audit has
 
 1. Protect `main` with a ruleset: require pull requests, status checks, conversation resolution, and block force-pushes and branch deletion.
 2. Recover the deployed Vercel `src/` source into a reviewed Git branch, restore a reproducible project-to-repository link, then verify a deployment against an exact source commit. Do not create a replacement production project or change production aliases until the current application source and Blob configuration are understood.
-3. Re-read Vercel Firewall, routing versions, domains, environment-variable metadata and deployment settings. Confirm the active custom rules and header transform.
+3. Active Vercel firewall rules were re-read. The owner must resolve the OWASP Core Ruleset/plan requirement before managed CRS groups can be changed from Log to Deny; routing/header versions, environment-variable least privilege, domains and production response headers still need verification.
 4. Complete a browser-level public-site acceptance test from a normal browser context, including homepage, direct asset requests, method/asset allowlists, response headers, CSP feasibility, CORS and caching.
 5. Review the Vercel Security Review findings and runtime logs when access is available; counts are currently unknown.
 6. Review GitHub secret scanning, push protection, Dependabot alerts, CodeQL alert triage, account MFA/passkeys, collaborators/apps/tokens, and Actions default permissions.
