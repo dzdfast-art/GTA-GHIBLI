@@ -89,17 +89,28 @@ jobs:
           import sys
 
           root = Path.cwd()
-          projects = [p.parent for p in root.rglob("project.godot")
-                      if not any(part in {".git", ".godot", "build", "node_modules"} for part in p.parts)]
+          projects = sorted(
+              {p.parent.resolve() for p in root.rglob("project.godot")
+               if not any(part in {".git", ".godot", "build", "node_modules"} for part in p.parts)},
+              key=lambda item: (len(item.parts), str(item)),
+          )
           if not projects:
               raise SystemExit("No Godot project.godot files were found.")
           checked = 0
           failures = []
-          for project in sorted(projects):
+          for project in projects:
+              nested_projects = [
+                  other.relative_to(project)
+                  for other in projects
+                  if other != project and project in other.parents
+              ]
               for script in sorted(project.rglob("*.gd")):
-                  if any(part in {".git", ".godot", "build", "node_modules"} for part in script.relative_to(project).parts):
+                  relative_script = script.relative_to(project)
+                  if any(part in {".git", ".godot", "build", "node_modules"} for part in relative_script.parts):
                       continue
-                  resource = "res://" + script.relative_to(project).as_posix()
+                  if any(relative_script == nested or nested in relative_script.parents for nested in nested_projects):
+                      continue
+                  resource = "res://" + relative_script.as_posix()
                   result = subprocess.run(
                       ["godot", "--headless", "--path", str(project), "--check-only", "--script", resource],
                       text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
