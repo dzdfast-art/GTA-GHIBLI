@@ -2,19 +2,7 @@ name: GTA GHIBLI Web validation (no public game deployment)
 
 on:
   pull_request:
-    paths:
-      - "main.gd"
-      - "project.godot"
-      - "main.tscn"
-      - "default_bus_layout.tres"
-      - "export_presets.cfg"
-      - "assets/**"
-      - "audio/**"
-      - "data/**"
-      - "scenes/**"
-      - "scripts/**"
-      - "tools/**"
-      - ".github/workflows/godot-web-preview.yml"
+    branches: [main]
   push:
     branches: [main]
     paths:
