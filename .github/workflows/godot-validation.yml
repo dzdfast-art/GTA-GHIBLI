@@ -177,6 +177,9 @@ jobs:
             godot --headless --path . --check-only --script "$script"
           done
 
+      - name: Test bounded MP3 and cached voice validation
+        run: godot --headless --path . --script res://tests/voice_audio_validator_test.gd
+
       - name: Test pause menu and saved settings
         run: godot --headless --path . --script res://tests/pause_settings_menu_test.gd
 
