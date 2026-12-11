@@ -1,8 +1,8 @@
 extends Node3D
 signal dialogue_spoken
 const DIALOGUE_DATA_PATH := "res://data/dialogue/mira_intro_ar.json"
-const VOICE_URL_PREFIX := "https://resource2.heygen.ai/"
 const MAX_VOICE_BYTES := 2097152
+const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
 var _player_nearby := false
 var _dialogue_panel: PanelContainer
 var _dialogue_label: Label
@@ -228,7 +228,7 @@ func _apply_greeting_voice_mix()->void:
 		_: _voice_player.pitch_scale=1.025; _voice_player.volume_db=-0.5
 
 func _is_approved_voice_url(url: String) -> bool:
-	return url.begins_with(VOICE_URL_PREFIX) and not url.contains("@") and not url.contains("\\n") and not url.contains("\\r")
+	return VOICE_URL_VALIDATOR.is_approved(url)
 
 func _is_valid_mp3_response(headers: PackedStringArray, body: PackedByteArray) -> bool:
 	if body.is_empty() or body.size() > MAX_VOICE_BYTES or body.size() < 3:

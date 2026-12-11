@@ -50,6 +50,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test browser voice redirect guard
+        run: node tests/voice_fetch_redirect_guard_test.js
+
       - name: Install Godot 4.7 and Web export templates
         uses: solarlabyrinth/action-setup-godot@d9f6c080367bc8e35dd623433be29e9f59f53a87
         with:
@@ -80,6 +83,7 @@ jobs:
           test -n "$wasm_file"
           test -n "$pck_file"
           test -n "$js_file"
+          test -s build/web/scripts/web/voice_fetch_redirect_guard.js
           for required_data in \
             "data/story/chapter_01_opening.json" \
             "data/missions/mission_001.json" \
@@ -116,6 +120,7 @@ jobs:
             const pageErrors = [];
             page.on('pageerror', error => pageErrors.push(error.message));
             await page.goto('http://127.0.0.1:8000/index.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.waitForFunction(() => window.__GTA_GHIBLI_VOICE_FETCH_GUARD__ === true, null, { timeout: 15000 });
             await page.waitForFunction(() => {
               const canvas = document.querySelector('canvas');
               return !!canvas && canvas.width > 0 && canvas.height > 0;

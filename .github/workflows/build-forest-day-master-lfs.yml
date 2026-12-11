@@ -176,14 +176,14 @@ jobs:
           cat > "$RUNNER_TEMP/pr-body.md" <<EOF
           ## Automated LFS asset update
 
-          This pull request was generated from the same main commit that generated and validated the WAV (`$GITHUB_SHA`).
+          This pull request was generated from the same main commit that generated and validated the WAV: ${GITHUB_SHA}.
 
           - Generated and verified in a read-only job.
           - Revalidated the exact WAV format and expected size before staging.
-          - Contains only `audio/ambience/source_master/willow_forest_day_master_07min.wav`.
+          - The only file in this pull request is audio/ambience/source_master/willow_forest_day_master_07min.wav.
           - Requires normal human review and the repository's required checks before merge.
 
-          The publishing workflow does not push directly to `main`.
+          The publishing workflow does not push directly to main.
           EOF
           gh pr create \
             --repo "$GITHUB_REPOSITORY" \

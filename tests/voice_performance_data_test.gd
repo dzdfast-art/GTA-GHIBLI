@@ -1,6 +1,6 @@
 extends SceneTree
 
-const APPROVED_VOICE_URL_PREFIX := "https://resource2.heygen.ai/"
+const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
 
 func _initialize() -> void:
 	call_deferred("_run_test")
@@ -26,7 +26,7 @@ func _run_test() -> void:
 				_fail("Dialogue line ID is unsafe for local voice caching: " + line_id)
 				return
 			var audio_url := str(line.get("audio_url", ""))
-			if not audio_url.is_empty() and (not audio_url.begins_with(APPROVED_VOICE_URL_PREFIX) or audio_url.contains("@")):
+			if not audio_url.is_empty() and not VOICE_URL_VALIDATOR.is_approved(audio_url):
 				_fail("Dialogue audio URL is outside the approved HTTPS host: " + line_id)
 				return
 			if not line.has("emotion_id") or not line.has("performance_direction_ar") or not line.has("performance_recording_status"):
@@ -49,9 +49,25 @@ func _run_test() -> void:
 	if mira_line_id.length() > 64 or not mira_line_id.is_valid_identifier():
 		_fail("Mira dialogue line ID is unsafe for local voice caching.")
 		return
-	if not mira_audio_url.is_empty() and (not mira_audio_url.begins_with(APPROVED_VOICE_URL_PREFIX) or mira_audio_url.contains("@")):
+	if not mira_audio_url.is_empty() and not VOICE_URL_VALIDATOR.is_approved(mira_audio_url):
 		_fail("Mira voice URL is outside the approved HTTPS host.")
 		return
+	if not VOICE_URL_VALIDATOR.is_approved("https://resource2.heygen.ai/voices/sample.mp3?quality=high"):
+		_fail("The exact approved voice host must allow a direct HTTPS URL.")
+		return
+	var malformed_urls: Array[String] = [
+		"https://resource2.heygen.ai/voices/sample.mp3\nX-Injected: yes",
+		"https://resource2.heygen.ai/voices/sample.mp3\rX-Injected: yes",
+		"https://resource2.heygen.ai/voices/sample.mp3\tX-Injected: yes",
+		"https://resource2.heygen.ai.evil.invalid/voices/sample.mp3",
+		"https://attacker@resource2.heygen.ai/voices/sample.mp3",
+		"https://resource2.heygen.ai/voices%0A.mp3",
+		"https://resource2.heygen.ai\\@evil.invalid/voices/sample.mp3"
+	]
+	for malformed_url in malformed_urls:
+		if VOICE_URL_VALIDATOR.is_approved(malformed_url):
+			_fail("Unsafe voice URL was accepted by the shared validator.")
+			return
 	print("PASS: %d Arabic dialogue lines have approved HTTPS voice URLs and safe cache IDs." % total)
 	quit(0)
 

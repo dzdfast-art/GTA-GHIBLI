@@ -150,3 +150,13 @@ The PR branch head inspected immediately before this documentation refresh was `
 | Web Preview Chromium validation | [48775028162](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48775028162) | Success; temporary export and local Chromium/WebGL2 smoke test passed; no public game artifact was uploaded |
 
 These are CI results for the named commit and checks only. They do not establish physical-phone acceptance, public Vercel end-to-end loading, zero CodeQL alerts, account-level MFA, branch protection, or completion of an external penetration test. The Vercel production configuration is separately documented above and was re-read through the owning team scope on 2026-12-11.
+
+
+## Review follow-up — 2026-12-11
+
+Three current inline review findings on PR #140 were verified and addressed in the security branch:
+- A shared GDScript voice URL validator now rejects actual LF/CR/tab characters, whitespace, backslashes, user-info, wrong hosts, and percent-encoded CR/LF. The voice-data regression test includes runtime strings containing actual newline and carriage-return characters.
+- Godot 4.7 Web's fetch transport calls browser fetch(url, init) without a redirect option. The root Web Preview export now loads a narrowly scoped browser guard that sets redirect: error only for https://resource2.heygen.ai/; native HTTPRequest.max_redirects = 0 remains in place. A Node mock test checks that approved voice fetches reject redirects and unrelated game fetches retain their original options. The Chromium export smoke test verifies that the guard script is included and executes before the game starts.
+- The LFS automation PR body no longer contains Markdown backticks in its unquoted heredoc, preventing accidental shell command substitution while retaining GITHUB_SHA expansion.
+
+These changes have been committed to the security branch only. Required CI and a fresh automated review must pass before this PR is merge-ready.

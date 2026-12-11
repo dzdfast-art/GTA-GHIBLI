@@ -6,8 +6,8 @@ extends Node3D
 @export var hair_color := Color(0.16,0.12,0.10)
 @export var hidden_story_character := false
 const BRAIN = preload("res://scripts/systems/npc_brain.gd")
-const VOICE_URL_PREFIX := "https://resource2.heygen.ai/"
 const MAX_VOICE_BYTES := 2097152
+const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
 var _lines: Array = []
 var _line_index := 0
 var _near := false
@@ -127,7 +127,7 @@ func _play_cached(path: String) -> void:
 	_voice.play()
 
 func _is_approved_voice_url(url: String) -> bool:
-	return url.begins_with(VOICE_URL_PREFIX) and not url.contains("@") and not url.contains("\\n") and not url.contains("\\r")
+	return VOICE_URL_VALIDATOR.is_approved(url)
 
 func _is_valid_mp3_response(headers: PackedStringArray, body: PackedByteArray) -> bool:
 	if body.is_empty() or body.size() > MAX_VOICE_BYTES or body.size() < 3:
