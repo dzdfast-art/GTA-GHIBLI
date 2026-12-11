@@ -64,14 +64,34 @@ jobs:
           set -euo pipefail
           mkdir -p build/web
           godot --headless --path . --export-release "Web Preview" build/web/index.html
-          test -s build/web/index.html
+
+          # Godot stores ordinary project resources in the PCK. The script is
+          # also referenced by html/head_include as a browser URL, so stage an
+          # external copy beside the exported HTML for the browser to load.
+          install -D -m 0644 scripts/web/voice_fetch_redirect_guard.js \
+            build/web/scripts/web/voice_fetch_redirect_guard.js
+          cmp scripts/web/voice_fetch_redirect_guard.js \
+            build/web/scripts/web/voice_fetch_redirect_guard.js
+
+          require_file() {
+            if [[ ! -s "$1" ]]; then
+              echo "::error file=$1::Required Web export file is missing or empty."
+              exit 1
+            fi
+            echo "PASS: $1"
+          }
+
+          require_file build/web/index.html
           wasm_file="$(find build/web -maxdepth 1 -type f -name '*.wasm' -print -quit)"
           pck_file="$(find build/web -maxdepth 1 -type f -name '*.pck' -print -quit)"
           js_file="$(find build/web -maxdepth 1 -type f -name '*.js' -print -quit)"
-          test -n "$wasm_file"
-          test -n "$pck_file"
-          test -n "$js_file"
-          test -s build/web/scripts/web/voice_fetch_redirect_guard.js
+          [[ -n "$wasm_file" ]] || { echo "::error::WebAssembly file missing from export."; exit 1; }
+          [[ -n "$pck_file" ]] || { echo "::error::PCK file missing from export."; exit 1; }
+          [[ -n "$js_file" ]] || { echo "::error::JavaScript loader missing from export."; exit 1; }
+          require_file "$wasm_file"
+          require_file "$pck_file"
+          require_file "$js_file"
+          require_file build/web/scripts/web/voice_fetch_redirect_guard.js
           for required_data in \
             "data/story/chapter_01_opening.json" \
             "data/missions/mission_001.json" \
