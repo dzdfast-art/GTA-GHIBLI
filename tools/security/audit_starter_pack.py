@@ -80,10 +80,6 @@ def main() -> int:
                 fail("archive is empty")
             if len(infos) > MAX_MEMBERS:
                 fail(f"member count exceeds limit: {len(infos)}")
-            bad_member = zf.testzip()
-            if bad_member is not None:
-                fail(f"ZIP CRC check failed for {bad_member}")
-
             for info in infos:
                 raw_name = info.filename
                 path_problem = safe_member_name(raw_name.rstrip("/"))
@@ -128,7 +124,29 @@ def main() -> int:
                 if info.file_size > 1024 * 1024 and ratio > MAX_COMPRESSION_RATIO:
                     findings.append(f"compression-ratio:{raw_name}:{ratio:.1f}")
 
-                data = zf.read(info)
+                # Stream bounded chunks so a corrupt or deceptive central
+                # directory cannot cause an unbounded decompression read.
+                chunks: list[bytes] = []
+                actual_size = 0
+                with zf.open(info, "r") as member:
+                    while True:
+                        chunk = member.read(64 * 1024)
+                        if not chunk:
+                            break
+                        actual_size += len(chunk)
+                        if actual_size > MAX_MEMBER_BYTES:
+                            findings.append(f"member-actual-size-limit:{raw_name}:{actual_size}")
+                            chunks.clear()
+                            break
+                        chunks.append(chunk)
+
+                data = b"".join(chunks)
+                if actual_size != info.file_size:
+                    findings.append(f"member-size-metadata-mismatch:{raw_name}:{info.file_size}:{actual_size}")
+                    continue
+                if not chunks and actual_size:
+                    continue
+
                 for label, pattern in SECRET_PATTERNS.items():
                     if pattern.search(data):
                         findings.append(f"secret-pattern:{label}:{raw_name}")
@@ -136,7 +154,7 @@ def main() -> int:
                 manifest.append({
                     "path": raw_name,
                     "compressed_bytes": info.compress_size,
-                    "uncompressed_bytes": info.file_size,
+                    "uncompressed_bytes": actual_size,
                     "sha256": hashlib.sha256(data).hexdigest(),
                 })
     except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
