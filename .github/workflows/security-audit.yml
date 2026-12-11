@@ -54,3 +54,6 @@ jobs:
 
       - name: Independently inspect the public Starter Pack ZIP without extracting it
         run: python3 tools/security/audit_starter_pack.py
+
+      - name: Test ZIP audit against malicious and clean fixtures
+        run: python3 tests/test_starter_pack_audit.py
