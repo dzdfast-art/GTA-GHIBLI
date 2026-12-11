@@ -11,7 +11,7 @@
 - GitHub Actions workflows are audited by pinned zizmor tooling for workflow-specific risks.
 - Godot validation uses an explicit read-only `contents: read` token, pinned actions, and `persist-credentials: false`. Project-controlled GDScript/Python checks do not inherit repository-write credentials.
 - The forest-audio workflow separates project-code generation from the privileged publishing job. Generation is read-only; the publishing job only validates and commits the single expected LFS WAV file. The write token is injected only for the final push step.
-- Security hardening changes are proposed in PR #140 on branch `security/harden-ci-and-site-2026-12-10`. PR #140 is open and unmerged; these changes are not yet part of `main`.
+- Security hardening changes are tracked in PR #140 on branch `security/harden-ci-and-site-2026-12-10`. Check the pull request for its live merge state and the exact commit incorporated into `main`.
 - Latest tested PR #140 head: `5b40dbe33242e73c3e1f695340e0db69b398d5cb`. Zizmor, Gitleaks, CodeQL (Python and JavaScript/TypeScript), and Godot validation passed on this head. Gitleaks scanned 2,318 commits and about 1.08 GB of Git history with no leaks found. The Godot main-scene smoke test also passed.
 - A passing CI build or workflow audit does not, by itself, certify a live website as secure.
 
@@ -32,11 +32,11 @@ Project: `gta-ghibli-world` (`prj_ovOlbFJ85xjhxOFXu0L6ub2N112L`) in team `gta-97
 - The active firewall configuration has generic (`gen`), remote-code-execution (`rce`), SQL-injection (`sqli`), and cross-site-scripting (`xss`) CRS checks set to `log`. Therefore these checks record matching traffic but do not currently block it.
 - An attempt to switch CRS protections to deny was rejected by Vercel with `402 payment_required`: the OWASP Core Ruleset must be enabled to modify CRS rules. No paid upgrade was purchased and no CRS configuration was changed. On Hobby, Vercel lists the managed OWASP Core Ruleset as unavailable; do not claim that these managed signatures block attacks.
 - Vercel documents automatic platform-level DDoS mitigation on all plans. This platform control is active independently of project-specific custom rules; it does not guarantee that no attack can affect the site.
-- The project has no custom firewall rules or IP block entries in the active config returned by Vercel. No custom rate-limit rule was installed.
+- At the initial 2026-12-10 firewall inspection, the project had no custom firewall rules or IP block entries. The 2026-12-11 update below adds two targeted deny rules. No custom rate-limit rule has been installed.
 - The latest Vercel production deployment is `READY`, alias `gta-ghibli-world.vercel.app`, but it records Git metadata for commit `20406acaf606532902e1cf0db0d942aa93fd4372`.
 - The current team Git deployment context returned no linked Git projects. The Vercel deployment file listing shows `src/api/game-asset.js`, `src/index.html`, `src/package.json`, and `src/vercel.json`, but those `src/` files are not present in the GitHub repository's `main` at the inspected paths. The Vercel project is therefore not proven to be continuously deployed from the current GitHub source. This is a material source-of-truth and auditability gap: changes in GitHub do not automatically prove that the Vercel backend has been updated.
 - Vercel runtime error/log endpoints returned `403` to the connected integration, so this audit could not inspect production attack traffic or application error telemetry.
-- The deployed `src/vercel.json` listing was inspected; it contains the function duration and asset rewrites. No response-header policy/CSP was found in that inspected file. No complete live response-header, TLS, cache, or origin security test was performed.
+- The deployed `src/vercel.json` listing was inspected; it contains the function duration and asset rewrites. It contains no CSP directive. A Vercel project-level routing transform was added on 2026-12-11 for baseline headers, but a live external response-header/TLS/cache/origin acceptance test remains incomplete.
 - No live penetration test, authenticated origin scan, DNS registrar audit, or real-device browser security test has been completed.
 
 ## Required owner/account actions
@@ -51,3 +51,64 @@ Project: `gta-ghibli-world` (`prj_ovOlbFJ85xjhxOFXu0L6ub2N112L`) in team `gta-97
 ## Security status wording
 
 A green workflow means that the named automated checks passed. It does not mean the website is impossible to hack or that no attack occurred. Security claims must name the tested component, date, commit, configuration, and result.
+
+
+## Security changes applied and verified — 2026-12-11
+
+### Vercel project access
+
+- The project was re-read using the owning team slug `gta-974d`; project access is working through that scope.
+- Production domain `gta-ghibli-world.vercel.app` is verified and attached.
+- `ssoProtection.enabled=true` with `deploymentType=preview` is now confirmed. Preview deployments require Vercel Authentication; production custom domain remains public as intended for the browser game.
+- Latest observed production deployment remains `READY`: `dpl_6SaWQZ2X7tzKvErtmyCugZG1M9Mj`. Its reported Git metadata is `main` at `20406acaf606532902e1cf0db0d942aa93fd4372`.
+
+### Vercel Firewall
+
+The active firewall was re-read after the changes. Firewall is enabled, managed Bot Protection remains active with action `challenge`, and the following two project-level custom rules are active, valid, and configured to deny:
+
+1. `deny-sensitive-file-discovery` — rule ID `rule_deny_sensitive_file_discovery_NLfb5J`. Denies requests for common secret/configuration and source-control discovery paths such as `.env`, `.git`, `.svn`, `.hg`, `.htaccess`, `.npmrc`, and `wp-config.php`.
+2. `deny-unsupported-game-asset-methods` — rule ID `rule_deny_unsupported_game_asset_methods_0Ag6bA`. On `/api/game-asset`, denies methods other than GET, HEAD, and OPTIONS, matching the deployed handler's method allowlist.
+
+The active configuration returned `valid=true`, `active=true`, and no validation errors for both rules. This is evidence of configured edge rules, not a penetration-test result.
+
+The managed CRS rules `gen`, `rce`, `sqli`, and `xss` remain in `log` mode. The Vercel Hobby plan did not expose the managed OWASP Core Ruleset for blocking, and no paid plan or add-on was purchased. No rate-limit rule was enabled; request-based pricing and the effect on legitimate gameplay traffic need explicit review before adopting one.
+
+### Project-level browser response headers
+
+A project-level routing transform was staged, inspected, and promoted to production. The active version is `d654f8b2-459f-49c9-a1e8-6300d42ece25`; Vercel reports it as `isLive=true`, the route as `staged=false`, and the project has one active routing rule.
+
+The rule applies:
+- `Strict-Transport-Security: max-age=31536000`
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+- `Cross-Origin-Resource-Policy: same-origin`
+- `X-Permitted-Cross-Domain-Policies: none`
+
+It also deletes the response header `Access-Control-Allow-Origin` so the deployed same-origin game asset endpoint no longer intentionally advertises wildcard CORS. The rule uses `continue: true` and does not replace the underlying game route.
+
+**External verification limitation:** the Vercel URL fetch during this audit returned HTTP 429 with a Vercel Security Checkpoint page. Therefore the control-plane record confirms that the routing version is live, but the actual public HTTP response headers have not yet been independently captured and verified. Do not treat the 429 checkpoint response as proof that the game is down or proof that an attacker is present.
+
+### Deployed Vercel source and secret boundaries
+
+- The latest deployment's file listing contains `src/api/game-asset.js`, `src/index.html`, `src/package.json`, and `src/vercel.json`.
+- These `src/` application files are not present at the same paths in the inspected GitHub `main`. The deployment metadata points to a Git commit, but the source-to-deployment chain is not fully reproducible from the current repository tree. This remains a high-priority auditability gap.
+- The deployed handler reads `BLOB_READ_WRITE_TOKEN` from a server-side environment variable, uses a fixed asset-name allowlist, and rejects methods other than GET/HEAD/OPTIONS. The environment variable was listed with decryption disabled; its secret value was not decrypted or copied into this document.
+- The deployed handler's source snippet showed wildcard CORS; the project-level live routing transform above now removes the `Access-Control-Allow-Origin` response header. An external response check remains pending.
+- No strict Content Security Policy was applied. The complete deployed HTML/runtime and its exact WebAssembly/worker loading requirements must be reviewed and tested before setting CSP, to avoid breaking the game.
+- Vercel active attack status, Security Review findings, and runtime telemetry were not accessible to the integration (403). Their counts/status remain unknown; no claim is made that there are zero attacks or zero Vercel findings.
+
+## Updated repository and account verification boundaries — 2026-12-11
+
+- On PR #140 head `0e4b813bd307002236bc2204f128bd85d73778b6`, the four available CI checks passed: GitHub Actions security analysis (run `48613142525`), Gitleaks (run `48613142534`), CodeQL (run `48613142608`), and Godot validation (run `48613142503`). Gitleaks reported no leaks in the scanned PR/full-history scope. CodeQL ran for JavaScript/TypeScript and Python; it does not cover GDScript. A successful CodeQL run means analysis completed and uploaded results, not that the alert inventory is empty.
+- A GitHub repository rulesets query returned an empty array. The classic main branch-protection endpoint returned 403 to the connected integration. Consequently the presence or absence of classic branch protection remains unverified; do not infer it solely from the empty rulesets response.
+- The integration could not inspect GitHub code-scanning alert inventory, Dependabot alert inventory, secret-scanning enablement, push-protection state, account two-factor authentication/passkey, or account-wide Actions default permissions.
+- The integration could not verify recent account sessions, collaborator/App/token review, private vulnerability reporting settings, or off-site backup status.
+- The external Vercel URL fetch returned 429 Security Checkpoint during this audit, so the public web headers, CSP behavior, actual browser game loading, and end-to-end same-origin asset behavior have not passed live acceptance yet.
+
+## Official product limitations
+
+- Vercel Firewall's managed OWASP ruleset is unavailable on the current Hobby plan; no subscription or paid security option was enabled.
+- Custom project firewall rules and routing transforms are configured above, but they do not replace source-code review, patching, rate limiting, monitoring, account MFA, or external security testing.
+- Public repository source and client-side Web assets remain inspectable and copyable by design. Security hardening cannot make public source secret or promise immunity from hacking.
