@@ -121,10 +121,13 @@ jobs:
               return !!canvas && canvas.width > 0 && canvas.height > 0;
             }, null, { timeout: 90000 });
             await page.waitForTimeout(10000);
-            const canvasInfo = await page.locator('canvas').first().evaluate(el => {
-              el.focus();
-              return { width: el.width, height: el.height, focused: document.activeElement === el };
-            });
+            const canvas = page.locator('canvas').first();
+            // Read DOM attributes through Playwright's DOM protocol. Avoid executing
+            // another function on Godot's main page thread during active rendering.
+            const canvasInfo = {
+              width: Number(await canvas.getAttribute('width')),
+              height: Number(await canvas.getAttribute('height'))
+            };
             if (!canvasInfo.width || !canvasInfo.height) throw new Error('Godot canvas has an empty drawing buffer.');
             await page.keyboard.down('ArrowUp');
             await page.waitForTimeout(1200);
