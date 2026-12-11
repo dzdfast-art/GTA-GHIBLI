@@ -6,6 +6,8 @@ extends Node3D
 @export var hair_color := Color(0.16,0.12,0.10)
 @export var hidden_story_character := false
 const BRAIN = preload("res://scripts/systems/npc_brain.gd")
+const VOICE_URL_PREFIX := "https://resource2.heygen.ai/"
+const MAX_VOICE_BYTES := 2097152
 var _lines: Array = []
 var _line_index := 0
 var _near := false
@@ -83,11 +85,17 @@ func _play_line_audio(line: Dictionary) -> void:
 		_voice.play()
 		return
 	var cache_path := _cache_path(str(line.get("line_id","")))
+	if cache_path.is_empty():
+		push_warning("Arabic voice cache identifier is invalid for " + character_id)
+		return
 	if FileAccess.file_exists(cache_path):
 		_play_cached(cache_path)
 		return
 	var url := str(line.get("audio_url",""))
 	if url.is_empty():
+		return
+	if not _is_approved_voice_url(url):
+		push_warning("Arabic voice URL is not on the approved HTTPS host for " + character_id)
 		return
 	if _voice_request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_voice_request.cancel_request()
@@ -103,6 +111,10 @@ func _apply_voice_mix(line: Dictionary) -> void:
 	_voice.volume_db = clampf(float(profile.get("volume_db", 0.0)), -3.0, 1.5)
 
 func _cache_path(line_id: String) -> String:
+	if character_id.length() > 64 or line_id.length() > 64:
+		return ""
+	if not character_id.is_valid_identifier() or not line_id.is_valid_identifier():
+		return ""
 	return "user://voice_cache/%s_%s.mp3" % [character_id,line_id]
 
 func _play_cached(path: String) -> void:
@@ -114,9 +126,28 @@ func _play_cached(path: String) -> void:
 	_voice.stream = mp3
 	_voice.play()
 
-func _on_voice_downloaded(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or body.is_empty():
-		push_warning("Arabic voice download failed for " + character_id)
+func _is_approved_voice_url(url: String) -> bool:
+	return url.begins_with(VOICE_URL_PREFIX) and not url.contains("@") and not url.contains("\\n") and not url.contains("\\r")
+
+func _is_valid_mp3_response(headers: PackedStringArray, body: PackedByteArray) -> bool:
+	if body.is_empty() or body.size() > MAX_VOICE_BYTES or body.size() < 3:
+		return false
+	var approved_content_type := false
+	for header in headers:
+		var normalized := str(header).strip_edges().to_lower()
+		if normalized.begins_with("content-type:"):
+			var content_type := normalized.substr("content-type:".length()).strip_edges()
+			approved_content_type = content_type.begins_with("audio/mpeg") or content_type.begins_with("audio/mp3") or content_type.begins_with("application/octet-stream")
+			break
+	if not approved_content_type:
+		return false
+	var has_id3_header := body[0] == 0x49 and body[1] == 0x44 and body[2] == 0x33
+	var has_mpeg_frame_sync := body[0] == 0xFF and body[1] >= 0xE0
+	return has_id3_header or has_mpeg_frame_sync
+
+func _on_voice_downloaded(result: int, response_code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or not _is_valid_mp3_response(headers, body):
+		push_warning("Arabic voice download failed validation for " + character_id)
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://voice_cache"))
 	var file := FileAccess.open(_pending_cache_path,FileAccess.WRITE)
@@ -169,7 +200,8 @@ func _build_ui() -> void:
 	add_child(_voice)
 	_voice_request = HTTPRequest.new()
 	_voice_request.timeout = 25.0
-	_voice_request.body_size_limit = 2097152
+	_voice_request.body_size_limit = MAX_VOICE_BYTES
+	_voice_request.max_redirects = 0
 	_voice_request.request_completed.connect(_on_voice_downloaded)
 	add_child(_voice_request)
 	var root := Control.new()
