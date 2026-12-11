@@ -140,7 +140,7 @@ jobs:
           assert size == (48000 * 420 * 2 * 3) + 44, size
           print(f"PUBLISH_SOURCE_BYTES={size}")
           PY
-          sha256sum --check "$path.sha256"
+          sha256sum --check "audio/ambience/source_master/willow_forest_day_master_07min.wav.sha256"
           test "$(git check-attr filter -- audio/ambience/source_master/willow_forest_day_master_07min.wav | cut -d: -f3 | xargs)" = "lfs"
           git add -- audio/ambience/source_master/willow_forest_day_master_07min.wav
           expected_sha="$(awk '{print $1}' audio/ambience/source_master/willow_forest_day_master_07min.wav.sha256)"
