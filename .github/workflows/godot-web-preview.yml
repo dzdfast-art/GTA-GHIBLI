@@ -122,17 +122,27 @@ jobs:
             const localOrigin = new URL('http://127.0.0.1:8000').origin;
             const approvedExternalOrigins = new Set(['https://resource2.heygen.ai']);
             page.on('pageerror', error => pageErrors.push(error.message));
-            page.on('request', request => {
+            // Enforce, rather than merely report, the outbound origin allowlist.
+            // Specific mocked HeyGen routes registered later take precedence.
+            await page.route('**/*', async route => {
               let requestUrl;
-              try { requestUrl = new URL(request.url()); } catch { return; }
-              if (!['http:', 'https:'].includes(requestUrl.protocol)) return;
-              if (requestUrl.origin !== localOrigin && !approvedExternalOrigins.has(requestUrl.origin)) {
-                unexpectedExternalRequests.push({
-                  origin: requestUrl.origin,
-                  method: request.method(),
-                  resourceType: request.resourceType()
-                });
+              try { requestUrl = new URL(route.request().url()); }
+              catch {
+                await route.abort('blockedbyclient');
+                return;
               }
+              if (!['http:', 'https:'].includes(requestUrl.protocol) ||
+                  requestUrl.origin === localOrigin ||
+                  approvedExternalOrigins.has(requestUrl.origin)) {
+                await route.continue();
+                return;
+              }
+              unexpectedExternalRequests.push({
+                origin: requestUrl.origin,
+                method: route.request().method(),
+                resourceType: route.request().resourceType()
+              });
+              await route.abort('blockedbyclient');
             });
             await page.goto('http://127.0.0.1:8000/index.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
             await page.waitForFunction(() => window.__GTA_GHIBLI_VOICE_FETCH_GUARD__ === true, null, { timeout: 15000 });
