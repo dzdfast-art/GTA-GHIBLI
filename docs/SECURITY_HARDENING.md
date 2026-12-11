@@ -10,9 +10,9 @@
 - Dependabot checks GitHub Actions dependencies weekly.
 - GitHub Actions workflows are audited by pinned zizmor tooling for workflow-specific risks.
 - Godot validation uses an explicit read-only `contents: read` token, pinned actions, and `persist-credentials: false`. Project-controlled GDScript/Python checks do not inherit repository-write credentials.
-- The forest-audio workflow separates project-code generation from the privileged publishing job. Generation is read-only; the publishing job only validates and commits the single expected LFS WAV file. The write token is injected only for the final push step.
+- The forest-audio workflow separates project-code generation from the privileged publishing job. Generation is read-only; the publisher checks out the exact triggering SHA, rejects stale runs, validates only the expected LFS WAV file, and opens an automation-branch pull request instead of pushing directly to `main`. The write token is injected only for the final branch-push/PR-creation step.
 - Security hardening changes are tracked in PR #140 on branch `security/harden-ci-and-site-2026-12-10`. Check the pull request for its live merge state and the exact commit incorporated into `main`.
-- The latest verification at the security/code head and the subsequent documentation-only head is recorded below.
+- The latest verification at the security/code head and the subsequent documentation-only head is recorded below. PR-only required checks are configured to report on every pull request; the workflows may now run the full validation suites for documentation-only changes as well.
 - A passing CI build or workflow audit does not, by itself, certify a live website as secure.
 
 ## Current web threat model
@@ -41,7 +41,7 @@ Project: `gta-ghibli-world` (`prj_ovOlbFJ85xjhxOFXu0L6ub2N112L`) in team `gta-97
 
 ## Required owner/account actions
 
-1. In GitHub repository Settings, create an active ruleset for `main`: require pull requests, require the Godot validation, Web validation, Gitleaks, CodeQL, and workflow-security checks; block force pushes and branch deletion; require the branch to be up to date before merging. The connected GitHub app could not verify the branch ruleset; the repository rulesets API returned an empty list. This record does not claim that `main` is currently protected.
+1. In GitHub repository Settings, create an active ruleset for `main`: require pull requests, at least one approval if a second trusted reviewer is available, require the Godot validation, Web validation, Gitleaks, CodeQL, and workflow-security checks; require conversation resolution and an up-to-date branch; block force pushes and branch deletion. The selected required workflows now report their PR status on every PR, including documentation-only changes (the pull_request path filters were removed). The connected GitHub app could not verify the branch ruleset; the repository rulesets API returned an empty list. This record does not claim that `main` is currently protected.
 2. Set GitHub Actions default workflow permissions to read-only and restrict allowed actions to verified actions. Prefer full 40-character commit SHA pins for every third-party action. The account-wide defaults were not changed by this PR.
 3. Recover the full source for the deployed Vercel `src/` application and add it to a reviewed Git branch/repository; connect the Vercel project to the correct GitHub repository and verify that future deployments identify the exact source commit. Until then, the deployed API handler cannot receive the same repository review, CodeQL, or Gitleaks coverage as GitHub source.
 4. For the public game, keep Vercel Authentication on previews only and production public. Review custom domains/DNS, add suitable response security headers (CSP, HSTS, frame/content-type/referrer protections) in the tracked Vercel source, and consider custom WAF rules that target confirmed malicious traffic. Start any new custom rules in log mode, inspect real traffic, then move only validated malicious patterns to Challenge or Deny. Check pricing before enabling usage-priced options.
@@ -125,3 +125,12 @@ Two existing HTTPRequest-based dialogue systems were hardened:
 - `tests/voice_performance_data_test.gd` now checks the full character dialogue registry and Mira greeting for safe cache IDs and approved HTTPS audio URLs. The latest Godot validation passed this regression test.
 
 These are client-side defense-in-depth checks. They do not guarantee that the third-party voice provider is available or trustworthy, do not hide the player's IP from that provider when remote audio is requested, and do not replace bundling reviewed audio locally. A future no-third-party-request policy should package approved audio locally and remove runtime remote voice downloads.
+
+
+## Required-check and LFS publication safeguards — 2026-12-11
+
+- `.github/workflows/workflow-security.yml`, `.github/workflows/godot-validation.yml`, and `.github/workflows/web-edition-ci.yml` no longer use workflow-level path filters for pull requests. Each now emits a check result for every PR targeting `main`, preventing documentation-only changes from leaving required check contexts pending.
+- The forest ambience workflow now checks out `github.sha`, the exact commit that generated the WAV. Before publishing, it compares that SHA with the current `main` head. If `main` has advanced, the stale run exits without publishing.
+- A fresh WAV update is committed on a unique `automation/forest-audio-lfs-<run-id>-<attempt>` branch and opened as a pull request. The workflow no longer pushes directly to `main`; normal branch protection and PR checks can be applied to the generated asset update.
+- The generator job remains read-only. The publisher job alone has `contents: write` and `pull-requests: write`; the token is injected only in the final branch-push/PR-creation step.
+
