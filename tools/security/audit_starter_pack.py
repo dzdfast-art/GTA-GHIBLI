@@ -49,12 +49,14 @@ def fail(message: str) -> None:
     raise SystemExit(1)
 
 def safe_member_name(raw: str) -> str | None:
-    if not raw or "\x00" in raw or "\\" in raw:
+    if not raw or "\\x00" in raw or "\\\\" in raw:
         return "member name contains an empty value, NUL or backslash"
-    path = PurePosixPath(raw)
-    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
-        return "member path is absolute or contains traversal components"
-    if path.parts and re.match(r"^[A-Za-z]:", path.parts[0]):
+    if raw.startswith("/"):
+        return "member path is absolute"
+    parts = raw.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        return "member path contains an empty or traversal component"
+    if parts and re.match(r"^[A-Za-z]:", parts[0]):
         return "member path contains a Windows drive prefix"
     return None
 
@@ -103,7 +105,7 @@ def main() -> int:
                 lower_name = raw_name.lower()
                 basename = PurePosixPath(lower_name).name
                 suffix = PurePosixPath(lower_name).suffix
-                if basename in SENSITIVE_NAMES or suffix in SENSITIVE_SUFFIXES:
+                if basename in SENSITIVE_NAMES or basename.startswith('.env.') or suffix in SENSITIVE_SUFFIXES:
                     findings.append(f"sensitive-filename:{raw_name}")
                 if basename in DEBUG_NAMES or "/.git/" in f"/{lower_name}" or "/.godot/" in f"/{lower_name}":
                     findings.append(f"debug-or-vcs-artifact:{raw_name}")
