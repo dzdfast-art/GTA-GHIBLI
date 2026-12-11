@@ -11,21 +11,18 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: gta-ghibli-web-edition-pages
   cancel-in-progress: true
 
 jobs:
-  build-test-deploy:
-    name: Export, test and publish playable Web Edition
+  build-test:
+    name: Export and test playable Web Edition (read-only)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    environment:
-      name: gta-ghibli-web-edition
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
     steps:
       - name: Check out deployment branch
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
@@ -158,6 +155,21 @@ jobs:
         with:
           path: public-pages
 
+  deploy:
+    name: Deploy the reviewed main-branch artifact
+    if: github.repository == 'dzdfast-art/GTA-GHIBLI' && github.ref == 'refs/heads/main'
+    needs: build-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: gta-ghibli-web-edition
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
         with:
@@ -167,11 +179,25 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
 
+  verify:
+    name: Verify the published Pages site (read-only)
+    if: github.repository == 'dzdfast-art/GTA-GHIBLI' && github.ref == 'refs/heads/main'
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Install pinned Chromium for public acceptance
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+
       - name: Verify public landing page, 404 response and deployed game
         shell: bash
         run: |
           set -euo pipefail
-          BASE_URL="${{ steps.deployment.outputs.page_url }}"
+          BASE_URL="${{ needs.deploy.outputs.page_url }}"
           curl --fail --silent --show-error "${BASE_URL}" | grep -q "GTA GHIBLI"
           STATUS="$(curl --silent --output /tmp/pages-404.html --write-out '%{http_code}' "${BASE_URL}this-path-must-not-exist-404-check")"
           test "$STATUS" = "404"

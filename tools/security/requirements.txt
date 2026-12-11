@@ -1,0 +1,2 @@
+# Pinned GDScript 4 parser/static-analysis toolkit used by CI.
+gdtoolkit==4.5.0
