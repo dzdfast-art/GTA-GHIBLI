@@ -20,7 +20,7 @@ concurrency:
 jobs:
   generate:
     name: Generate and validate source audio (read-only)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -37,8 +37,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install audio generator dependency
-        run: python -m pip install --disable-pip-version-check "numpy==2.2.6"
+      - name: Install hash-locked audio generator dependency
+        run: python -m pip install --disable-pip-version-check --require-hashes -r tools/audio/requirements-ci.txt
 
       - name: Generate the forest ambience source
         run: python tools/audio/build_forest_day_master.py
@@ -61,12 +61,15 @@ jobs:
           print(f"VERIFIED_SOURCE_MIB={size / (1024 * 1024):.2f}")
           PY
           test "$(git check-attr filter -- audio/ambience/source_master/willow_forest_day_master_07min.wav | cut -d: -f3 | xargs)" = "lfs"
+          sha256sum audio/ambience/source_master/willow_forest_day_master_07min.wav > audio/ambience/source_master/willow_forest_day_master_07min.wav.sha256
 
       - name: Transfer validated source without repository credentials
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: forest-day-master-wav
-          path: audio/ambience/source_master/willow_forest_day_master_07min.wav
+          path: |
+            audio/ambience/source_master/willow_forest_day_master_07min.wav
+            audio/ambience/source_master/willow_forest_day_master_07min.wav.sha256
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
@@ -74,7 +77,7 @@ jobs:
   publish:
     name: Open a reviewed PR for the validated LFS object
     needs: generate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
@@ -114,11 +117,10 @@ jobs:
           name: forest-day-master-wav
           path: audio/ambience/source_master
 
-      - name: Install Git LFS
+      - name: Verify runner-provided Git LFS
         if: steps.freshness.outputs.publish == 'true'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y git-lfs
+          git lfs version
           git lfs install --local
 
       - name: Re-validate and stage only the expected LFS asset
@@ -138,8 +140,12 @@ jobs:
           assert size == (48000 * 420 * 2 * 3) + 44, size
           print(f"PUBLISH_SOURCE_BYTES={size}")
           PY
+          sha256sum --check "$path.sha256"
           test "$(git check-attr filter -- audio/ambience/source_master/willow_forest_day_master_07min.wav | cut -d: -f3 | xargs)" = "lfs"
           git add -- audio/ambience/source_master/willow_forest_day_master_07min.wav
+          expected_sha="$(awk '{print $1}' audio/ambience/source_master/willow_forest_day_master_07min.wav.sha256)"
+          pointer_sha="$(git show :audio/ambience/source_master/willow_forest_day_master_07min.wav | sed -n 's/^oid sha256://p')"
+          test -n "$pointer_sha" && test "$pointer_sha" = "$expected_sha"
           git lfs ls-files
           git diff --cached --check
 
