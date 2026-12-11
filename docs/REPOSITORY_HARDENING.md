@@ -10,7 +10,7 @@
 - `.github/workflows/security-audit.yml`: Gitleaks scans pull-request changes and the full Git history.
 - `.github/workflows/codeql.yml`: CodeQL `security-extended` analyzes Python and JavaScript/TypeScript. It does **not** analyze GDScript.
 - `.github/workflows/workflow-security.yml`: zizmor audits GitHub Actions workflow definitions.
-- `.github/dependabot.yml`: weekly update checks for GitHub Actions dependencies. This is not proof that Dependabot vulnerability alerts are enabled.
+- `.github/dependabot.yml`: weekly update checks for GitHub Actions, npm in `/src` and `/tools/browser-tests`, and pip in `/tools/audio`, each with a seven-day cooldown. This does not prove that Dependabot vulnerability alerts or security updates are enabled.
 - `.github/workflows/godot-validation.yml`: Godot 4.7 import, parsing, privacy, regression and main-scene smoke tests.
 - `.github/workflows/godot-web-preview.yml`: validates the root Godot Web Preview export, serves the browser voice redirect guard as a loose external asset, and tests the temporary export in Chromium. It does not publish the game.
 - `.github/workflows/web-edition-ci.yml`: validates the separate Web Edition, exports it to the runner, and smoke-tests it in Chromium.
@@ -18,7 +18,7 @@
 
 ### Forest ambience LFS publication boundary
 
-The current `.github/workflows/build-forest-day-master-lfs.yml` has separate jobs. The generator is read-only, the publisher checks out the exact triggering SHA, refuses a stale run if `main` has advanced, validates only the expected WAV, and opens an automation-branch pull request. It does not push the generated file directly to `main`. Only the publishing job receives `contents: write` and `pull-requests: write`, with the write token injected only in the final publishing step.
+The current `.github/workflows/build-forest-day-master-lfs.yml` has separate generation and publishing jobs. The generator is read-only, the publisher checks out the exact triggering SHA, refuses a stale run if `main` has advanced, validates only the expected WAV, verifies the source SHA-256 against the LFS pointer, and opens an automation-branch pull request. It does not push the generated file directly to `main`. **Remaining boundary:** `contents: write` and `pull-requests: write` are still job-wide permissions on `publish`; injecting `GH_TOKEN` only into the final shell step does not make `GITHUB_TOKEN` step-scoped. The checkout and artifact-download actions also run inside that privileged job. This risk is documented but not fully eliminated.
 
 ## 2. Latest repository verification
 
@@ -37,18 +37,18 @@ All applicable checks on that exact PR head completed successfully:
 
 ### PR #145 — current comprehensive hardening branch
 
-PR #145 is open as a draft, targets `main`, and has **not** been merged. Its head at this verification is `1fa755758721e36e59caf53ee4ed16a50e5bdfd3`. All six Actions runs associated with that exact PR head completed successfully:
+PR #145 is open as a draft, targets `main`, and has **not** been merged. All six Actions workflows completed successfully on commit `2da56509064d8b1819db51bc4e7fbf067efc87cc` (before the source-recovery/configuration commits listed below):
 
 | Check | Run | Result |
 |---|---:|---|
-| GitHub Actions security analysis | [48880854330](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854330) | Success |
-| Fresh Web Edition CI | [48880854314](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854314) | Success |
-| CodeQL source analysis | [48880854367](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854367) | Success |
-| Godot validation | [48880854384](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854384) | Success |
-| Root Web Preview validation | [48880854437](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854437) | Success |
-| Secret scanning and full-history scan | [48880854354](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48880854354) | Success |
+| GitHub Actions security analysis | [48884073214](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48884073214) | Success |
+| Fresh Web Edition CI | [48884073141](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48884073141) | Success |
+| CodeQL source analysis | [48884073352](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48884073352) | Success |
+| Godot validation | [48884073272](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48884073272) | Success |
+| Root Web Preview validation | [48884073327](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48884073327) | Success |
+| Secret scanning and full-history scan | [48884073453](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48884073453) | Success |
 
-PR #145 adds a repository-specific GDScript security scanner and parser coverage, stronger voice MP3/cache validation, SHA-locked browser and Python dependencies, LFS source-to-pointer SHA-256 validation, nested archive secret scanning, low-severity zizmor reporting, CODEOWNERS, and separated GitHub Pages build/deploy/verify permissions. These are PR-branch changes only until a reviewed merge; they do not change `main`.
+PR #145 adds a repository-specific GDScript security scanner and parser coverage, stronger voice MP3/cache validation, SHA-locked browser and Python dependencies, LFS source-to-pointer SHA-256 validation, nested archive secret scanning, low-severity zizmor reporting, CODEOWNERS, and separated GitHub Pages build/deploy/verify permissions. It now also contains the exact recovered `src/package.json` and `src/vercel.json` from the production deployment, plus npm Dependabot coverage for `/src` and `/tools/browser-tests`. These are PR-branch changes only until a reviewed merge; they do not change `main`. The `2da5650` CI results above predate the two recovered files and Dependabot edit; re-check Actions for the latest head before treating those new changes as validated.
 
 Interpretation limits: Gitleaks success means no matching credential pattern was reported in the scanned repository history; it does not prove that no external or unscanned credential exists. CodeQL success means analysis completed and results were uploaded; it does not prove zero alerts. The alert inventory was not available to this audit connection. Passing checks do not complete owner-only settings, live Vercel verification, penetration testing, release signing, or account audits.
 
@@ -80,19 +80,15 @@ Confirmed project metadata:
 
 ### Critical source-of-truth gap
 
-The deployment file listing contains:
-- `src/api/game-asset.js`
-- `src/index.html`
-- `src/package.json`
-- `src/vercel.json`
+The deployment file listing contains `src/api/game-asset.js`, `src/index.html`, `src/package.json`, `src/vercel.json`, and the generated `out/api/game-asset` Lambda. The deployment metadata labels commit `20406acaf606532902e1cf0db0d942aa93fd4372` on `main`, but the Git tree at that commit does not contain the listed `src/` application. The project also does not appear in the team's linked Git-project list (`linkedProjects: []`).
 
-The deployment metadata labels commit `20406acaf606532902e1cf0db0d942aa93fd4372` on `main`, but the Git tree at that commit does not contain the listed `src/` application. The project also does not appear in the team's linked Git-project list. Therefore the Vercel application source-to-deployment chain is **not reproducible from the current Git repository**. The deployed API and HTML cannot yet receive the same review and scanning coverage as tracked source.
+**Partial source recovery on PR #145:** the exact deployed `src/package.json` (which pins `@vercel/blob` to `2.9.0`) and `src/vercel.json` were retrieved by deployment file IDs and committed to the security branch. Their file contents match the Vercel deployment source. The deployed `src/index.html` and `src/api/game-asset.js` are larger; the Vercel file-content response truncated them (omitting 5,260 and 2,308 characters respectively). They have **not** been reconstructed or committed because doing so from incomplete content would be unsafe. No production deployment was made. Consequently the source-to-deployment chain remains **partially recovered but not reproducible**, and the API still cannot receive a complete source review.
 
 The inspected API handler reads `BLOB_READ_WRITE_TOKEN` server-side, uses a fixed asset allowlist, and accepts GET/HEAD/OPTIONS. The variable is assigned to Production, Preview and Development scopes; its secret value was not decrypted or exposed. Separate least-privilege token scoping has not been verified.
 
 ### Vercel edge controls — freshly read active firewall configuration
 
-The active firewall configuration was successfully read for project `prj_ovOlbFJ85xjhxOFXu0L6ub2N112L2` on 2026-12-11:
+The last successful active-firewall read for project `prj_ovOlbFJ85xjhxOFXu0L6ub2N112L2` on 2026-12-11 recorded:
 - Firewall is enabled.
 - Managed Bot Protection is active with action `challenge`.
 - Two custom deny rules are active and valid: sensitive-file/VCS metadata discovery, and unsupported methods on `/api/game-asset` (the rule permits GET, HEAD and OPTIONS).
@@ -100,7 +96,7 @@ The active firewall configuration was successfully read for project `prj_ovOlbFJ
 - Team plan returned by Vercel is `hobby`.
 - No custom rate-limit rule is confirmed by the active configuration read.
 
-An attempted change of the `rce` CRS action from `log` to `deny` was rejected by Vercel with HTTP 402 `payment_required`: “OWASP Core Ruleset must be enabled to modify CRS rules.” The change was not applied. This must be resolved by the account owner in Vercel (plan/feature availability); do not claim CRS enforcement is active.
+An attempted change of the `rce` CRS action from `log` to `deny` was rejected by Vercel with HTTP 402 `payment_required`: “OWASP Core Ruleset must be enabled to modify CRS rules.” The change was not applied. A newer active-config refresh in this pass returned HTTP 404 `not_found` (“Unable to find project”), so the historical snapshot is not proof that the settings are unchanged now. The owner must resolve the plan/feature requirement and verify the active configuration in the Vercel dashboard; do not claim managed CRS enforcement is active.
 
 The older routing-transform record (HSTS, nosniff, frame, referrer and permissions policies, and removal of `Access-Control-Allow-Origin`) was not re-read in this operation. Current response headers, CSP and routing version therefore remain unverified.
 
@@ -113,7 +109,7 @@ Because the external test did not reach the application response, this audit has
 ## 5. Remaining security work — ordered by impact
 
 1. Protect `main` with a ruleset: require pull requests, status checks, conversation resolution, and block force-pushes and branch deletion.
-2. Recover the deployed Vercel `src/` source into a reviewed Git branch, restore a reproducible project-to-repository link, then verify a deployment against an exact source commit. Do not create a replacement production project or change production aliases until the current application source and Blob configuration are understood.
+2. Complete the Vercel source recovery: `src/package.json` and `src/vercel.json` are now restored on PR #145, but `src/index.html` and `src/api/game-asset.js` remain incomplete because the deployment API truncated their contents. Recover those two files from a complete authoritative source, then restore a reproducible project-to-repository link and verify a preview deployment against an exact commit. Do not create a replacement production project or change production aliases until the full application source and Blob configuration are understood.
 3. Active Vercel firewall rules were re-read. The owner must resolve the OWASP Core Ruleset/plan requirement before managed CRS groups can be changed from Log to Deny; routing/header versions, environment-variable least privilege, domains and production response headers still need verification.
 4. Complete a browser-level public-site acceptance test from a normal browser context, including homepage, direct asset requests, method/asset allowlists, response headers, CSP feasibility, CORS and caching.
 5. Review the Vercel Security Review findings and runtime logs when access is available; counts are currently unknown.
