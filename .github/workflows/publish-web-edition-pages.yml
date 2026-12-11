@@ -117,8 +117,8 @@ jobs:
 
       - name: Install pinned Chromium for browser acceptance
         run: |
-          npm install --no-save playwright@1.55.0
-          npx playwright install --with-deps chromium
+          npm ci --prefix tools/browser-tests
+          tools/browser-tests/node_modules/.bin/playwright install --with-deps chromium
 
       - name: Run local browser acceptance before publishing
         shell: bash
@@ -127,6 +127,7 @@ jobs:
           python3 -m http.server 8000 --directory public-pages >/tmp/gta-ghibli-pages-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          export NODE_PATH="$GITHUB_WORKSPACE/tools/browser-tests/node_modules"
           GAME_URL="http://127.0.0.1:8000/play/" node <<'NODE'
           const { chromium } = require('playwright');
           (async () => {
@@ -211,8 +212,8 @@ jobs:
     steps:
       - name: Install pinned Chromium for public browser acceptance
         run: |
-          npm install --no-save playwright@1.55.0
-          npx playwright install --with-deps chromium
+          npm ci --prefix tools/browser-tests
+          tools/browser-tests/node_modules/.bin/playwright install --with-deps chromium
 
       - name: Verify public landing page, 404 response and deployed game
         shell: bash
@@ -223,6 +224,7 @@ jobs:
           STATUS="$(curl --silent --output /tmp/pages-404.html --write-out '%{http_code}' "${BASE_URL}this-path-must-not-exist-404-check")"
           test "$STATUS" = "404"
           curl --fail --silent --show-error "${BASE_URL}play/" | grep -qi "<html"
+          export NODE_PATH="$GITHUB_WORKSPACE/tools/browser-tests/node_modules"
           GAME_URL="${BASE_URL}play/" node <<'NODE'
           const { chromium } = require('playwright');
           (async () => {
