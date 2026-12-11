@@ -210,6 +210,12 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Check out the exact Pages source revision
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+          lfs: false
+
       - name: Install pinned Chromium for public browser acceptance
         run: |
           npm ci --prefix tools/browser-tests
