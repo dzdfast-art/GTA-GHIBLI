@@ -12,15 +12,10 @@ on:
       - ".github/scripts/web-edition-browser-smoke.cjs"
       - "docs/WEB_EDITION_*.md"
       - ".github/workflows/publish-web-edition-pages.yml"
+  # Run on every PR so the required Web validation context is never left pending.
   pull_request:
     branches:
       - main
-    paths:
-      - "web-edition/**"
-      - ".github/workflows/web-edition-ci.yml"
-      - ".github/scripts/web-edition-browser-smoke.cjs"
-      - "docs/WEB_EDITION_*.md"
-      - ".github/workflows/publish-web-edition-pages.yml"
 
 permissions:
   contents: read
