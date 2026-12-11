@@ -73,6 +73,47 @@ jobs:
             exit 1
           fi
 
+      - name: Run GDScript security scanner self-tests
+        run: python tools/security/check_gdscript_security.py --self-test
+
+      - name: Audit every GDScript file for risky APIs and approved network boundary
+        run: python tools/security/check_gdscript_security.py
+
+      - name: Parse every GDScript file in each Godot project
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          root = Path.cwd()
+          projects = [p.parent for p in root.rglob("project.godot")
+                      if not any(part in {".git", ".godot", "build", "node_modules"} for part in p.parts)]
+          if not projects:
+              raise SystemExit("No Godot project.godot files were found.")
+          checked = 0
+          failures = []
+          for project in sorted(projects):
+              for script in sorted(project.rglob("*.gd")):
+                  if any(part in {".git", ".godot", "build", "node_modules"} for part in script.relative_to(project).parts):
+                      continue
+                  resource = "res://" + script.relative_to(project).as_posix()
+                  result = subprocess.run(
+                      ["godot", "--headless", "--path", str(project), "--check-only", "--script", resource],
+                      text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
+                  )
+                  checked += 1
+                  if result.returncode:
+                      failures.append((project.name, resource, result.stdout[-4000:]))
+          print(f"GDSCRIPT_ALL_PROJECTS_PARSED={checked}")
+          if failures:
+              for project_name, resource, output in failures:
+                  print(f"PARSE_FAILURE project={project_name} resource={resource}\\n{output}")
+              raise SystemExit(1)
+          PY
+
       - name: Parse gameplay scripts
         shell: bash
         run: |
