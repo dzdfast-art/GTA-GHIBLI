@@ -51,3 +51,6 @@ jobs:
           GITLEAKS_BIN="$(go env GOPATH)/bin/gitleaks"
           "$GITLEAKS_BIN" version
           "$GITLEAKS_BIN" dir --redact --max-archive-depth=3 --exit-code=2 .
+
+      - name: Independently inspect the public Starter Pack ZIP without extracting it
+        run: python3 tools/security/audit_starter_pack.py
