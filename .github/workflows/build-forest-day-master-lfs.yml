@@ -7,6 +7,12 @@ on:
     paths:
       - ".github/workflows/build-forest-day-master-lfs.yml"
       - "tools/audio/build_forest_day_master.py"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build-forest-day-master-lfs.yml"
+      - "tools/audio/**"
 
 # Only the publishing job receives write permission. The project-owned
 # generator runs in a separate read-only job.
@@ -76,6 +82,7 @@ jobs:
 
   publish:
     name: Publish validated LFS object in one privileged shell step
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: generate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
