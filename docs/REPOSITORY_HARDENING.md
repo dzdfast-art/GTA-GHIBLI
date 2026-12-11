@@ -18,7 +18,7 @@
 
 ### Forest ambience LFS publication boundary
 
-The current `.github/workflows/build-forest-day-master-lfs.yml` has separate generation and publishing jobs. The generator is read-only, the publisher checks out the exact triggering SHA, refuses a stale run if `main` has advanced, validates only the expected WAV, verifies the source SHA-256 against the LFS pointer, and opens an automation-branch pull request. It does not push the generated file directly to `main`. **Remaining boundary:** `contents: write` and `pull-requests: write` are still job-wide permissions on `publish`; injecting `GH_TOKEN` only into the final shell step does not make `GITHUB_TOKEN` step-scoped. The checkout and artifact-download actions also run inside that privileged job. This risk is documented but not fully eliminated.
+The current `.github/workflows/build-forest-day-master-lfs.yml` has a read-only generation job and a tightly constrained publishing job. The generation job creates the expected WAV, checks its format/size, records a SHA-256 manifest and uploads the artifact. The publisher is restricted to a `push` event on `refs/heads/main`; pull-request runs exercise generation and skip publishing. The publisher now has a single project-owned Shell step (no third-party Actions in the write-capable job), downloads only this workflow run's artifact, checks the triggering SHA is still the current main head, revalidates WAV format/size and SHA-256, compares the expected hash with the Git LFS pointer, then pushes an automation branch and opens a review PR. It does not push the generated file directly to `main`. **Remaining boundary:** `contents: write` and `pull-requests: write` are still job-wide token permissions, not true step-scoped permissions. In the PR validation run, the generator succeeded and the privileged publisher was skipped as intended; the publish path itself has not yet been executed.
 
 ## 2. Latest repository verification
 
@@ -37,7 +37,7 @@ All applicable checks on that exact PR head completed successfully:
 
 ### PR #145 — current comprehensive hardening branch
 
-PR #145 is open as a draft, targets `main`, and has **not** been merged. All six Actions workflows completed successfully on commit `2da56509064d8b1819db51bc4e7fbf067efc87cc` (before the source-recovery/configuration commits listed below):
+PR #145 is open as a draft, targets `main`, and has **not** been merged. The six checks below were successful on earlier code/documentation head `2da56509064d8b1819db51bc4e7fbf067efc87cc`; they are historical evidence and do not replace the newer validation:
 
 | Check | Run | Result |
 |---|---:|---|
@@ -48,7 +48,19 @@ PR #145 is open as a draft, targets `main`, and has **not** been merged. All six
 | Root Web Preview validation | [48884073327](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48884073327) | Success |
 | Secret scanning and full-history scan | [48884073453](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48884073453) | Success |
 
-PR #145 adds a repository-specific GDScript security scanner and parser coverage, stronger voice MP3/cache validation, SHA-locked browser and Python dependencies, LFS source-to-pointer SHA-256 validation, nested archive secret scanning, low-severity zizmor reporting, CODEOWNERS, and separated GitHub Pages build/deploy/verify permissions. It now also contains the exact recovered `src/package.json` and `src/vercel.json` from the production deployment, plus npm Dependabot coverage for `/src` and `/tools/browser-tests`. These are PR-branch changes only until a reviewed merge; they do not change `main`. The `2da5650` CI results above predate the two recovered files and Dependabot edit; re-check Actions for the latest head before treating those new changes as validated.
+#### Latest code-head validation — `ac404ea97c459ae13748590ece3444ff84209d56`
+
+| Check | Run | Result at last read |
+|---|---:|---|
+| GitHub Actions security analysis / zizmor | [48885550958](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48885550958) | Success |
+| CodeQL source analysis | [48885550883](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48885550883) | Success |
+| Fresh Web Edition CI | [48885550882](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48885550882) | Success |
+| Godot validation | [48885550808](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48885550808) | In progress |
+| Root Web Preview validation | [48885550880](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48885550880) | In progress |
+| Gitleaks changed-commit, LFS and nested archive scan | [48885550862](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48885550862) | In progress |
+| LFS generation validation | [48885551021](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48885551021) | Success; publisher skipped because this was a PR event |
+
+PR #145 adds a repository-specific GDScript security scanner and parser coverage, stronger voice MP3/cache validation, SHA-locked browser and Python dependencies, LFS source-to-pointer SHA-256 validation, nested archive secret scanning, low-severity zizmor reporting, CODEOWNERS, and separated GitHub Pages build/deploy/verify permissions. It now also contains the exact recovered `src/package.json` and `src/vercel.json` from the production deployment, plus npm Dependabot coverage for `/src` and `/tools/browser-tests`. These remain PR-branch changes only; they do not change `main`. The latest validation table is for the code head `ac404...`; later documentation-only commits are not covered by that run set.
 
 Interpretation limits: Gitleaks success means no matching credential pattern was reported in the scanned repository history; it does not prove that no external or unscanned credential exists. CodeQL success means analysis completed and results were uploaded; it does not prove zero alerts. The alert inventory was not available to this audit connection. Passing checks do not complete owner-only settings, live Vercel verification, penetration testing, release signing, or account audits.
 
