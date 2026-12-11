@@ -36,6 +36,19 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
 
+      - name: Scan tracked ZIP, APK and AAB archives recursively
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' archives < <(git ls-files -z | python -c 'import sys; p=[x for x in sys.stdin.buffer.read().split(bytes([0])) if x.lower().endswith((b".zip", b".apk", b".aab"))]; sys.stdout.buffer.write(bytes([0]).join(p))')
+          if (( ${#archives[@]} == 0 )); then
+            echo "No tracked ZIP/APK/AAB archives found."
+            exit 0
+          fi
+          python tools/security/test_extract_archives.py
+          python tools/security/extract_archives.py --output "$RUNNER_TEMP/archive-scan" "${archives[@]}"
+          gitleaks dir "$RUNNER_TEMP/archive-scan" --redact --max-target-megabytes=200
+
       - name: Scan complete Git history for previously committed secrets
         shell: bash
         run: |

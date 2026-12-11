@@ -1,0 +1,9 @@
+# CODEOWNERS identifies the maintainer for sensitive review areas.
+# Enforcement requires repository branch protection / rulesets to be enabled.
+* @dzdfast-art
+/.github/ @dzdfast-art
+/.github/workflows/ @dzdfast-art
+/tools/security/ @dzdfast-art
+/SECURITY.md @dzdfast-art
+/docs/ @dzdfast-art
+/src/ @dzdfast-art
