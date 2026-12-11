@@ -45,10 +45,9 @@ jobs:
             echo "No tracked ZIP/APK/AAB archives found."
             exit 0
           fi
-          for archive in "${archives[@]}"; do
-            echo "Scanning archive contents: $archive"
-            gitleaks dir "$archive" --redact --max-archive-depth=3 --max-target-megabytes=200
-          done
+          python tools/security/test_extract_archives.py
+          python tools/security/extract_archives.py --output "$RUNNER_TEMP/archive-scan" "${archives[@]}"
+          gitleaks dir "$RUNNER_TEMP/archive-scan" --redact --max-target-megabytes=200
 
       - name: Scan complete Git history for previously committed secrets
         shell: bash
