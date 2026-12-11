@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MENU_SCRIPT = preload("res://scripts/ui/pause_settings_menu.gd")
+const REMOTE_VOICE_PREFERENCES = preload("res://scripts/systems/remote_voice_preferences.gd")
 
 func _initialize() -> void:
 	call_deferred("_run_test")
@@ -80,7 +81,30 @@ func _run_test() -> void:
 	if not (menu.get_node("PauseAndSettingsOverlay/SettingsMenu") as Control).visible:
 		_fail("Settings page did not open.")
 		return
+
+	var remote_voice_option := menu.find_child("AllowRemoteVoiceDownloads", true, false) as CheckButton
+	var privacy_notice := menu.find_child("ExternalVoicePrivacyNotice", true, false) as Label
+	if remote_voice_option == null or privacy_notice == null:
+		_fail("External voice opt-in control or player privacy disclosure is missing.")
+		return
+	if remote_voice_option.button_pressed or bool(REMOTE_VOICE_PREFERENCES.is_enabled()):
+		_fail("External voice downloads must be disabled by default.")
+		return
+	if not privacy_notice.text.contains("resource2.heygen.ai") or not privacy_notice.text.contains("IP address"):
+		_fail("The player privacy disclosure does not identify the voice provider and network metadata.")
+		return
+
+	menu.call("_on_remote_voice_toggled", true)
 	menu.call("_save_settings")
+	if not bool(REMOTE_VOICE_PREFERENCES.is_enabled()):
+		_fail("Explicit opt-in did not persist the external voice preference.")
+		return
+	menu.call("_on_remote_voice_toggled", false)
+	menu.call("_save_settings")
+	if bool(REMOTE_VOICE_PREFERENCES.is_enabled()):
+		_fail("Opt-out did not disable external voice requests.")
+		return
+
 	menu.call("_close_menu")
 	if get_root().get_tree().paused:
 		_fail("Closing pause did not resume the game.")
