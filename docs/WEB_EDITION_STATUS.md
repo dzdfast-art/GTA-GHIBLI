@@ -456,3 +456,37 @@ Implement collision-validated road-edge projection / walkable endpoint connector
 ### Next engineering gate
 
 Implement collision-aware road projection/endpoint connectors and segment validation against actual drivable road surfaces and blocking collision geometry, with positive/negative regression fixtures. Keep graph topology routing separate from geometric validation; return a clear invalid/unreachable result when a start or destination cannot be safely connected. Then rerun the full Web CI and Chromium smoke on the resulting exact commit before changing this ledger to TESTED.
+
+
+---
+
+## Scheduled repository audit — 2026-12-11 10:14 Africa/Algiers
+
+### Repository state (read directly from GitHub)
+- Repository visibility: public; default branch: `main`.
+- `main` head observed: `0515c1ec994cbfc1fc441eae0b92b97dd0aba836`.
+- Web development branch: `web/standalone-from-empty-2026-11-22`, head observed: `9938a57387ddc7a104700e185ad00f853d0ded5f`.
+- GitHub compare reports the Web branch is **23 commits ahead and 46 behind** `main`, with merge base `fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c`. No merge, rebase, cherry-pick or update-branch operation was performed. The divergence is material; do not merge blindly.
+- PR #35 is **closed and merged**, merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`; it is not Draft/open. This audit did not alter PR state.
+- No source, workflow, settings, visibility or default-branch changes were made in this audit.
+
+### Latest exact Web validation evidence
+- Latest branch-head run found: [Web CI run #565](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48516321111), checked out exact SHA `9938a57387ddc7a104700e185ad00f853d0ded5f`; completed SUCCESS on 2026-12-10. The run is attached to that exact commit, not to a later source revision.
+- All substantive workflow steps passed: Godot 4.7/template setup, JSON validation, research helper validation, clean project import, gameplay foundation regression, WebAssembly export, HTML/JS/WASM/PCK checks, Chromium 140 localhost smoke, package measurement and cleanup.
+- Chromium evidence: 1280×720 canvas, WebGL 2 initialized, WASD/right-mouse drag/M events delivered, zero browser runtime errors, zero external requests.
+- Run #565 jobs: one job, completed SUCCESS. Actions artifacts: **none**.
+- Temporary export measurement from the job log: 39,890,050 bytes uncompressed (38.042 MiB; 7 files). ZIP: 10,289,062 bytes (10.289 MB decimal / 9.812 MiB), SHA-256 `b6f6499df906bb52f70e2f9855c7f62e76fcbea0ab23d4cf5964dd5bdd8a15d8`. CI log confirms both temporary export and ZIP were deleted; no artifact was uploaded.
+- This is a foundation smoke/regression run, not full-game acceptance and not proof of Firefox/Safari compatibility.
+
+### GPS / world-navigation classification
+- **TESTED (graph level):** Dijkstra routing, directed-edge handling, 24 m nearest-node rejection, closed-edge detours, unreachable outcomes, and the shared-node waypoint regression are present in the tested foundation test.
+- **PLANNED / NOT VERIFIED:** collision-aware road-edge projection and walkable endpoint connectors. Current route points still use straight connectors from arbitrary nearby positions to snapped graph nodes. The graph contains only 16 nodes and 16 edges and does not establish obstacle-free traversal through the 3D world.
+- World geometry remains blockout; buildings/interiors/bridges/terrain transitions/streaming, full campaign, complete persistent state, finished characters and vehicle classes, combat, pedestrian/traffic/police AI, weather, original bundled audio and expressive Arabic voice acting remain incomplete.
+- Unique usable-content target of 4 GB: **NOT REACHED**. The current measured export is about 38 MiB; do not count runtime, cache, Git objects or filler as authored content.
+
+### Next engineering gate
+1. Inspect the actual world collision layers and road-surface geometry in the standalone project before designing the connector validator.
+2. Separate graph topology from geometric endpoint validation. Reject endpoints whose connector crosses blocking collision geometry or is not on a drivable/walkable surface; do not silently fall back to a straight chord.
+3. Add deterministic positive/negative fixtures for clear road access and blocked building/water/cliff access, plus alternate reachable projection.
+4. Run the full Godot 4.7 + Web export + Chromium CI against the resulting exact branch SHA, inspect job logs, and only then promote collision-aware GPS from PLANNED / NOT VERIFIED.
+5. Review the 23-ahead/46-behind branch divergence separately; do not merge or rebase the old PR branch automatically.
