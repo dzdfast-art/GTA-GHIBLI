@@ -3,19 +3,9 @@ name: Godot validation
 on:
   push:
     branches: [main]
+  # Run on every PR so required validation status is reported even for docs-only changes.
   pull_request:
-    paths:
-      - "main.gd"
-      - "project.godot"
-      - "export_presets.cfg"
-      - "assets/**"
-      - "audio/**"
-      - "data/**"
-      - "scenes/**"
-      - "scripts/**"
-      - "tests/**"
-      - "tools/**"
-      - ".github/workflows/godot-validation.yml"
+    branches: [main]
   schedule:
     - cron: "0 8 * * *"
       timezone: "Africa/Algiers"
