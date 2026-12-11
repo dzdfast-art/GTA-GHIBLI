@@ -7,12 +7,9 @@ on:
       - ".github/workflows/**"
       - ".github/scripts/**"
       - ".github/dependabot.yml"
+  # Run on every PR so a required security-check context is never left pending.
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/**"
-      - ".github/scripts/**"
-      - ".github/dependabot.yml"
   schedule:
     - cron: "31 5 * * 1"
   workflow_dispatch:
