@@ -106,7 +106,7 @@ jobs:
           npm ci --prefix tools/browser-tests
           tools/browser-tests/node_modules/.bin/playwright install --with-deps chromium
           export NODE_PATH="$GITHUB_WORKSPACE/tools/browser-tests/node_modules"
-          python3 -m http.server 8000 --directory build/web > /tmp/godot-web-server.log 2>&1 &
+          python3 tools/browser-tests/serve_web_preview_with_csp.py build/web > /tmp/godot-web-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           node <<'NODE'
@@ -118,10 +118,17 @@ jobs:
             });
             const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
             const pageErrors = [];
+            const cspReportOnlyMessages = [];
             const unexpectedExternalRequests = [];
             const localOrigin = new URL('http://127.0.0.1:8000').origin;
             const approvedExternalOrigins = new Set(['https://resource2.heygen.ai']);
             page.on('pageerror', error => pageErrors.push(error.message));
+            page.on('console', message => {
+              const value = message.text();
+              if (/content security policy|violates the following directive/i.test(value)) {
+                cspReportOnlyMessages.push(value);
+              }
+            });
             // Enforce, rather than merely report, the outbound origin allowlist.
             // Specific mocked HeyGen routes registered later take precedence.
             await page.route('**/*', async route => {
@@ -230,6 +237,7 @@ jobs:
               canvasInfo,
               approvedExternalOrigins: [...approvedExternalOrigins],
               unexpectedExternalRequests,
+              cspReportOnlyMessages,
               pageErrors
             }, null, 2));
             await browser.close();
