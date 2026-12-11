@@ -66,7 +66,7 @@ Interpretation limits: Gitleaks success means no matching credential pattern was
 
 ## 3. GitHub repository settings — unresolved owner-level control
 
-The last successful branch-settings inspection recorded `protected: false` and an empty rulesets array. A fresh read of the branch-protection endpoint in this session returned HTTP 403 (`Resource not accessible by integration`), so that setting could not be refreshed through the current connection. Treat the last observed `main` protection state as **unprotected until the owner verifies otherwise**.
+The latest readable repository rulesets request returned an empty array (`[]`). The branch-protection detail endpoint returned HTTP 403 (`Resource not accessible by integration`); the last successful branch metadata/settings read recorded `main.protected=false`. Treat `main` as **unprotected** until the owner verifies and enables a protection ruleset in GitHub Settings. The connected GitHub integration exposes no write operation for rulesets/branch protection.
 
 PR #145 adds `.github/CODEOWNERS` for sensitive repository paths. CODEOWNERS alone does not enforce approval: a branch protection rule or ruleset must require CODEOWNER review before merge.
 
@@ -108,15 +108,15 @@ The last successful active-firewall read for project `prj_ovOlbFJ85xjhxOFXu0L6ub
 - Team plan returned by Vercel is `hobby`.
 - No custom rate-limit rule is confirmed by the active configuration read.
 
-An attempted change of the `rce` CRS action from `log` to `deny` was rejected by Vercel with HTTP 402 `payment_required`: “OWASP Core Ruleset must be enabled to modify CRS rules.” The change was not applied. A newer active-config refresh in this pass returned HTTP 404 `not_found` (“Unable to find project”), so the historical snapshot is not proof that the settings are unchanged now. The owner must resolve the plan/feature requirement and verify the active configuration in the Vercel dashboard; do not claim managed CRS enforcement is active.
+An attempted change of the `rce` CRS action from `log` to `deny` was rejected by Vercel with HTTP 402 `payment_required`: “OWASP Core Ruleset must be enabled to modify CRS rules.” The change was not applied. The active firewall was re-read successfully with the correct project ID and owning team in this pass. It still shows Firewall enabled, Bot Protection `challenge`, two valid custom deny rules, and `gen`, `rce`, `sqli`, `xss` CRS groups active in `log` mode. The previous `rce: deny` change was rejected with HTTP 402 `payment_required`; no firewall setting was changed. Do not claim managed CRS enforcement is active.
 
-The older routing-transform record (HSTS, nosniff, frame, referrer and permissions policies, and removal of `Access-Control-Allow-Origin`) was not re-read in this operation. Current response headers, CSP and routing version therefore remain unverified.
+The active production routing version was re-read successfully. Its live rule applies HSTS, `nosniff`, `X-Frame-Options: DENY`, strict Referrer-Policy, Permissions-Policy disabling camera/microphone/geolocation, `Cross-Origin-Resource-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, and removes `Access-Control-Allow-Origin`. CSP is still absent from the live version. A separate CSP `Content-Security-Policy-Report-Only` candidate was staged as version `e0cee805-35ad-4c2e-84c1-8666b917553b` for compatibility review; it is **not live and has not been promoted**.
 
 ### Live-site verification limitation
 
 An automated request to `https://gta-ghibli-world.vercel.app/` returned HTTP 429 with `x-vercel-mitigated: challenge` and a Vercel Security Checkpoint page. This confirms that the automated request was challenged; it does **not** prove the site is down or that normal visitors cannot pass the challenge.
 
-Because the external test did not reach the application response, this audit has not independently confirmed the public page's actual security headers, CSP, CORS behavior, asset-handler allowlists, TLS, cache behavior or browser gameplay. The deployed HTML has no confirmed strict CSP. Vercel runtime-error and Security Review findings endpoints were unavailable to this connection (403/404), so attack and vulnerability counts are unknown.
+Because the external test did not reach the application response, this audit has not independently confirmed the public page's actual security headers, CSP, CORS behavior, asset-handler allowlists, TLS, cache behavior or browser gameplay. The deployed HTML has no confirmed strict CSP. Vercel Security Review findings still return 404 to the connected integration, so their inventory remains unknown. Runtime error aggregation is now readable: one group reports `Vercel Blob: Failed to fetch blob: 429 Too Many Requests`, with 24 events affecting 4 users on `/api/game-asset` between 2026-12-09 15:25:27 UTC and 2026-12-11 18:50:29 UTC. This proves repeated upstream Blob 429 errors, not an attack. The encrypted `BLOB_READ_WRITE_TOKEN` metadata confirms the variable is targeted to Production, Preview and Development; its value was not decrypted or changed.
 
 ## 5. Remaining security work — ordered by impact
 
@@ -132,3 +132,29 @@ Because the external test did not reach the application response, this audit has
 ## 6. Security claims boundary
 
 The repository checks passing is evidence for the named checks and commit only. It is not a guarantee that the public website is free of vulnerabilities, that no attack occurred, that all Vercel findings are zero, or that public source/assets cannot be copied. This record must be refreshed whenever the deployment, source connection, repository settings or security findings change.
+
+
+## 7. Follow-up remediation — first audit list, 2026-12-11
+
+The following additional changes have been committed to the same draft PR #145 branch. They are not in `main` until reviewed and merged.
+
+- Added `tools/security/audit_starter_pack.py` and wired it into `.github/workflows/security-audit.yml`. It inspects `GTA_GHIBLI_Starter_Pack.zip` in memory (no path extraction), enforces archive/member/total-size and compression-ratio limits, checks paths, duplicate names, encrypted entries, symlinks, sensitive filenames, likely secret markers, debug/VCS artifacts and nested archives, validates member CRCs during bounded reads, and outputs per-file SHA-256 evidence. This is a targeted pattern/integrity audit; it is not a guarantee that every possible secret or proprietary file type can be detected.
+- The Root Web Preview Chromium test now enforces an outbound-origin allowlist while exercising the game: same-origin local resources and `https://resource2.heygen.ai` are permitted, and unexpected HTTP(S) origins are aborted and fail the test. Browser tests use controlled local responses for HeyGen; they do not prove the real provider's availability or privacy practices.
+- Remote voice downloads now require player opt-in. `scripts/systems/remote_voice_preferences.gd` defaults to disabled; both voice clients check this preference before making a remote HTTP request. The in-game Settings screen adds a bilingual disclosure that the HeyGen request can expose the player's IP address and ordinary request metadata, and states that this feature does not upload photos, contacts, messages or microphone recordings. Local bundled/cache audio remains available without enabling remote downloads. A Godot regression test checks the default-off state, disclosure text, opt-in persistence and opt-out persistence.
+- A CSP `Content-Security-Policy-Report-Only` candidate is staged in Vercel routing version `e0cee805-35ad-4c2e-84c1-8666b917553b`. It is not the live production version and has not been promoted. The CSP candidate must be tested against a normal browser session and the actual Godot Web runtime before enforcement.
+- The active live Vercel routing version is `d654f8b2-459f-49c9-a1e8-6300d42ece25`. It currently applies the previously listed security headers and removes wildcard CORS, but it has no CSP header. Effective public response behavior remains subject to normal-browser acceptance, which the automated Vercel challenge has prevented.
+- The Vercel project has one recorded runtime error cluster: 24 Blob 429 errors affecting 4 users on `/api/game-asset` in the last available seven-day aggregation window. No code-side retry/cache/rate limit can be safely implemented until the full deployed `src/api/game-asset.js` is recovered; its deployment-file API response remains truncated. Vercel WAF custom rate limiting may be metered and can affect legitimate game downloads, so no paid/request-metered rule was activated.
+- The encrypted `BLOB_READ_WRITE_TOKEN` variable metadata still lists Production, Preview and Development. The credential was not decrypted, displayed, rotated or edited. Least-privilege scope and OIDC migration need the complete API source and a reviewed environment-specific migration plan.
+- Project domain metadata confirms the Vercel-provided `gta-ghibli-world.vercel.app` domain is verified and its DNS configuration is not marked misconfigured. DNSSEC is disabled for this Vercel-managed subdomain; registrar ownership and browser-observed TLS/headers are not verified through this metadata call.
+
+### Remaining first-audit blockers
+
+1. GitHub `main` protection, native Secret Scanning/Push Protection, CodeQL alert inventory, account MFA/passkeys, collaborator/token review, repository Actions defaults/allowlist, and private vulnerability reporting require owner-level GitHub settings access. This integration cannot administer branch protection/rulesets.
+2. Exact Vercel source recovery remains incomplete: `src/index.html` and `src/api/game-asset.js` are truncated by the deployment source API. Do not reconstruct them from fragments or deploy a replacement.
+3. Blob 429 runtime errors need a complete API source review and an observed legitimate traffic pattern before cache/backoff/rate-limit changes.
+4. Vercel managed CRS controls remain Log-only on the current Hobby plan; the attempted Deny change returned 402. No paid plan or firewall change was applied.
+5. Production normal-browser acceptance, effective response headers/CSP, actual TLS/browser gameplay, and Vercel Security Review finding inventory remain unverified/unavailable.
+6. Final Android APK/AAB merged-manifest inspection and a signed release workflow remain unavailable because no production release artifact/keystore was supplied or verified.
+7. Local save tampering and public client asset extraction are architectural limits while the game is client-side and assets are public; there is no verified server-authoritative account/economy feature to secure.
+8. Independent penetration testing, off-site private backups, a restore exercise, and an incident-response/log-retention process remain outstanding. No backup destination was available in this task, so no private off-site copy or restore was fabricated.
+
