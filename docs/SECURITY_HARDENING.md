@@ -134,3 +134,19 @@ These are client-side defense-in-depth checks. They do not guarantee that the th
 - A fresh WAV update is committed on a unique `automation/forest-audio-lfs-<run-id>-<attempt>` branch and opened as a pull request. The workflow no longer pushes directly to `main`; normal branch protection and PR checks can be applied to the generated asset update.
 - The generator job remains read-only. The publisher job alone has `contents: write` and `pull-requests: write`; the token is injected only in the final branch-push/PR-creation step.
 
+
+
+## Latest PR-head verification — 2026-12-11
+
+The PR branch head inspected immediately before this documentation refresh was `743076a07f0f986e832a2c7749498d7da341b9f7`. All six associated GitHub Actions runs completed successfully:
+
+| Check | Run | Result |
+|---|---:|---|
+| Gitleaks changed-commit and history scan | [48775028138](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48775028138) | Success; log reports no leaks found |
+| CodeQL Python and JavaScript/TypeScript | [48775028156](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48775028156) | Both language jobs succeeded; GDScript is not analyzed |
+| GitHub Actions workflow security (zizmor) | [48775028169](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48775028169) | Success; no findings at configured high-severity/high-confidence thresholds (5 ignored and 21 suppressed) |
+| Godot validation | [48775028218](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48775028218) | All 41 listed job steps succeeded, including OBJ budget, import, script parsing, regression tests and main-scene smoke test |
+| Web Edition CI | [48775028148](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48775028148) | Success |
+| Web Preview Chromium validation | [48775028162](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48775028162) | Success; temporary export and local Chromium/WebGL2 smoke test passed; no public game artifact was uploaded |
+
+These are CI results for the named commit and checks only. They do not establish physical-phone acceptance, public Vercel end-to-end loading, zero CodeQL alerts, account-level MFA, branch protection, or completion of an external penetration test. The Vercel production configuration is separately documented above and was re-read through the owning team scope on 2026-12-11.
