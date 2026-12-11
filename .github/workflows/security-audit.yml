@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' archives < <(git ls-files -z | python -c 'import sys; print("\\0".join(p for p in sys.stdin.buffer.read().decode().split("\\0") if p.lower().endswith((".zip", ".apk", ".aab"))), end="")')
+          mapfile -d '' archives < <(git ls-files -z | python -c 'import sys; p=[x for x in sys.stdin.buffer.read().split(bytes([0])) if x.lower().endswith((b".zip", b".apk", b".aab"))]; sys.stdout.buffer.write(bytes([0]).join(p))')
           if (( ${#archives[@]} == 0 )); then
             echo "No tracked ZIP/APK/AAB archives found."
             exit 0
