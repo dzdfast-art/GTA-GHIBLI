@@ -1,6 +1,6 @@
 # GTA GHIBLI — Security Hardening Record
 
-**Updated:** 2026-12-10  
+**Updated:** 2026-12-11  
 **Scope:** repository automation, Vercel project protection, and the browser-delivered game source. This is an evidence ledger, not a penetration-test certificate.
 
 ## GitHub repository and CI controls
@@ -12,7 +12,7 @@
 - Godot validation uses an explicit read-only `contents: read` token, pinned actions, and `persist-credentials: false`. Project-controlled GDScript/Python checks do not inherit repository-write credentials.
 - The forest-audio workflow separates project-code generation from the privileged publishing job. Generation is read-only; the publishing job only validates and commits the single expected LFS WAV file. The write token is injected only for the final push step.
 - Security hardening changes are tracked in PR #140 on branch `security/harden-ci-and-site-2026-12-10`. Check the pull request for its live merge state and the exact commit incorporated into `main`.
-- Latest tested PR #140 head: `5b40dbe33242e73c3e1f695340e0db69b398d5cb`. Zizmor, Gitleaks, CodeQL (Python and JavaScript/TypeScript), and Godot validation passed on this head. Gitleaks scanned 2,318 commits and about 1.08 GB of Git history with no leaks found. The Godot main-scene smoke test also passed.
+- Latest fully checked security/code head at the previous verification point: `09cb955484b2547315bf493b6d782e402caeb847`. This record is superseded by the newer verification below.
 - A passing CI build or workflow audit does not, by itself, certify a live website as secure.
 
 ## Current web threat model
@@ -101,7 +101,7 @@ It also deletes the response header `Access-Control-Allow-Origin` so the deploye
 
 ## Updated repository and account verification boundaries — 2026-12-11
 
-- On PR #140 head `0e4b813bd307002236bc2204f128bd85d73778b6`, the four available CI checks passed: GitHub Actions security analysis (run `48613142525`), Gitleaks (run `48613142534`), CodeQL (run `48613142608`), and Godot validation (run `48613142503`). Gitleaks reported no leaks in the scanned PR/full-history scope. CodeQL ran for JavaScript/TypeScript and Python; it does not cover GDScript. A successful CodeQL run means analysis completed and uploaded results, not that the alert inventory is empty.
+- On current PR #140 head `5c48cdef7c7e5864cf12218e11c92cecd68fec88`, the latest security and code checks passed: Gitleaks run `48771558445`, CodeQL run `48771558442`, GitHub Actions security analysis/zizmor run `48771558456`, and Godot validation run `48771558471`. Gitleaks examined 2,328 commits and about 1.08 GB of Git history and reported no leaks. Zizmor reported `No findings to report` (5 ignored and 21 suppressed at the configured high-severity/high-confidence thresholds). CodeQL completed Python and JavaScript/TypeScript analysis and uploaded SARIF results; CodeQL does not analyze GDScript and a successful analysis run does not prove there are zero alerts. Godot validation completed 41/41 steps, including the voice metadata regression test and main-scene runtime smoke test. Web validation run `48771558448` successfully imported resources and exported the temporary build but its Chromium smoke test was still running when this record was updated; do not claim that Web browser smoke test passed until the run completes.
 - A GitHub repository rulesets query returned an empty array. The classic main branch-protection endpoint returned 403 to the connected integration. Consequently the presence or absence of classic branch protection remains unverified; do not infer it solely from the empty rulesets response.
 - The integration could not inspect GitHub code-scanning alert inventory, Dependabot alert inventory, secret-scanning enablement, push-protection state, account two-factor authentication/passkey, or account-wide Actions default permissions.
 - The integration could not verify recent account sessions, collaborator/App/token review, private vulnerability reporting settings, or off-site backup status.
@@ -112,3 +112,16 @@ It also deletes the response header `Access-Control-Allow-Origin` so the deploye
 - Vercel Firewall's managed OWASP ruleset is unavailable on the current Hobby plan; no subscription or paid security option was enabled.
 - Custom project firewall rules and routing transforms are configured above, but they do not replace source-code review, patching, rate limiting, monitoring, account MFA, or external security testing.
 - Public repository source and client-side Web assets remain inspectable and copyable by design. Security hardening cannot make public source secret or promise immunity from hacking.
+
+
+## GDScript external-audio and local-cache safeguards — 2026-12-11
+
+Two existing HTTPRequest-based dialogue systems were hardened:
+
+- `scripts/characters/mira_npc.gd` and `scripts/characters/world_npc_actor.gd` now accept remote voice URLs only when they begin with the approved HTTPS origin `https://resource2.heygen.ai/`; URL userinfo and newline/carriage-return characters are rejected.
+- Both HTTPRequest instances disable redirects and impose a 2 MiB response limit. This prevents redirect-following to an unapproved host and bounds the downloaded payload size.
+- The callback validates HTTP success, an approved MP3-related content type, payload size and an MP3 ID3/MPEG-frame signature before writing any downloaded bytes to the local cache.
+- The world NPC cache path now requires character and line identifiers to be valid identifiers of at most 64 characters; it rejects unsafe identifiers rather than using them in a filesystem path.
+- `tests/voice_performance_data_test.gd` now checks the full character dialogue registry and Mira greeting for safe cache IDs and approved HTTPS audio URLs. The latest Godot validation passed this regression test.
+
+These are client-side defense-in-depth checks. They do not guarantee that the third-party voice provider is available or trustworthy, do not hide the player's IP from that provider when remote audio is requested, and do not replace bundling reviewed audio locally. A future no-third-party-request policy should package approved audio locally and remove runtime remote voice downloads.
