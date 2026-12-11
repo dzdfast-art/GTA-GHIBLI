@@ -19,13 +19,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-test-deploy:
-    name: Export, test and publish playable Web Edition
+  guard:
+    name: Reject manual Pages deployment from non-main refs
+    runs-on: ubuntu-slim
+    permissions: {}
+    steps:
+      - name: Require the production source ref
+        env:
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          if [[ "$SOURCE_REF" != "refs/heads/main" ]]; then
+            echo "Refusing production Pages workflow outside refs/heads/main: $SOURCE_REF"
+            exit 1
+          fi
+
+  build-test:
+    name: Export and test playable Web Edition (read-only)
+    needs: guard
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    environment:
-      name: gta-ghibli-web-edition
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
     steps:
       - name: Check out deployment branch
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
@@ -158,6 +172,28 @@ jobs:
         with:
           path: public-pages
 
+  deploy:
+    name: Deploy the reviewed Pages artifact
+    needs: [guard, build-test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: gta-ghibli-web-edition
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download the Pages artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: github-pages
+          path: public-pages
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
         with:
@@ -167,11 +203,24 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
 
+  verify:
+    name: Verify deployed Pages site without deployment privileges
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Install pinned Chromium for public browser acceptance
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+
       - name: Verify public landing page, 404 response and deployed game
         shell: bash
         run: |
           set -euo pipefail
-          BASE_URL="${{ steps.deployment.outputs.page_url }}"
+          BASE_URL="${{ needs.deploy.outputs.page_url }}"
           curl --fail --silent --show-error "${BASE_URL}" | grep -q "GTA GHIBLI"
           STATUS="$(curl --silent --output /tmp/pages-404.html --write-out '%{http_code}' "${BASE_URL}this-path-must-not-exist-404-check")"
           test "$STATUS" = "404"
