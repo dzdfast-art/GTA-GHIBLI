@@ -1,6 +1,8 @@
 extends Node3D
 signal dialogue_spoken
 const DIALOGUE_DATA_PATH := "res://data/dialogue/mira_intro_ar.json"
+const MAX_VOICE_BYTES := 2097152
+const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
 var _player_nearby := false
 var _dialogue_panel: PanelContainer
 var _dialogue_label: Label
@@ -83,7 +85,8 @@ func _build_dialogue_ui() -> void:
 	add_child(_voice_player)
 	_voice_request=HTTPRequest.new()
 	_voice_request.timeout=25.0
-	_voice_request.body_size_limit=2097152
+	_voice_request.body_size_limit = MAX_VOICE_BYTES
+	_voice_request.max_redirects = 0
 	_voice_request.request_completed.connect(_on_voice_downloaded)
 	add_child(_voice_request)
 	var root:=Control.new()
@@ -203,10 +206,15 @@ func _play_greeting_voice()->void:
 	if FileAccess.file_exists(cache):
 		_play_cached(cache)
 		return
-	var url:=str(_greeting.get("audio_url",""))
-	if not url.is_empty():
-		var error:=_voice_request.request(url)
-		if error!=OK:push_warning("Could not start Mira voice download.")
+	var url := str(_greeting.get("audio_url", ""))
+	if url.is_empty():
+		return
+	if not _is_approved_voice_url(url):
+		push_warning("Mira voice URL is not on the approved HTTPS host.")
+		return
+	var error := _voice_request.request(url)
+	if error != OK:
+		push_warning("Could not start Mira voice download.")
 
 func _apply_greeting_voice_mix()->void:
 	# A small tonal adjustment is only a mix aid; the final emotional delivery must be recorded in the voice take.
@@ -219,9 +227,28 @@ func _apply_greeting_voice_mix()->void:
 		"tenderness": _voice_player.pitch_scale=0.97; _voice_player.volume_db=-1.0
 		_: _voice_player.pitch_scale=1.025; _voice_player.volume_db=-0.5
 
-func _on_voice_downloaded(result:int,response_code:int,_headers:PackedStringArray,body:PackedByteArray)->void:
-	if result!=HTTPRequest.RESULT_SUCCESS or response_code!=200 or body.is_empty():
-		push_warning("Mira Arabic voice download failed.")
+func _is_approved_voice_url(url: String) -> bool:
+	return VOICE_URL_VALIDATOR.is_approved(url)
+
+func _is_valid_mp3_response(headers: PackedStringArray, body: PackedByteArray) -> bool:
+	if body.is_empty() or body.size() > MAX_VOICE_BYTES or body.size() < 3:
+		return false
+	var approved_content_type := false
+	for header in headers:
+		var normalized := str(header).strip_edges().to_lower()
+		if normalized.begins_with("content-type:"):
+			var content_type := normalized.substr("content-type:".length()).strip_edges()
+			approved_content_type = content_type.begins_with("audio/mpeg") or content_type.begins_with("audio/mp3") or content_type.begins_with("application/octet-stream")
+			break
+	if not approved_content_type:
+		return false
+	var has_id3_header := body[0] == 0x49 and body[1] == 0x44 and body[2] == 0x33
+	var has_mpeg_frame_sync := body[0] == 0xFF and body[1] >= 0xE0
+	return has_id3_header or has_mpeg_frame_sync
+
+func _on_voice_downloaded(result:int,response_code:int,headers:PackedStringArray,body:PackedByteArray)->void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or not _is_valid_mp3_response(headers, body):
+		push_warning("Mira Arabic voice download failed validation.")
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://voice_cache"))
 	var cache:="user://voice_cache/mira_greeting_001.mp3"

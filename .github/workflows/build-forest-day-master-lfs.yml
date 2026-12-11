@@ -8,47 +8,45 @@ on:
       - ".github/workflows/build-forest-day-master-lfs.yml"
       - "tools/audio/build_forest_day_master.py"
 
+# Only the publishing job receives write permission. The project-owned
+# generator runs in a separate read-only job.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: large-forest-master-lfs-main
   cancel-in-progress: false
 
 jobs:
-  generate-and-upload:
+  generate:
+    name: Generate and validate source audio (read-only)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - name: Check out project
-        uses: actions/checkout@v7
+      - name: Check out project without saved credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install audio generator dependency
         run: python -m pip install --disable-pip-version-check "numpy==2.2.6"
 
-      - name: Install Git LFS
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git-lfs
-          git lfs install
-
-      - name: Configure automation identity
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Generate real 7-minute WAV source
+      - name: Generate the forest ambience source
         run: python tools/audio/build_forest_day_master.py
 
-      - name: Verify source format and size
+      - name: Verify generated audio source
+        shell: bash
         run: |
+          set -euo pipefail
           python - <<'PY'
           import os, wave
           path = "audio/ambience/source_master/willow_forest_day_master_07min.wav"
@@ -58,22 +56,138 @@ jobs:
               assert wav.getsampwidth() == 3
               assert wav.getframerate() == 48000
               assert wav.getnframes() == 48000 * 420
-          assert size > 100 * 1024 * 1024, size
+          assert size == (48000 * 420 * 2 * 3) + 44, size
           print(f"VERIFIED_SOURCE_BYTES={size}")
           print(f"VERIFIED_SOURCE_MIB={size / (1024 * 1024):.2f}")
           PY
-          git check-attr filter -- audio/ambience/source_master/willow_forest_day_master_07min.wav
+          test "$(git check-attr filter -- audio/ambience/source_master/willow_forest_day_master_07min.wav | cut -d: -f3 | xargs)" = "lfs"
 
-      - name: Commit the LFS pointer and upload LFS object
+      - name: Transfer validated source without repository credentials
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: forest-day-master-wav
+          path: audio/ambience/source_master/willow_forest_day_master_07min.wav
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    name: Open a reviewed PR for the validated LFS object
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out the exact revision that generated the WAV
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          lfs: false
+
+      - name: Confirm the generating revision is still the current main head
+        id: freshness
+        shell: bash
         run: |
-          git add .gitattributes audio/ambience/source_master/willow_forest_day_master_07min.wav
-          git lfs ls-files
-
-          if git diff --cached --quiet; then
-            echo "LFS source and attributes are already committed; skipping empty commit and push."
+          set -euo pipefail
+          git remote add freshness-origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          main_sha="$(git ls-remote freshness-origin refs/heads/main | awk '{print $1}')"
+          if [[ -z "$main_sha" ]]; then
+            echo "Could not read main branch head; refusing to publish."
+            exit 1
+          fi
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo "The source revision is stale. main=$main_sha generated=$GITHUB_SHA"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -m "Add original 7-minute forest ambience master via Git LFS"
-            git push origin HEAD:main
+            echo "The generated WAV still matches the current main revision."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
-          git lfs fsck
+      - name: Download the generated audio file
+        if: steps.freshness.outputs.publish == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: forest-day-master-wav
+          path: audio/ambience/source_master
+
+      - name: Install Git LFS
+        if: steps.freshness.outputs.publish == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-lfs
+          git lfs install --local
+
+      - name: Re-validate and stage only the expected LFS asset
+        if: steps.freshness.outputs.publish == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os, wave
+          path = "audio/ambience/source_master/willow_forest_day_master_07min.wav"
+          size = os.path.getsize(path)
+          with wave.open(path, "rb") as wav:
+              assert wav.getnchannels() == 2
+              assert wav.getsampwidth() == 3
+              assert wav.getframerate() == 48000
+              assert wav.getnframes() == 48000 * 420
+          assert size == (48000 * 420 * 2 * 3) + 44, size
+          print(f"PUBLISH_SOURCE_BYTES={size}")
+          PY
+          test "$(git check-attr filter -- audio/ambience/source_master/willow_forest_day_master_07min.wav | cut -d: -f3 | xargs)" = "lfs"
+          git add -- audio/ambience/source_master/willow_forest_day_master_07min.wav
+          git lfs ls-files
+          git diff --cached --check
+
+      - name: Create a minimal asset-only commit
+        if: steps.freshness.outputs.publish == 'true'
+        id: commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "The generated LFS source is unchanged; no review PR is needed."
+          else
+            git commit -m "Add original 7-minute forest ambience master via Git LFS"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The write token is injected only after all repository-controlled
+      # generation and validation have finished. This job does not modify main.
+      - name: Push an automation branch and open a review PR
+        if: steps.freshness.outputs.publish == 'true' && steps.commit.outputs.changed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="automation/forest-audio-lfs-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $auth_header"
+          trap 'git config --local --unset-all http.https://github.com/.extraheader || true' EXIT
+          git push origin "HEAD:refs/heads/$branch"
+          cat > "$RUNNER_TEMP/pr-body.md" <<EOF
+          ## Automated LFS asset update
+
+          This pull request was generated from the same main commit that generated and validated the WAV: ${GITHUB_SHA}.
+
+          - Generated and verified in a read-only job.
+          - Revalidated the exact WAV format and expected size before staging.
+          - The only file in this pull request is audio/ambience/source_master/willow_forest_day_master_07min.wav.
+          - Requires normal human review and the repository's required checks before merge.
+
+          The publishing workflow does not push directly to main.
+          EOF
+          gh pr create \
+            --repo "$GITHUB_REPOSITORY" \
+            --base main \
+            --head "$branch" \
+            --title "Update original forest ambience source (Git LFS)" \
+            --body-file "$RUNNER_TEMP/pr-body.md"
