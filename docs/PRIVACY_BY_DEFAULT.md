@@ -20,6 +20,19 @@
 - A CI privacy audit checks the repository-side project/export/manifest configuration for sensitive permission declarations.
 - This source-level check is not proof about a future APK. Godot export templates and Android plugins can contribute permissions during packaging.
 
+## Optional external voice provider
+
+Remote voice downloads are a separate, player-controlled feature:
+
+- External voice downloads are **disabled by default**.
+- The player must enable **Allow external voice downloads** in the in-game Settings page before the game may request remote voice audio.
+- When enabled, the game requests the selected voice file over HTTPS from `resource2.heygen.ai`. The provider can receive the player's IP address and ordinary network/request metadata.
+- The game does not use the microphone for this feature and does not send photos, contacts, messages, or microphone recordings to the voice provider.
+- Existing packaged/local dialogue audio and already-cached audio remain usable when remote downloads are disabled.
+- The player can turn the setting off again at any time. The preference is stored locally in `user://gta_ghibli_settings.cfg`.
+
+The in-game Settings page displays this disclosure in Arabic and English beside the opt-in control. The preference is checked by both voice-download clients immediately before any remote HTTP request. This describes the game's request behavior; the provider's own retention and processing rules remain governed by its current privacy documentation and are not independently certified here.
+
 ## Mandatory release gate for Android
 
 Before sharing any APK/AAB:
