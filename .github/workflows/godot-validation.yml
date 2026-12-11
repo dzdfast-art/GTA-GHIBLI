@@ -73,6 +73,58 @@ jobs:
             exit 1
           fi
 
+      - name: Run GDScript security scanner self-tests
+        run: python tools/security/check_gdscript_security.py --self-test
+
+      - name: Audit every GDScript file for risky APIs and approved network boundary
+        run: python tools/security/check_gdscript_security.py
+
+      - name: Parse every GDScript file in each Godot project
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          root = Path.cwd()
+          projects = sorted(
+              {p.parent.resolve() for p in root.rglob("project.godot")
+               if not any(part in {".git", ".godot", "build", "node_modules"} for part in p.parts)},
+              key=lambda item: (len(item.parts), str(item)),
+          )
+          if not projects:
+              raise SystemExit("No Godot project.godot files were found.")
+          checked = 0
+          failures = []
+          for project in projects:
+              nested_projects = [
+                  other.relative_to(project)
+                  for other in projects
+                  if other != project and project in other.parents
+              ]
+              for script in sorted(project.rglob("*.gd")):
+                  relative_script = script.relative_to(project)
+                  if any(part in {".git", ".godot", "build", "node_modules"} for part in relative_script.parts):
+                      continue
+                  if any(relative_script == nested or nested in relative_script.parents for nested in nested_projects):
+                      continue
+                  resource = "res://" + relative_script.as_posix()
+                  result = subprocess.run(
+                      ["godot", "--headless", "--path", str(project), "--check-only", "--script", resource],
+                      text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
+                  )
+                  checked += 1
+                  if result.returncode:
+                      failures.append((project.name, resource, result.stdout[-4000:]))
+          print(f"GDSCRIPT_ALL_PROJECTS_PARSED={checked}")
+          if failures:
+              for project_name, resource, output in failures:
+                  print(f"PARSE_FAILURE project={project_name} resource={resource}\\n{output}")
+              raise SystemExit(1)
+          PY
+
       - name: Parse gameplay scripts
         shell: bash
         run: |
@@ -101,7 +153,6 @@ jobs:
             res://scripts/world/willow_village.gd \
             res://scripts/characters/mira_npc.gd \
             res://scripts/characters/world_npc_actor.gd \
-            res://scripts/characters/world_npc_actor.gd \
             res://scripts/characters/story_character_director.gd \
             res://scripts/missions/mission_manager.gd \
             res://scripts/missions/mission_002_runtime.gd \
@@ -125,6 +176,9 @@ jobs:
             echo "Checking $script"
             godot --headless --path . --check-only --script "$script"
           done
+
+      - name: Test bounded MP3 and cached voice validation
+        run: godot --headless --path . --script res://tests/voice_audio_validator_test.gd
 
       - name: Test pause menu and saved settings
         run: godot --headless --path . --script res://tests/pause_settings_menu_test.gd

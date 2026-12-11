@@ -8,6 +8,8 @@ extends Node3D
 const BRAIN = preload("res://scripts/systems/npc_brain.gd")
 const MAX_VOICE_BYTES := 2097152
 const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
+const VOICE_AUDIO_VALIDATOR = preload("res://scripts/systems/voice_audio_validator.gd")
+const REMOTE_VOICE_PREFERENCES = preload("res://scripts/systems/remote_voice_preferences.gd")
 var _lines: Array = []
 var _line_index := 0
 var _near := false
@@ -91,6 +93,8 @@ func _play_line_audio(line: Dictionary) -> void:
 	if FileAccess.file_exists(cache_path):
 		_play_cached(cache_path)
 		return
+	if not REMOTE_VOICE_PREFERENCES.is_enabled():
+		return
 	var url := str(line.get("audio_url",""))
 	if url.is_empty():
 		return
@@ -121,8 +125,20 @@ func _play_cached(path: String) -> void:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file == null:
 		return
+	var cache_size := file.get_length()
+	if cache_size < 4 or cache_size > MAX_VOICE_BYTES:
+		file.close()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		push_warning("Arabic voice cache exceeded validation limits and was removed for " + character_id)
+		return
+	var payload := file.get_buffer(cache_size)
+	file.close()
+	if not VOICE_AUDIO_VALIDATOR.is_valid_mp3_payload(payload):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		push_warning("Arabic voice cache failed MP3 validation and was removed for " + character_id)
+		return
 	var mp3 := AudioStreamMP3.new()
-	mp3.data = file.get_buffer(file.get_length())
+	mp3.data = payload
 	_voice.stream = mp3
 	_voice.play()
 
@@ -141,9 +157,7 @@ func _is_valid_mp3_response(headers: PackedStringArray, body: PackedByteArray) -
 			break
 	if not approved_content_type:
 		return false
-	var has_id3_header := body[0] == 0x49 and body[1] == 0x44 and body[2] == 0x33
-	var has_mpeg_frame_sync := body[0] == 0xFF and body[1] >= 0xE0
-	return has_id3_header or has_mpeg_frame_sync
+	return VOICE_AUDIO_VALIDATOR.is_valid_mp3_payload(body)
 
 func _on_voice_downloaded(result: int, response_code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or not _is_valid_mp3_response(headers, body):

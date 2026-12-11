@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      security-events: write
     steps:
       - name: Check out workflow definitions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,6 +40,6 @@ jobs:
         with:
           # Use the action's supported stable-version resolver. Pinning a
           # future zizmor CLI release here caused a resolver failure.
-          advanced-security: false
-          min-severity: high
-          min-confidence: high
+          advanced-security: true
+          min-severity: low
+          min-confidence: low

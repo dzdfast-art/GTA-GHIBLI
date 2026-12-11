@@ -1,0 +1,8 @@
+# Sensitive repository surfaces require review by the repository maintainer.
+/.github/workflows/ @dzdfast-art
+/tools/security/ @dzdfast-art
+/tools/audio/ @dzdfast-art
+/src/ @dzdfast-art
+/SECURITY.md @dzdfast-art
+/docs/REPOSITORY_HARDENING.md @dzdfast-art
+/docs/GDSCRIPT_SECURITY_STATIC_ANALYSIS.md @dzdfast-art

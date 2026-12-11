@@ -18,7 +18,7 @@ var _selected_menu_index := 2
 var _settings := {
 	"master_volume": 0.85, "music_volume": 0.65, "effects_volume": 0.85,
 	"dialogue_volume": 1.0, "look_sensitivity": 1.0, "graphics_quality": 2,
-	"target_fps": 60, "touch_scale": 1.0, "touch_opacity": 0.9, "bike_steering_mode": "analog", "show_subtitles": true, "language": "ar"
+	"target_fps": 60, "touch_scale": 1.0, "touch_opacity": 0.9, "bike_steering_mode": "analog", "show_subtitles": true, "language": "ar", "allow_remote_voice": false
 }
 
 func _ready() -> void:
@@ -284,6 +284,21 @@ func _build_settings_page() -> void:
 	subtitles.toggled.connect(_on_subtitles_toggled)
 	rows.add_child(subtitles)
 
+	var remote_voice := CheckButton.new()
+	remote_voice.name = "AllowRemoteVoiceDownloads"
+	remote_voice.text = "السماح بتنزيل الصوت الخارجي  |  Allow external voice downloads"
+	remote_voice.button_pressed = bool(_settings.allow_remote_voice)
+	remote_voice.toggled.connect(_on_remote_voice_toggled)
+	rows.add_child(remote_voice)
+
+	var privacy_notice := Label.new()
+	privacy_notice.name = "ExternalVoicePrivacyNotice"
+	privacy_notice.text = "الخصوصية: تنزيل الصوت الخارجي معطّل افتراضياً. عند تفعيله، ترسل اللعبة طلب HTTPS إلى resource2.heygen.ai لجلب الصوت المطلوب. قد يتلقى المزود عنوان IP وبيانات الطلب المعتادة. لا ترسل اللعبة الصور أو جهات الاتصال أو الرسائل أو تسجيلات الميكروفون إلى هذه الخدمة، ولا تستخدم الميكروفون.\nPrivacy: external voice is off by default. When enabled, the game requests audio over HTTPS from resource2.heygen.ai. The provider may receive your IP address and ordinary request metadata. This feature does not upload photos, contacts, messages or microphone recordings, and the game does not use the microphone."
+	privacy_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	privacy_notice.custom_minimum_size.y = 84.0
+	privacy_notice.add_theme_color_override("font_color", Color(0.76, 0.82, 0.72, 1.0))
+	rows.add_child(privacy_notice)
+
 	var language_row := HBoxContainer.new()
 	rows.add_child(language_row)
 	_add_row_label(language_row, "اللغة  |  Language")
@@ -501,6 +516,9 @@ func _on_fps_selected(index: int, selector: OptionButton) -> void:
 
 func _on_subtitles_toggled(enabled: bool) -> void:
 	_settings.show_subtitles = enabled
+
+func _on_remote_voice_toggled(enabled: bool) -> void:
+	_settings.allow_remote_voice = enabled
 
 func _on_language_selected(index: int) -> void:
 	_settings.language = "ar" if index == 0 else "en"

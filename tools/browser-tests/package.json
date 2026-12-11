@@ -1,0 +1,9 @@
+{
+  "name": "gta-ghibli-browser-ci",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hash-integrity-locked Playwright runtime for GTA GHIBLI browser CI.",
+  "devDependencies": {
+    "playwright": "1.55.0"
+  }
+}

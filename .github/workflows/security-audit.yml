@@ -27,6 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          lfs: true
           persist-credentials: false
 
       - name: Scan for leaked credentials
@@ -41,3 +42,18 @@ jobs:
         run: |
           set -euo pipefail
           gitleaks detect --source . --redact --exit-code=2
+
+      - name: Scan archive contents and nested binary packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          GITLEAKS_BIN="$(go env GOPATH)/bin/gitleaks"
+          "$GITLEAKS_BIN" version
+          "$GITLEAKS_BIN" dir --redact --max-archive-depth=3 --exit-code=2 .
+
+      - name: Independently inspect the public Starter Pack ZIP without extracting it
+        run: python3 tools/security/audit_starter_pack.py
+
+      - name: Test ZIP audit against malicious and clean fixtures
+        run: python3 tests/test_starter_pack_audit.py
