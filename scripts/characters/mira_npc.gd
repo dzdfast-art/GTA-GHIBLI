@@ -4,6 +4,7 @@ const DIALOGUE_DATA_PATH := "res://data/dialogue/mira_intro_ar.json"
 const MAX_VOICE_BYTES := 2097152
 const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
 const VOICE_AUDIO_VALIDATOR = preload("res://scripts/systems/voice_audio_validator.gd")
+const REMOTE_VOICE_PREFERENCES = preload("res://scripts/systems/remote_voice_preferences.gd")
 var _player_nearby := false
 var _dialogue_panel: PanelContainer
 var _dialogue_label: Label
@@ -206,6 +207,8 @@ func _play_greeting_voice()->void:
 	var cache:="user://voice_cache/mira_greeting_001.mp3"
 	if FileAccess.file_exists(cache):
 		_play_cached(cache)
+		return
+	if not REMOTE_VOICE_PREFERENCES.is_enabled():
 		return
 	var url := str(_greeting.get("audio_url", ""))
 	if url.is_empty():
