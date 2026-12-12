@@ -40,6 +40,81 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
         source = 'extends Node\nfunc save(path):\n\tvar config = ConfigFile.new()\n\tconfig.save(path)\n'
         self.assertTrue(any("unapproved dynamic ConfigFile path" in x for x in audit_source("scripts/demo.gd", source)))
 
+    def test_typed_config_file_dynamic_destination_is_rejected(self):
+        source = (
+            'extends Node\n'
+            'func save_config(path: String) -> void:\n'
+            '\tvar config: ConfigFile = ConfigFile.new()\n'
+            '\tconfig.save(path)\n'
+        )
+        self.assertTrue(any(
+            "unapproved dynamic ConfigFile path" in x
+            for x in audit_source("scripts/demo.gd", source)
+        ))
+
+    def test_typed_config_file_separate_initialization_is_rejected(self):
+        source = (
+            'extends Node\n'
+            'var config: ConfigFile\n'
+            'func save_config(path: String) -> void:\n'
+            '\tconfig = ConfigFile.new()\n'
+            '\tconfig.save(path)\n'
+        )
+        self.assertTrue(any(
+            "unapproved dynamic ConfigFile path" in x
+            for x in audit_source("scripts/demo.gd", source)
+        ))
+
+    def test_untyped_config_file_separate_initialization_is_rejected(self):
+        source = (
+            'extends Node\n'
+            'var config\n'
+            'func save_config(path: String) -> void:\n'
+            '\tconfig = ConfigFile.new()\n'
+            '\tconfig.save(path)\n'
+        )
+        self.assertTrue(any(
+            "unapproved dynamic ConfigFile path" in x
+            for x in audit_source("scripts/demo.gd", source)
+        ))
+
+    def test_exact_voice_cache_directory_expression_is_allowed(self):
+        source = (
+            'extends Node\n'
+            'const VOICE_CACHE_DIRECTORY := "user://voice_cache/"\n'
+            'func create_cache_directory() -> void:\n'
+            '\tDirAccess.make_dir_recursive_absolute('
+            'ProjectSettings.globalize_path(VOICE_CACHE_DIRECTORY.trim_suffix("/")))\n'
+        )
+        self.assertEqual(
+            audit_source("scripts/characters/world_npc_actor.gd", source),
+            [],
+        )
+
+    def test_voice_cache_prefix_does_not_allow_path_traversal(self):
+        source = (
+            'extends Node\n'
+            'const VOICE_CACHE_DIRECTORY := "user://voice_cache/"\n'
+            'func create_cache_directory() -> void:\n'
+            '\tDirAccess.make_dir_recursive_absolute('
+            'ProjectSettings.globalize_path("user://voice_cache/../../escape"))\n'
+        )
+        self.assertTrue(any(
+            "directory creation destination is not allowlisted" in x
+            for x in audit_source("scripts/characters/world_npc_actor.gd", source)
+        ))
+
+    def test_voice_cache_literal_prefix_is_not_an_allowlist(self):
+        source = (
+            'extends Node\n'
+            'func create_cache_directory() -> void:\n'
+            '\tDirAccess.make_dir_recursive_absolute("user://voice_cache/../../escape")\n'
+        )
+        self.assertTrue(any(
+            "directory creation destination is not allowlisted" in x
+            for x in audit_source("scripts/demo.gd", source)
+        ))
+
     def test_project_path_policy(self):
         self.assertTrue(safe_project_path("user://saves/state.json", ("user://",)))
         self.assertFalse(safe_project_path("user://../state.json", ("user://",)))

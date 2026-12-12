@@ -124,13 +124,34 @@ def call_sites(source: str, name: str) -> Iterable[tuple[int, str]]:
 
 
 def config_file_call_sites(source: str) -> Iterable[tuple[int, str]]:
-    """Find load/save calls on variables initialized as ConfigFile instances."""
-    variable_names = re.findall(
-        r"(?m)^\s*var\s+([A-Za-z_]\w*)\s*:?=\s*ConfigFile\.new\s*\(",
-        source,
+    """Find load/save calls on declared or constructed ConfigFile variables.
+
+    Handle inferred declarations, explicitly typed declarations, and variables
+    initialized in a later statement. The scanner intentionally errs on the
+    side of reviewing a variable when its declaration says it is a ConfigFile.
+    """
+    declared_variables = set(
+        re.findall(r"(?m)^\s*(?:static\s+)?var\s+([A-Za-z_]\w*)\b", source)
     )
-    for variable in variable_names:
-        pattern = re.compile(rf"\b{re.escape(variable)}\s*\.\s*(?:load|save)\s*\(")
+    variable_names: set[str] = set()
+    for variable in declared_variables:
+        escaped = re.escape(variable)
+        typed_declaration = re.search(
+            rf"(?m)^\s*(?:static\s+)?var\s+{escaped}\s*:\s*ConfigFile\b",
+            source,
+        )
+        configfile_assignment = re.search(
+            rf"(?m)^\s*(?:var\s+)?{escaped}\s*(?::=|=)\s*"
+            rf"ConfigFile\s*\.\s*new\s*\(",
+            source,
+        )
+        if typed_declaration or configfile_assignment:
+            variable_names.add(variable)
+
+    for variable in sorted(variable_names):
+        pattern = re.compile(
+            rf"\b{re.escape(variable)}\s*\.\s*(?:load|save)\s*\("
+        )
         for match in pattern.finditer(source):
             yield match.start(), first_argument(source, match.end() - 1)
 
@@ -281,6 +302,47 @@ def _dynamic_file_path_is_approved(path: str, source: str, function: str, arg: s
     return False
 
 
+
+def _directory_creation_is_approved(relative_path: str, source: str, arg: str) -> bool:
+    """Allow only the two reviewed, source-derived persistence directories."""
+    if relative_path == "scripts/characters/world_npc_actor.gd":
+        return (
+            arg == 'ProjectSettings.globalize_path(VOICE_CACHE_DIRECTORY.trim_suffix("/"))'
+            and 'const VOICE_CACHE_DIRECTORY := "user://voice_cache/"' in source
+        )
+
+    if relative_path == "scripts/systems/npc_brain.gd" and arg == "absolute_directory":
+        body = function_body(source, "_save_relationship")
+        helper = function_body(source, "_relationship_save_path")
+        guard = "if path.is_empty():"
+        directory_assignment = (
+            "var absolute_directory := ProjectSettings.globalize_path(path.get_base_dir())"
+        )
+        directory_creation = "DirAccess.make_dir_recursive_absolute(absolute_directory)"
+        guard_at = body.find(guard)
+        assignment_at = body.find(directory_assignment)
+        return (
+            guard_at >= 0
+            and assignment_at > guard_at
+            and "return" in body[guard_at:assignment_at]
+            and directory_assignment in body
+            and directory_creation in body
+            and body.count("absolute_directory") == 2
+            and 'return "user://npc_relationships/%s.json" % safe_id' in helper
+            and "stable_id.length() > 64" in helper
+            and 'stable_id.contains("/")' in helper
+            and 'stable_id.contains("\\\\")' in helper
+            and 'stable_id.contains("..")' in helper
+            and 'stable_id.contains(":")' in helper
+            and "character.is_valid_identifier()" in helper
+            and "character.is_valid_int()" in helper
+            and "safe_id.is_empty()" in helper
+            and "safe_id.length() > 64" in helper
+            and 'safe_id.contains("..")' in helper
+        )
+    return False
+
+
 def audit_source(relative_path: str, source: str) -> list[str]:
     clean = strip_comments(source)
     findings: list[str] = []
@@ -355,21 +417,7 @@ def audit_source(relative_path: str, source: str) -> list[str]:
             findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic ConfigFile path: {arg!r}")
 
     for offset, arg in call_sites(clean, "DirAccess.make_dir_recursive_absolute"):
-        if "user://voice_cache" in arg:
-            continue
-        if (
-            relative_path == "scripts/characters/world_npc_actor.gd"
-            and "VOICE_CACHE_DIRECTORY.trim_suffix" in arg
-            and 'const VOICE_CACHE_DIRECTORY := "user://voice_cache/"' in clean
-        ):
-            continue
-        if (
-            relative_path == "scripts/systems/npc_brain.gd"
-            and arg == "absolute_directory"
-            and "var absolute_directory := ProjectSettings.globalize_path(path.get_base_dir())"
-                in function_body(clean, "_save_relationship")
-            and "_relationship_save_path()" in function_body(clean, "_save_relationship")
-        ):
+        if _directory_creation_is_approved(relative_path, clean, arg):
             continue
         findings.append(f"{relative_path}:{line_number(clean, offset)}: directory creation destination is not allowlisted: {arg!r}")
 
