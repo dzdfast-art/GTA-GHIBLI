@@ -10,14 +10,11 @@ on:
       - "security/codeql-accepted-risks.json"
       - "tools/security/codeql_alert_inventory.py"
       - "tools/security/test_codeql_alert_inventory.py"
+  # Do not path-filter pull_request: this check must report a completed
+  # status on every PR so it can safely become a required ruleset check.
   pull_request:
     branches:
       - main
-    paths:
-      - ".github/workflows/codeql-alert-inventory.yml"
-      - "security/codeql-accepted-risks.json"
-      - "tools/security/codeql_alert_inventory.py"
-      - "tools/security/test_codeql_alert_inventory.py"
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
