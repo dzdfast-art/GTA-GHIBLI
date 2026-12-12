@@ -1,2 +1,0 @@
-# Used by tools/audio/build_forest_day_master.py
-numpy==2.2.6
