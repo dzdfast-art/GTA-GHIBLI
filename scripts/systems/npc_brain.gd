@@ -240,7 +240,7 @@ func _relationship_save_path() -> String:
 		return ""
 	var safe_id := ""
 	for character in stable_id:
-		if character.is_valid_identifier() or character == "-":
+		if character.is_valid_identifier() or character.is_valid_int() or character == "_" or character == "-":
 			safe_id += character
 	if safe_id.is_empty() or safe_id.length() > 64 or safe_id.contains(".."):
 		return ""
