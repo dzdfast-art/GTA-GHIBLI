@@ -48,3 +48,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/security/codeql_alert_inventory.py --summary "$GITHUB_STEP_SUMMARY" --output "$RUNNER_TEMP/codeql-alert-inventory.json"
+
+      - name: Upload CodeQL inventory evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: codeql-alert-inventory-${{ github.run_id }}
+          path: ${{ runner.temp }}/codeql-alert-inventory.json
+          if-no-files-found: ignore
+          retention-days: 30
