@@ -1,0 +1,53 @@
+name: CodeQL alert inventory and triage
+
+on:
+  push:
+    branches:
+      - main
+      - "security/**"
+    paths:
+      - ".github/workflows/codeql-alert-inventory.yml"
+      - "security/codeql-accepted-risks.json"
+      - "tools/security/codeql_alert_inventory.py"
+      - "tools/security/test_codeql_alert_inventory.py"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/codeql-alert-inventory.yml"
+      - "security/codeql-accepted-risks.json"
+      - "tools/security/codeql_alert_inventory.py"
+      - "tools/security/test_codeql_alert_inventory.py"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: read
+
+concurrency:
+  group: codeql-alert-inventory-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inventory:
+    name: Inventory and triage open CodeQL alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Test alert classification and triage rules
+        run: python3 -m unittest discover -s tools/security -p "test_codeql_alert_inventory.py" -v
+
+      - name: Fetch, classify, and triage all open CodeQL alerts
+        env:
+          GITHUB_TOKEN: \${{ github.token }}
+        run: |
+          python3 tools/security/codeql_alert_inventory.py \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --output "$RUNNER_TEMP/codeql-alert-inventory.json"
