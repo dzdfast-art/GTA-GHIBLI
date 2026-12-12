@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
 
       - name: Test Dependabot coverage validation
-        run: python3 -m unittest discover -s tools/security -p "test_dependabot_coverage.py" -v
+        run: python3 -m unittest discover -s tools/security -p "test_*.py" -v
 
       - name: Require every tracked manifest to have Dependabot coverage
         run: python3 tools/security/validate_dependabot_coverage.py
