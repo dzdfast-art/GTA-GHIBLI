@@ -45,8 +45,8 @@ func _build_region(region_id: String, region_name: String, center: Vector3,
 	pad_mesh.size = Vector3(42.0, 0.12, 34.0)
 	pad.mesh = pad_mesh
 	pad.position.y = 0.04
-	var ground_texture_path := _district_ground_texture(region_id)
-	pad.material_override = _material(Color.WHITE, ground_texture_path)
+	var ground_texture := _district_ground_texture(region_id)
+	pad.material_override = _material(Color.WHITE, ground_texture)
 	district.add_child(pad)
 
 	var title := Label3D.new()
@@ -74,7 +74,8 @@ func _build_road(center: Vector3) -> void:
 	road.mesh = road_mesh
 	road.position = midpoint
 	road.rotation.y = atan2(center.x, center.z)
-	road.material_override = _material(Color(0.20, 0.22, 0.22), "res://assets/environment/materials/hd_district_asphalt.svg")
+	road.material_override = _material(Color(0.20, 0.22, 0.22),
+		load("res://assets/environment/materials/hd_district_asphalt.svg") as Texture2D)
 	add_child(road)
 
 func _build_district_buildings(district: Node3D, wall_color: Color, roof_color: Color) -> void:
@@ -101,7 +102,8 @@ func _build_district_buildings(district: Node3D, wall_color: Color, roof_color: 
 		visual.name = "Walls"
 		visual.mesh = body_mesh
 		visual.position.y = dimensions.y * 0.5
-		visual.material_override = _material(wall_color, "res://assets/environment/materials/hd_village_plaster_wall.svg")
+		visual.material_override = _material(wall_color,
+			load("res://assets/environment/materials/hd_village_plaster_wall.svg") as Texture2D)
 		building.add_child(visual)
 
 		var shape := BoxShape3D.new()
@@ -117,7 +119,8 @@ func _build_district_buildings(district: Node3D, wall_color: Color, roof_color: 
 		roof.name = "Roof"
 		roof.mesh = roof_mesh
 		roof.position.y = dimensions.y + 0.2
-		roof.material_override = _material(roof_color, "res://assets/environment/materials/hd_terracotta_roof.svg")
+		roof.material_override = _material(roof_color,
+			load("res://assets/environment/materials/hd_terracotta_roof.svg") as Texture2D)
 		building.add_child(roof)
 
 		var door_mesh := BoxMesh.new()
@@ -222,31 +225,29 @@ func _add_box(parent: Node3D, node_name: String, at: Vector3, size: Vector3, tin
 	mesh.size = size
 	instance.mesh = mesh
 	instance.position = at
-	var texture_path := ""
+	var texture: Texture2D = null
 	if node_name == "LoadingDock" or node_name == "CoastalPier":
-		texture_path = "res://assets/environment/materials/hd_weathered_dock_timber.svg"
-	instance.material_override = _material(tint, texture_path)
+		texture = load("res://assets/environment/materials/hd_weathered_dock_timber.svg") as Texture2D
+	instance.material_override = _material(tint, texture)
 	parent.add_child(instance)
 
-func _district_ground_texture(region_id: String) -> String:
+func _district_ground_texture(region_id: String) -> Texture2D:
 	match region_id:
 		"harbor_city":
-			return "res://assets/environment/materials/hd_harbor_paving.svg"
+			return load("res://assets/environment/materials/hd_harbor_paving.svg") as Texture2D
 		"pine_highlands":
-			return "res://assets/environment/materials/hd_pine_forest_floor.svg"
+			return load("res://assets/environment/materials/hd_pine_forest_floor.svg") as Texture2D
 		"amber_valley":
-			return "res://assets/environment/materials/hd_amber_orchard_soil.svg"
+			return load("res://assets/environment/materials/hd_amber_orchard_soil.svg") as Texture2D
 		"sapphire_coast":
-			return "res://assets/environment/materials/hd_sapphire_coastal_sand.svg"
-	return ""
+			return load("res://assets/environment/materials/hd_sapphire_coastal_sand.svg") as Texture2D
+	return null
 
-func _material(tint: Color, texture_path: String = "") -> StandardMaterial3D:
+func _material(tint: Color, texture: Texture2D = null) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = tint
 	material.roughness = 0.88
-	if not texture_path.is_empty():
-		var texture := load(texture_path) as Texture2D
-		if texture != null:
-			material.albedo_texture = texture
-			material.uv1_scale = Vector3(3.0, 3.0, 3.0)
+	if texture != null:
+		material.albedo_texture = texture
+		material.uv1_scale = Vector3(3.0, 3.0, 3.0)
 	return material
