@@ -27,7 +27,7 @@ permissions:
   security-events: read
 
 concurrency:
-  group: codeql-alert-inventory-\${{ github.ref }}
+  group: codeql-alert-inventory-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -46,8 +46,5 @@ jobs:
 
       - name: Fetch, classify, and triage all open CodeQL alerts
         env:
-          GITHUB_TOKEN: \${{ github.token }}
-        run: |
-          python3 tools/security/codeql_alert_inventory.py \
-            --summary "$GITHUB_STEP_SUMMARY" \
-            --output "$RUNNER_TEMP/codeql-alert-inventory.json"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/security/codeql_alert_inventory.py --summary "$GITHUB_STEP_SUMMARY" --output "$RUNNER_TEMP/codeql-alert-inventory.json"
