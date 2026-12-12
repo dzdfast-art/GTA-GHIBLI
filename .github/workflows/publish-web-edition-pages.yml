@@ -105,8 +105,8 @@ jobs:
 
       - name: Install pinned Chromium for browser acceptance
         run: |
-          npm install --no-save playwright@1.55.0
-          npx playwright install --with-deps chromium
+          npm install --prefix tools/browser --no-audit --no-fund
+          tools/browser/node_modules/.bin/playwright install --with-deps chromium
 
       - name: Run local browser acceptance before publishing
         shell: bash
@@ -115,7 +115,7 @@ jobs:
           python3 -m http.server 8000 --directory public-pages >/tmp/gta-ghibli-pages-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          GAME_URL="http://127.0.0.1:8000/play/" node <<'NODE'
+          GAME_URL="http://127.0.0.1:8000/play/" NODE_PATH="$GITHUB_WORKSPACE/tools/browser/node_modules" node <<'NODE'
           const { chromium } = require('playwright');
           (async () => {
             const browser = await chromium.launch({
