@@ -6,6 +6,8 @@ const WORLD_NPC_SCRIPT = preload("res://scripts/characters/world_npc_actor.gd")
 const NPC_BRAIN_SCRIPT = preload("res://scripts/systems/npc_brain.gd")
 const SIDE_ACTIVITY_SCRIPT = preload("res://scripts/world/side_activity_director.gd")
 
+var _failed := false
+
 
 func _initialize() -> void:
 	call_deferred("_run_test")
@@ -41,7 +43,10 @@ func _run_test() -> void:
 	brain.set_script(NPC_BRAIN_SCRIPT)
 	brain.set("persistence_id", "safe_npc_01")
 	_expect(str(brain.call("_relationship_save_path")) == "user://npc_relationships/safe_npc_01.json",
-		"NPC relationship path should stay inside its dedicated user directory.")
+		"NPC relationship path should preserve numeric suffixes and stay inside its dedicated user directory.")
+	brain.set("persistence_id", "npc-2026-12")
+	_expect(str(brain.call("_relationship_save_path")) == "user://npc_relationships/npc-2026-12.json",
+		"NPC relationship path should preserve digits and hyphens.")
 	brain.set("persistence_id", "../escape")
 	_expect(str(brain.call("_relationship_save_path")) == "",
 		"NPC relationship path must reject traversal identifiers.")
@@ -64,11 +69,14 @@ func _run_test() -> void:
 	npc.free()
 	brain.free()
 	activities.free()
+	if _failed:
+		quit(1)
+		return
 	print("PASS: GDScript security path regression tests.")
 	quit(0)
 
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition:
+		_failed = true
 		push_error(message)
-		quit(1)
