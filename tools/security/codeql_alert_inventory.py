@@ -70,24 +70,41 @@ def api_list(api_url: str, token: str, path: str,
     raise RuntimeError(f"Pagination safety limit reached for {path}")
 
 
-def fetch_all_open_alerts(api_url: str, token: str, repo_path: str) -> list[dict[str, Any]]:
-    """Fetch the repository-wide CodeQL alert inventory without a ref filter."""
-    alerts = api_list(
-        api_url,
-        token,
-        repo_path + "/code-scanning/alerts",
-        {"tool_name": "CodeQL", "state": "open"},
-    )
-    for alert in alerts:
-        instance = alert.get("most_recent_instance") or {}
-        ref = str(instance.get("ref") or "")
-        if not ref:
-            raise RuntimeError(
-                f"Open CodeQL alert #{alert.get('number', 'unknown')} "
-                "does not include most_recent_instance.ref; refusing incomplete triage."
-            )
-        instance["ref"] = ref
-        alert["most_recent_instance"] = instance
+def fetch_all_open_alerts(api_url: str, token: str, repo_path: str,
+                          refs: list[str]) -> list[dict[str, Any]]:
+    """Fetch open CodeQL alerts from each explicit branch/analysis ref.
+
+    GitHub's repository alerts endpoint defaults to the default branch when
+    ref is omitted. Query every discovered branch and analysis ref explicitly
+    so branches without a recorded CodeQL analysis are not silently skipped.
+    """
+    alerts: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for ref in sorted(set(refs)):
+        ref_alerts = api_list(
+            api_url,
+            token,
+            repo_path + "/code-scanning/alerts",
+            {"tool_name": "CodeQL", "state": "open", "ref": ref},
+        )
+        for alert in ref_alerts:
+            number = alert.get("number")
+            if number is None:
+                raise RuntimeError("An open CodeQL alert is missing its alert number")
+            instance = alert.get("most_recent_instance") or {}
+            instance_ref = str(instance.get("ref") or ref)
+            if instance_ref != ref:
+                raise RuntimeError(
+                    f"CodeQL alert #{number} returned ref {instance_ref!r} "
+                    f"for explicit query ref {ref!r}; refusing inconsistent inventory."
+                )
+            key = key_for(ref, number)
+            if key in seen:
+                continue
+            seen.add(key)
+            instance["ref"] = ref
+            alert["most_recent_instance"] = instance
+            alerts.append(alert)
     return alerts
 
 
@@ -214,7 +231,8 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
         f"- Repository branches discovered: **{len(branches)}**",
         f"- Refs with recorded CodeQL analysis: **{len(analyses_by_ref)}**",
         f"- Repository-wide open CodeQL alerts (unfiltered by ref): **{len(rows)}**",
-        "- Alert query scope: all CodeQL refs returned by GitHub's repository alert endpoint.", "",
+        "- Alert query scope: explicit per-ref queries across all discovered branches and CodeQL analysis refs.",
+        f"- Distinct refs queried: **{len(set(branches) | {ref.removeprefix('refs/heads/') for ref in analyses_by_ref})}**", "",
         "## Severity classification", "",
         "| Critical | High | Medium | Low | Unclassified |",
         "|---:|---:|---:|---:|---:|",
@@ -273,7 +291,7 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
     elif rows:
         lines.append("**PASS — every open CodeQL alert has a current, explicit risk acceptance.**")
     else:
-        lines.append("**PASS — zero open CodeQL alerts returned by the repository-wide CodeQL alerts endpoint.**")
+        lines.append("**PASS — zero open CodeQL alerts returned for every explicitly queried repository branch and CodeQL analysis ref.**")
 
     if summary_path:
         summary_path.parent.mkdir(parents=True, exist_ok=True)
@@ -282,7 +300,7 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps({
             "repository": repo, "default_branch": default_branch, "branches": branches,
-            "alert_query_scope": "repository-wide (unfiltered by ref)",
+            "alert_query_scope": "explicit per-ref queries across every discovered branch and CodeQL analysis ref",
             "unanalysed_branches": not_analyzed,
             "analyses_by_ref": analyses_by_ref, "open_codeql_alerts": rows,
             "severity_counts": dict(counts), "errors": errors,
@@ -333,9 +351,13 @@ def main() -> int:
             "a zero-alert result would be misleading."
         )
 
-    # Query CodeQL alerts once without a ref filter. This includes every open
-    # alert GitHub reports for the repository, not just refs with recorded analyses.
-    alerts = fetch_all_open_alerts(api_url, token, repo_path)
+    # GitHub defaults an unfiltered alert query to the default branch.
+    # Explicitly query every repository branch plus every analysis ref
+    # (including pull-request refs) to avoid omitting alerts from other refs.
+    refs_to_scan = {f"refs/heads/{name}" for name in branches}
+    refs_to_scan.update(analyses_by_ref)
+    refs_to_scan.add(default_ref)
+    alerts = fetch_all_open_alerts(api_url, token, repo_path, sorted(refs_to_scan))
 
     accepted_risks = load_triage(Path(args.triage))
     rows, errors = evaluate(alerts, accepted_risks, dt.date.today())
@@ -346,7 +368,8 @@ def main() -> int:
 
     print(f"Default branch: {default_ref}")
     print(f"CodeQL analysis refs: {len(analyses_by_ref)}")
-    print("Alert query scope: repository-wide (no ref filter)")
+    refs_to_scan = {f"refs/heads/{name}" for name in branches} | set(analyses_by_ref) | {default_ref}
+    print(f"Alert query scope: explicit per-ref queries ({len(refs_to_scan)} refs)")
     print(f"Open CodeQL alerts: {len(rows)}")
     for severity in SEVERITIES:
         print(f"{severity}: {sum(1 for row in rows if row['severity'] == severity)}")
