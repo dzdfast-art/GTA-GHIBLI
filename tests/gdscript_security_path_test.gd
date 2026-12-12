@@ -12,7 +12,7 @@ func _initialize() -> void:
 
 
 func _run_test() -> void:
-	var mira := Node.new()
+	var mira := Node3D.new()
 	mira.set_script(MIRA_SCRIPT)
 	_expect(bool(mira.call("_is_approved_local_voice_path", "res://assets/audio/dialogue/ar/test.ogg")),
 		"Mira should accept an approved local voice resource.")
