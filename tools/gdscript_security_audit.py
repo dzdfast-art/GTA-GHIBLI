@@ -18,8 +18,11 @@ DANGEROUS_CALLS = (
 DESTRUCTIVE_DIR_CALL = re.compile(r"\bDirAccess\s*\.\s*(?:remove|remove_absolute|rename|rename_absolute)\s*\(")
 CALL_PATTERNS = {
     "load": re.compile(r"(?<![\w.])load\s*\("),
+    "ResourceLoader.load": re.compile(r"\bResourceLoader\s*\.\s*load\s*\("),
+    "ResourceLoader.load_threaded_request": re.compile(r"\bResourceLoader\s*\.\s*load_threaded_request\s*\("),
     "FileAccess.open": re.compile(r"\bFileAccess\s*\.\s*open\s*\("),
     "FileAccess.file_exists": re.compile(r"\bFileAccess\s*\.\s*file_exists\s*\("),
+    "ConfigFile.load/save": re.compile(r"\bconfig\s*\.\s*(?:load|save)\s*\("),
     "DirAccess.make_dir_recursive_absolute": re.compile(r"\bDirAccess\s*\.\s*make_dir_recursive_absolute\s*\("),
 }
 
@@ -268,20 +271,23 @@ def audit_source(relative_path: str, source: str) -> list[str]:
     for match in DESTRUCTIVE_DIR_CALL.finditer(clean):
         findings.append(f"{relative_path}:{line_number(clean, match.start())}: destructive DirAccess operation requires explicit security review")
 
-    for offset, arg in call_sites(clean, "load"):
-        literal = string_literal(arg)
-        if literal is not None:
-            if not safe_project_path(literal, ("res://", "uid://")):
-                findings.append(f"{relative_path}:{line_number(clean, offset)}: unsafe static resource path: {literal!r}")
-        elif not _dynamic_load_is_approved(relative_path, clean, arg):
-            findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic load() argument: {arg!r}")
+    for api in ("load", "ResourceLoader.load", "ResourceLoader.load_threaded_request"):
+        for offset, arg in call_sites(clean, api):
+            literal = string_literal(arg)
+            if literal is not None:
+                if not safe_project_path(literal, ("res://", "uid://")):
+                    findings.append(f"{relative_path}:{line_number(clean, offset)}: unsafe static resource path in {api}: {literal!r}")
+            elif api == "load" and _dynamic_load_is_approved(relative_path, clean, arg):
+                continue
+            else:
+                findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic resource-loading argument in {api}: {arg!r}")
 
     constants = {
         m.group(1): m.group(3)
         for m in re.finditer(r"(?m)^\s*const\s+([A-Za-z_]\w*)\s*:?=\s*(['\"])(.*?)\2", clean)
     }
 
-    for api in ("FileAccess.open", "FileAccess.file_exists"):
+    for api in ("FileAccess.open", "FileAccess.file_exists", "ConfigFile.load/save"):
         for offset, arg in call_sites(clean, api):
             literal = string_literal(arg)
             if literal is not None:
