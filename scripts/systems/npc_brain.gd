@@ -240,7 +240,7 @@ func _relationship_save_path() -> String:
 	for character in stable_id:
 		if character.is_valid_identifier() or character == "-":
 			safe_id += character
-	if safe_id.is_empty():
+	if safe_id.is_empty() or safe_id.length() > 64 or safe_id.contains(".."):
 		return ""
 	return "user://npc_relationships/%s.json" % safe_id
 
