@@ -8,7 +8,7 @@ on:
     paths:
       - "src/package.json"
       - "tools/browser/package.json"
-      - "tools/requirements-*.txt"
+      - "tools/**/requirements.txt"
       - ".github/workflows/dependency-security-audit.yml"
   schedule:
     - cron: "41 5 * * 1"
@@ -64,8 +64,8 @@ jobs:
 
       - name: Install tracked Python requirements
         run: |
-          python -m pip install --disable-pip-version-check --no-input -r tools/requirements-audio.txt
-          python -m pip install --disable-pip-version-check --no-input -r tools/requirements-security.txt
+          python -m pip install --disable-pip-version-check --no-input -r tools/audio/requirements.txt
+          python -m pip install --disable-pip-version-check --no-input -r tools/security/requirements.txt
 
       - name: Audit audio-generator requirements
         run: pip-audit --requirement tools/requirements-audio.txt
