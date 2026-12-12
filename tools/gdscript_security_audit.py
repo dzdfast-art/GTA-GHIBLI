@@ -161,8 +161,11 @@ def _ambience_manifest_is_static(source: str) -> bool:
     match = re.search(r"(?s)const\s+FIELD_RECORDING_PATHS\s*:?=\s*\{(.*?)\n\}", source)
     if not match:
         return False
-    paths = re.findall(r'["\']([^"\']+)["\']', match.group(1))
-    return len(paths) >= 6 and all(
+    paths = [
+        value for value in re.findall(r'["\']([^"\']+)["\']', match.group(1))
+        if value.startswith("res://")
+    ]
+    return len(paths) >= 36 and all(
         p.startswith("res://audio/ambience/") and p.endswith(".wav")
         and safe_project_path(p, ("res://",)) for p in paths
     )
