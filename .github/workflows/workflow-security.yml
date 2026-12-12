@@ -40,5 +40,7 @@ jobs:
           # Use the action's supported stable-version resolver. Pinning a
           # future zizmor CLI release here caused a resolver failure.
           advanced-security: false
-          min-severity: high
-          min-confidence: high
+          # Do not silently suppress rule findings or lower-confidence results.
+          inputs: --no-ignores .
+          min-severity: low
+          min-confidence: low
