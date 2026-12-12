@@ -70,8 +70,11 @@ def validate_coverage(entries: Iterable[tuple[str, str]],
                       tracked_paths: Iterable[str]) -> list[str]:
     configured = set(entries)
     required = {
-        pair for path in tracked_paths
-        if (pair := ecosystem_directory(path)) is not None
+        ("github-actions", "/"),
+        *(
+            pair for path in tracked_paths
+            if (pair := ecosystem_directory(path)) is not None
+        ),
     }
     errors = [
         f"Missing Dependabot entry: ecosystem={ecosystem}, directory={directory}"
@@ -115,7 +118,10 @@ def main() -> int:
         return 1
 
     monitored = sorted({
-        pair for path in paths if (pair := ecosystem_directory(path)) is not None
+        ("github-actions", "/"),
+        *(
+            pair for path in paths if (pair := ecosystem_directory(path)) is not None
+        ),
     })
     print(f"PASS: {len(monitored)} tracked dependency-manifest locations are covered by Dependabot.")
     for ecosystem, directory in monitored:
