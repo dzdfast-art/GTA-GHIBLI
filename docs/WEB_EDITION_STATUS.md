@@ -1,3 +1,19 @@
+# Daily Web audit — 2026-12-12 (GitHub source-of-truth)
+
+- Repository default branch `main`: `bc763b2f7479b8675f26ec29bc3d5b0eff940292` (read directly from the GitHub branch API; commit dated 2026-12-11).
+- Web development branch `web/standalone-from-empty-2026-11-22`: `032af80942a77cb027b8d3e330e068c1bc5c1098`.
+- Historical PR #35 is **CLOSED and MERGED** at `2026-11-22T13:56:51Z`; it is not Draft/open. No PR action was taken.
+- Branch comparison against current main is **diverged**: Web branch is 24 commits ahead and 47 behind. No merge, rebase, force-push or main update was performed. Do not merge main into this branch without a reviewed isolation plan.
+- Latest Web CI for the exact Web branch SHA is run [#575](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/48752329108), event `push`, head SHA `032af80942a77cb027b8d3e330e068c1bc5c1098`, conclusion SUCCESS. All 14 job steps passed: Godot 4.7 setup/import, JSON/research validation, gameplay foundation regression, WebAssembly export, export-file checks, Chromium localhost/WebGL2 smoke, temporary size/hash measurement and cleanup.
+- Chromium evidence in the run log: canvas 1280×720, WebGL2 initialized; no external network requests and no browser runtime errors.
+- Exact temporary package measurements from run #575: ZIP `10,289,061` bytes (10.289 MB decimal; 9.812 MiB); uncompressed export `39,890,050` bytes (38.042 MiB). The run log confirms temporary export and ZIP deleted and no Actions artifact uploaded. **SHA-256 was not printed in the retrieved log excerpt, so it is NOT VERIFIED for this run.** Do not reuse a hash from a previous run.
+- The inspected `road_network.gd` still computes graph routes and endpoint snaps only. It does not perform physics/collision queries against buildings, terrain, cliffs or water; route segments from endpoints to snapped graph nodes can still be off-road. Existing regression tests cover directed edges, bounded endpoint snapping, same-node routing, closed-edge detours and unreachable routes, but not physical obstruction. Collision-aware GPS remains PLANNED / NOT VERIFIED.
+- Project scope remains a prototype foundation: blockout regions, first sedan, placeholder actors, introductory mission and basic minimap. Full world geometry/interiors/streaming, final character rigs, full campaign, unified persistence, combat, traffic/pedestrian AI, weather, complete UI and local original audio/Arabic voice acting remain incomplete. The 4 GB genuine-content goal is not met.
+- **Publishing-policy observation:** Git history on main contains commit `4169be439d8bb34f299b6bb900166a1b13327002` titled “Publish the tested Fresh Web Edition from main to GitHub Pages” (PR #137). This conflicts with the current no-publication instruction. This audit did not modify Pages settings, deployments, main, or any workflow. Further publication must remain disabled/avoided by future changes; repository-level remediation would require a separately authorized settings/workflow decision.
+- No game source, scene, data or asset file was changed in this run. Only this status ledger is updated.
+
+---
+
 # Current repository audit — 2026-12-07 (authoritative correction)
 
 - Current default branch `main`: `e302ff023955d6019fbdb7df68ecbeb56eee7c9b` (read directly from GitHub).
