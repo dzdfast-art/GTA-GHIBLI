@@ -7,6 +7,8 @@ extends Node3D
 @export var hidden_story_character := false
 const BRAIN = preload("res://scripts/systems/npc_brain.gd")
 const MAX_VOICE_BYTES := 2097152
+const LOCAL_VOICE_PATH_PREFIX := "res://audio/characters/"
+const VOICE_CACHE_DIRECTORY := "user://voice_cache/"
 const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
 var _lines: Array = []
 var _line_index := 0
@@ -80,7 +82,7 @@ func _load_lines() -> void:
 func _play_line_audio(line: Dictionary) -> void:
 	_apply_voice_mix(line)
 	var local_path := str(line.get("audio_path",""))
-	if not local_path.is_empty() and ResourceLoader.exists(local_path):
+	if _is_approved_local_voice_path(local_path) and ResourceLoader.exists(local_path):
 		_voice.stream = load(local_path)
 		_voice.play()
 		return
@@ -115,9 +117,32 @@ func _cache_path(line_id: String) -> String:
 		return ""
 	if not character_id.is_valid_identifier() or not line_id.is_valid_identifier():
 		return ""
-	return "user://voice_cache/%s_%s.mp3" % [character_id,line_id]
+	var cache_path := "%s%s_%s.mp3" % [VOICE_CACHE_DIRECTORY, character_id, line_id]
+	if not _is_safe_voice_cache_path(cache_path):
+		return ""
+	return cache_path
+
+func _is_approved_local_voice_path(path: String) -> bool:
+	return path.begins_with(LOCAL_VOICE_PATH_PREFIX) \
+		and path.ends_with(".ogg") \
+		and not path.contains("..") \
+		and not path.contains("\\") \
+		and not path.contains("\n") \
+		and not path.contains("\r")
+
+func _is_safe_voice_cache_path(path: String) -> bool:
+	return path.begins_with(VOICE_CACHE_DIRECTORY) \
+		and path.ends_with(".mp3") \
+		and path.length() <= 160 \
+		and not path.contains("..") \
+		and not path.contains("\\") \
+		and not path.contains("\n") \
+		and not path.contains("\r")
 
 func _play_cached(path: String) -> void:
+	if not _is_safe_voice_cache_path(path):
+		push_warning("Rejected an unsafe Arabic voice cache path for " + character_id)
+		return
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file == null:
 		return
@@ -149,7 +174,10 @@ func _on_voice_downloaded(result: int, response_code: int, headers: PackedString
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or not _is_valid_mp3_response(headers, body):
 		push_warning("Arabic voice download failed validation for " + character_id)
 		return
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://voice_cache"))
+	if not _is_safe_voice_cache_path(_pending_cache_path):
+		push_warning("Rejected an unsafe Arabic voice cache destination for " + character_id)
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(VOICE_CACHE_DIRECTORY.trim_suffix("/")))
 	var file := FileAccess.open(_pending_cache_path,FileAccess.WRITE)
 	if file == null:
 		push_warning("Could not cache Arabic voice for " + character_id)

@@ -236,11 +236,13 @@ func _relationship_save_path() -> String:
 	if stable_id.is_empty() and actor != null:
 		stable_id = actor.name
 	stable_id = stable_id.to_lower().strip_edges().replace(" ", "_")
+	if stable_id.length() > 64 or stable_id.contains("/") or stable_id.contains("\\") or stable_id.contains("..") or stable_id.contains(":"):
+		return ""
 	var safe_id := ""
 	for character in stable_id:
-		if character.is_valid_identifier() or character == "-":
+		if character.is_valid_identifier() or character.is_valid_int() or character == "_" or character == "-":
 			safe_id += character
-	if safe_id.is_empty():
+	if safe_id.is_empty() or safe_id.length() > 64 or safe_id.contains(".."):
 		return ""
 	return "user://npc_relationships/%s.json" % safe_id
 
