@@ -21,8 +21,14 @@ CALL_PATTERNS = {
     "ResourceLoader.load": re.compile(r"\bResourceLoader\s*\.\s*load\s*\("),
     "ResourceLoader.load_threaded_request": re.compile(r"\bResourceLoader\s*\.\s*load_threaded_request\s*\("),
     "FileAccess.open": re.compile(r"\bFileAccess\s*\.\s*open\s*\("),
+    "FileAccess.open_compressed": re.compile(r"\bFileAccess\s*\.\s*open_compressed\s*\("),
+    "FileAccess.open_encrypted": re.compile(r"\bFileAccess\s*\.\s*open_encrypted(?:_with_pass)?\s*\("),
     "FileAccess.file_exists": re.compile(r"\bFileAccess\s*\.\s*file_exists\s*\("),
-    "ConfigFile.load/save": re.compile(r"\bconfig\s*\.\s*(?:load|save)\s*\("),
+    "FileAccess.get_file_as_string": re.compile(r"\bFileAccess\s*\.\s*get_file_as_string\s*\("),
+    "FileAccess.get_file_as_bytes": re.compile(r"\bFileAccess\s*\.\s*get_file_as_bytes\s*\("),
+    "DirAccess.open": re.compile(r"\bDirAccess\s*\.\s*open\s*\("),
+    "DirAccess.get_files_at": re.compile(r"\bDirAccess\s*\.\s*get_files_at\s*\("),
+    "DirAccess.get_directories_at": re.compile(r"\bDirAccess\s*\.\s*get_directories_at\s*\("),
     "DirAccess.make_dir_recursive_absolute": re.compile(r"\bDirAccess\s*\.\s*make_dir_recursive_absolute\s*\("),
 }
 
@@ -115,6 +121,18 @@ def first_argument(source: str, opening_paren: int) -> str:
 def call_sites(source: str, name: str) -> Iterable[tuple[int, str]]:
     for match in CALL_PATTERNS[name].finditer(source):
         yield match.start(), first_argument(source, match.end() - 1)
+
+
+def config_file_call_sites(source: str) -> Iterable[tuple[int, str]]:
+    """Find load/save calls on variables initialized as ConfigFile instances."""
+    variable_names = re.findall(
+        r"(?m)^\s*var\s+([A-Za-z_]\w*)\s*:?=\s*ConfigFile\.new\s*\(",
+        source,
+    )
+    for variable in variable_names:
+        pattern = re.compile(rf"\b{re.escape(variable)}\s*\.\s*(?:load|save)\s*\(")
+        for match in pattern.finditer(source):
+            yield match.start(), first_argument(source, match.end() - 1)
 
 
 def line_number(source: str, offset: int) -> int:
@@ -287,7 +305,18 @@ def audit_source(relative_path: str, source: str) -> list[str]:
         for m in re.finditer(r"(?m)^\s*const\s+([A-Za-z_]\w*)\s*:?=\s*(['\"])(.*?)\2", clean)
     }
 
-    for api in ("FileAccess.open", "FileAccess.file_exists", "ConfigFile.load/save"):
+    file_apis = (
+        "FileAccess.open",
+        "FileAccess.open_compressed",
+        "FileAccess.open_encrypted",
+        "FileAccess.file_exists",
+        "FileAccess.get_file_as_string",
+        "FileAccess.get_file_as_bytes",
+        "DirAccess.open",
+        "DirAccess.get_files_at",
+        "DirAccess.get_directories_at",
+    )
+    for api in file_apis:
         for offset, arg in call_sites(clean, api):
             literal = string_literal(arg)
             if literal is not None:
@@ -310,6 +339,18 @@ def audit_source(relative_path: str, source: str) -> list[str]:
                 if _dynamic_file_path_is_approved(relative_path, clean, function, arg):
                     continue
             findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic path in {api}: {arg!r}")
+
+    for offset, arg in config_file_call_sites(clean):
+        literal = string_literal(arg)
+        if literal is not None:
+            if not safe_project_path(literal, ("res://", "user://")):
+                findings.append(f"{relative_path}:{line_number(clean, offset)}: unsafe ConfigFile path: {literal!r}")
+        elif not (
+            re.fullmatch(r"[A-Za-z_]\w*", arg)
+            and arg in constants
+            and safe_project_path(constants[arg], ("res://", "user://"))
+        ):
+            findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic ConfigFile path: {arg!r}")
 
     for offset, arg in call_sites(clean, "DirAccess.make_dir_recursive_absolute"):
         if "user://voice_cache" in arg:
