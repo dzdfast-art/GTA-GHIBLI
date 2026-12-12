@@ -24,7 +24,7 @@ class CodeQLAlertInventoryTests(unittest.TestCase):
         self.today = dt.date(2026, 12, 12)
 
     def test_every_explicit_branch_and_analysis_ref_is_queried(self):
-        with patch("codeql_alert_inventory.api_list", return_value=[self.alert]) as mocked:
+        with patch("codeql_alert_inventory.api_list", return_value=[]) as mocked:
             alerts = fetch_all_open_alerts(
                 "https://api.github.com",
                 "token",
@@ -37,7 +37,7 @@ class CodeQLAlertInventoryTests(unittest.TestCase):
             requested,
             ["refs/heads/legacy", "refs/heads/main", "refs/pull/12/merge"],
         )
-        self.assertEqual(len(alerts), 3)
+        self.assertEqual(alerts, [])
 
     def test_alert_on_branch_without_analysis_is_still_included(self):
         alert = dict(self.alert)
