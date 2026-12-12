@@ -18,6 +18,7 @@ on:
       - "scripts/**"
       - "tools/**"
       - ".github/workflows/godot-web-preview.yml"
+      - "tools/browser/package.json"
   workflow_dispatch:
 
 permissions:
