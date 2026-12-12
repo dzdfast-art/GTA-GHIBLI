@@ -303,6 +303,12 @@ def audit_source(relative_path: str, source: str) -> list[str]:
         if "user://voice_cache" in arg:
             continue
         if (
+            relative_path == "scripts/characters/world_npc_actor.gd"
+            and "VOICE_CACHE_DIRECTORY.trim_suffix" in arg
+            and 'const VOICE_CACHE_DIRECTORY := "user://voice_cache/"' in clean
+        ):
+            continue
+        if (
             relative_path == "scripts/systems/npc_brain.gd"
             and "path.get_base_dir()" in arg
             and "_relationship_save_path()" in function_body(clean, "_save_relationship")
@@ -342,7 +348,26 @@ def main() -> int:
     print(f"Security findings: {len(findings)}.")
     for finding in findings:
         print(f"::error::{finding}")
+    validator_path = ROOT / "scripts" / "systems" / "approved_voice_url.gd"
+    try:
+        validator = strip_comments(validator_path.read_text(encoding="utf-8"))
+        for required in (
+            'https://resource2.heygen.ai/',
+            'url.begins_with(APPROVED_VOICE_URL_PREFIX)',
+            'url.contains("@")',
+            'url.contains("\\\\")',
+            'url.contains("\\n")',
+            'url.contains("\\r")',
+        ):
+            if required not in validator:
+                findings.append(f"scripts/systems/approved_voice_url.gd: missing URL validation control: {required}")
+    except (OSError, UnicodeError) as exc:
+        findings.append(f"scripts/systems/approved_voice_url.gd: unable to read validator: {exc}")
+
     if findings:
+        for finding in findings:
+            if not finding.startswith("::error::"):
+                print(f"::error::{finding}")
         return 1
     print("PASS: no unapproved dynamic loads, unsafe file paths, or blocked APIs found.")
     return 0
