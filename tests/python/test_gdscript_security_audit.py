@@ -136,5 +136,43 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
         self.assertFalse(safe_project_path("/tmp/state.json", ("res://", "user://")))
 
 
+    def test_diraccess_instance_remove_is_detected(self):
+        source = (
+            'extends Node\\n'
+            'func cleanup() -> void:\\n'
+            '\\tvar directory := DirAccess.open("user://saves")\\n'
+            '\\tdirectory.remove("old.json")\\n'
+        )
+        self.assertTrue(any(
+            "destructive DirAccess instance operation" in finding
+            for finding in audit_source("scripts/demo.gd", source)
+        ))
+
+    def test_diraccess_instance_rename_is_detected_through_typed_handle(self):
+        source = (
+            'extends Node\\n'
+            'var directory: DirAccess = DirAccess.open("user://saves")\\n'
+            'func rotate() -> void:\\n'
+            '\\tdirectory.rename("save.json", "save.bak")\\n'
+        )
+        self.assertTrue(any(
+            "destructive DirAccess instance operation" in finding
+            for finding in audit_source("scripts/demo.gd", source)
+        ))
+
+    def test_diraccess_handle_alias_is_detected(self):
+        source = (
+            'extends Node\\n'
+            'func cleanup() -> void:\\n'
+            '\\tvar directory := DirAccess.open("user://saves")\\n'
+            '\\tvar alias := directory\\n'
+            '\\talias.remove("old.json")\\n'
+        )
+        self.assertTrue(any(
+            "destructive DirAccess instance operation" in finding
+            for finding in audit_source("scripts/demo.gd", source)
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
