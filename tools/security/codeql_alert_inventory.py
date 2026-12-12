@@ -224,6 +224,11 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
                   analyses_by_ref: dict[str, dict[str, Any]],
                   rows: list[dict[str, Any]], errors: list[str]) -> None:
     counts = Counter(row["severity"] for row in rows)
+    refs_queried = sorted(
+        {f"refs/heads/{name}" for name in branches}
+        | set(analyses_by_ref)
+        | {f"refs/heads/{default_branch}"}
+    )
     lines = [
         "# CodeQL open-alert inventory", "",
         f"- Repository: {repo}",
@@ -232,7 +237,7 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
         f"- Refs with recorded CodeQL analysis: **{len(analyses_by_ref)}**",
         f"- Open CodeQL alerts across queried refs: **{len(rows)}**",
         "- Alert query scope: explicit per-ref queries across all discovered branches and CodeQL analysis refs.",
-        f"- Distinct refs queried: **{len(set(branches) | {ref.removeprefix('refs/heads/') for ref in analyses_by_ref})}**", "",
+        f"- Distinct refs queried: **{len(refs_queried)}**", "",
         "## Severity classification", "",
         "| Critical | High | Medium | Low | Unclassified |",
         "|---:|---:|---:|---:|---:|",
@@ -301,6 +306,7 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
         output_path.write_text(json.dumps({
             "repository": repo, "default_branch": default_branch, "branches": branches,
             "alert_query_scope": "explicit per-ref queries across every discovered branch and CodeQL analysis ref",
+            "refs_queried": refs_queried,
             "unanalysed_branches": not_analyzed,
             "analyses_by_ref": analyses_by_ref, "open_codeql_alerts": rows,
             "severity_counts": dict(counts), "errors": errors,
