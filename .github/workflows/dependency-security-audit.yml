@@ -68,7 +68,7 @@ jobs:
           python -m pip install --disable-pip-version-check --no-input -r tools/security/requirements.txt
 
       - name: Audit audio-generator requirements
-        run: pip-audit --requirement tools/requirements-audio.txt
+        run: pip-audit --requirement tools/audio/requirements.txt
 
       - name: Audit security-tool requirements
-        run: pip-audit --requirement tools/requirements-security.txt
+        run: pip-audit --requirement tools/security/requirements.txt
