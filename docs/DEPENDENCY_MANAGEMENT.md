@@ -4,9 +4,9 @@
 
 - `src/package.json` tracks the production Vercel API application's declared npm dependency, mirrored from the current Vercel deployment manifest. It overrides `@vercel/oidc` to patched `4.0.9` because the first audit found an affected transitive Zod chain in the resolved Vercel dependency tree.
 - `tools/browser/package.json` tracks Playwright `1.66.0` used by browser acceptance workflows; this is newer than the affected `<1.55.1` range detected in the first audit.
-- `tools/requirements-audio.txt` tracks the Python dependency used by the audio-generation tool.
-- `tools/requirements-security.txt` tracks the GDScript parser and Python vulnerability scanner.
-- `.github/dependabot.yml` checks GitHub Actions, both npm directories, and the Python requirements under `tools/` weekly.
+- `tools/audio/requirements.txt` tracks the Python dependency used by the audio-generation tool.
+- `tools/security/requirements.txt` tracks the GDScript parser and Python vulnerability scanner.
+- `.github/dependabot.yml` checks GitHub Actions, both npm directories, and the Python standard `requirements.txt` manifests in `/tools/audio` and `/tools/security` weekly.
 
 ## Vulnerability checks
 
