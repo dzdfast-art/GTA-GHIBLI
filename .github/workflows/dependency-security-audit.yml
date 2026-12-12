@@ -6,10 +6,19 @@ on:
   push:
     branches: [main]
     paths:
-      - "src/package.json"
-      - "tools/browser/package.json"
-      - "tools/**/requirements.txt"
+      - ".github/dependabot.yml"
       - ".github/workflows/dependency-security-audit.yml"
+      - "tools/security/validate_dependabot_coverage.py"
+      - "tools/security/test_dependabot_coverage.py"
+      - "src/package.json"
+      - "src/package-lock.json"
+      - "tools/browser/package.json"
+      - "tools/browser/package-lock.json"
+      - "tools/**/requirements*.txt"
+      - "tools/**/pyproject.toml"
+      - "tools/**/Pipfile"
+      - "tools/**/Pipfile.lock"
+      - "tools/**/poetry.lock"
   schedule:
     - cron: "41 5 * * 1"
   workflow_dispatch:
@@ -18,10 +27,26 @@ permissions:
   contents: read
 
 concurrency:
-  group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
+  group: dependency-audit-\${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  dependency-coverage:
+    name: Validate Dependabot manifest coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Test Dependabot coverage validation
+        run: python3 -m unittest discover -s tools/security -p "test_dependabot_coverage.py" -v
+
+      - name: Require every tracked manifest to have Dependabot coverage
+        run: python3 tools/security/validate_dependabot_coverage.py
+
   npm-audit:
     name: Audit Vercel app and browser-tool npm dependencies
     runs-on: ubuntu-latest
@@ -39,13 +64,15 @@ jobs:
 
       - name: Resolve and audit Vercel application dependencies
         run: |
+          set -euo pipefail
           npm install --prefix src --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm audit --prefix src --audit-level=high
+          npm audit --prefix src --audit-level=low
 
       - name: Resolve and audit browser-test dependencies
         run: |
+          set -euo pipefail
           npm install --prefix tools/browser --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm audit --prefix tools/browser --audit-level=high
+          npm audit --prefix tools/browser --audit-level=low
 
   python-audit:
     name: Audit Python tool dependencies
