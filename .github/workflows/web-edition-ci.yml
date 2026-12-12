@@ -12,6 +12,7 @@ on:
       - ".github/scripts/web-edition-browser-smoke.cjs"
       - "docs/WEB_EDITION_*.md"
       - ".github/workflows/publish-web-edition-pages.yml"
+      - "tools/browser/package.json"
   # Run on every PR so the required Web validation context is never left pending.
   pull_request:
     branches:
