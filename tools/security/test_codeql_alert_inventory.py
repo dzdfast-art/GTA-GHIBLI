@@ -23,32 +23,58 @@ class CodeQLAlertInventoryTests(unittest.TestCase):
         }
         self.today = dt.date(2026, 12, 12)
 
-    def test_repository_wide_query_does_not_filter_to_analyzed_refs(self):
+    def test_every_explicit_branch_and_analysis_ref_is_queried(self):
         with patch("codeql_alert_inventory.api_list", return_value=[self.alert]) as mocked:
-            alerts = fetch_all_open_alerts("https://api.github.com", "token", "/repos/acme/game")
-        mocked.assert_called_once_with(
-            "https://api.github.com",
-            "token",
-            "/repos/acme/game/code-scanning/alerts",
-            {"tool_name": "CodeQL", "state": "open"},
+            alerts = fetch_all_open_alerts(
+                "https://api.github.com",
+                "token",
+                "/repos/acme/game",
+                ["refs/heads/main", "refs/heads/legacy", "refs/pull/12/merge"],
+            )
+        self.assertEqual(mocked.call_count, 3)
+        requested = [call.args[3]["ref"] for call in mocked.call_args_list]
+        self.assertEqual(
+            requested,
+            ["refs/heads/legacy", "refs/heads/main", "refs/pull/12/merge"],
         )
-        self.assertEqual(alerts[0]["most_recent_instance"]["ref"], "refs/heads/main")
+        self.assertEqual(len(alerts), 3)
 
     def test_alert_on_branch_without_analysis_is_still_included(self):
         alert = dict(self.alert)
         alert["most_recent_instance"] = dict(self.alert["most_recent_instance"])
         alert["most_recent_instance"]["ref"] = "refs/heads/legacy-branch"
-        with patch("codeql_alert_inventory.api_list", return_value=[alert]):
-            alerts = fetch_all_open_alerts("https://api.github.com", "token", "/repos/acme/game")
+        with patch("codeql_alert_inventory.api_list", return_value=[alert]) as mocked:
+            alerts = fetch_all_open_alerts(
+                "https://api.github.com", "token", "/repos/acme/game",
+                ["refs/heads/legacy-branch"],
+            )
+        mocked.assert_called_once_with(
+            "https://api.github.com", "token", "/repos/acme/game/code-scanning/alerts",
+            {"tool_name": "CodeQL", "state": "open", "ref": "refs/heads/legacy-branch"},
+        )
         rows, errors = evaluate(alerts, [], self.today)
         self.assertEqual(rows[0]["ref"], "refs/heads/legacy-branch")
         self.assertTrue(any("Untriaged" in error for error in errors))
 
-    def test_missing_alert_ref_fails_closed(self):
+    def test_missing_alert_ref_falls_back_to_the_explicit_query_ref(self):
         alert = {"number": 31, "rule": {"severity": "error"}, "most_recent_instance": {}}
         with patch("codeql_alert_inventory.api_list", return_value=[alert]):
-            with self.assertRaisesRegex(RuntimeError, "does not include most_recent_instance.ref"):
-                fetch_all_open_alerts("https://api.github.com", "token", "/repos/acme/game")
+            alerts = fetch_all_open_alerts(
+                "https://api.github.com", "token", "/repos/acme/game",
+                ["refs/heads/main"],
+            )
+        self.assertEqual(alerts[0]["most_recent_instance"]["ref"], "refs/heads/main")
+
+    def test_mismatched_alert_ref_fails_closed(self):
+        alert = dict(self.alert)
+        alert["most_recent_instance"] = dict(self.alert["most_recent_instance"])
+        alert["most_recent_instance"]["ref"] = "refs/heads/other"
+        with patch("codeql_alert_inventory.api_list", return_value=[alert]):
+            with self.assertRaisesRegex(RuntimeError, "inconsistent inventory"):
+                fetch_all_open_alerts(
+                    "https://api.github.com", "token", "/repos/acme/game",
+                    ["refs/heads/main"],
+                )
 
     def test_security_severity_is_authoritative(self):
         self.assertEqual(severity_for(self.alert), "high")
