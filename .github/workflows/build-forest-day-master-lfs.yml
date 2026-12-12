@@ -38,7 +38,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install audio generator dependency
-        run: python -m pip install --disable-pip-version-check "numpy==2.2.6"
+        run: python -m pip install --disable-pip-version-check --no-input -r tools/requirements-audio.txt
 
       - name: Generate the forest ambience source
         run: python tools/audio/build_forest_day_master.py
