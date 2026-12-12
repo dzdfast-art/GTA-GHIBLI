@@ -26,7 +26,7 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
 
     def test_unreviewed_dynamic_file_path_is_rejected(self):
         source = 'extends Node\nfunc save(path: String):\n\treturn FileAccess.open(path, FileAccess.WRITE)\n'
-        self.assertTrue(any("unapproved dynamic ConfigFile path" in x for x in audit_source("scripts/demo.gd", source)))
+        self.assertTrue(any("unapproved dynamic path in FileAccess.open" in x for x in audit_source("scripts/demo.gd", source)))
 
     def test_process_execution_is_rejected(self):
         source = 'extends Node\nfunc run():\n\tOS.execute("tool", [], false)\n'
@@ -38,7 +38,7 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
 
     def test_dynamic_config_file_destination_is_rejected(self):
         source = 'extends Node\nfunc save(path):\n\tvar config = ConfigFile.new()\n\tconfig.save(path)\n'
-        self.assertTrue(any("unapproved dynamic path" in x for x in audit_source("scripts/demo.gd", source)))
+        self.assertTrue(any("unapproved dynamic ConfigFile path" in x for x in audit_source("scripts/demo.gd", source)))
 
     def test_project_path_policy(self):
         self.assertTrue(safe_project_path("user://saves/state.json", ("user://",)))
