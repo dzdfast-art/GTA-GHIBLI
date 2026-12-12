@@ -230,7 +230,7 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
         f"- Default branch: {default_branch}",
         f"- Repository branches discovered: **{len(branches)}**",
         f"- Refs with recorded CodeQL analysis: **{len(analyses_by_ref)}**",
-        f"- Repository-wide open CodeQL alerts (unfiltered by ref): **{len(rows)}**",
+        f"- Open CodeQL alerts across queried refs: **{len(rows)}**",
         "- Alert query scope: explicit per-ref queries across all discovered branches and CodeQL analysis refs.",
         f"- Distinct refs queried: **{len(set(branches) | {ref.removeprefix('refs/heads/') for ref in analyses_by_ref})}**", "",
         "## Severity classification", "",
