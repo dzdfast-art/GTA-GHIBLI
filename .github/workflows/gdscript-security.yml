@@ -34,7 +34,7 @@ jobs:
 
       - name: Install pinned GDScript parser toolkit
         run: |
-          python -m pip install --disable-pip-version-check --no-input "gdtoolkit==4.5.0"
+          python -m pip install --disable-pip-version-check --no-input -r tools/security/requirements.txt
 
       - name: Parse every tracked GDScript file
         shell: bash
