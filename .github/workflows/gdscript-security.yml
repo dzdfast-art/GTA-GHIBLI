@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gdscript-security-\${{ github.workflow }}-\${{ github.ref }}
+  group: gdscript-security-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,11 +41,11 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -d '' gd_files < <(git ls-files -z -- '*.gd')
-          test "\${#gd_files[@]}" -gt 0
-          printf 'Parsing %s tracked GDScript files\n' "\${#gd_files[@]}"
-          for script in "\${gd_files[@]}"; do
-            echo "Parsing \${script}"
-            gdparse "\${script}" >/dev/null
+          test "${#gd_files[@]}" -gt 0
+          printf 'Parsing %s tracked GDScript files\n' "${#gd_files[@]}"
+          for script in "${gd_files[@]}"; do
+            echo "Parsing ${script}"
+            gdparse "${script}" >/dev/null
           done
 
       - name: Run GDScript-specific security audit
