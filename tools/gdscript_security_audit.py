@@ -16,6 +16,7 @@ DANGEROUS_CALLS = (
     re.compile(r"\bExpression\s*\.\s*execute\s*\("),
 )
 DESTRUCTIVE_DIR_CALL = re.compile(r"\bDirAccess\s*\.\s*(?:remove|remove_absolute|rename|rename_absolute)\s*\(")
+DIR_ACCESS_INSTANCE_MUTATION = re.compile(r"\b([A-Za-z_]\w*)\s*\.\s*(?:remove|rename)\s*\(")
 CALL_PATTERNS = {
     "load": re.compile(r"(?<![\w.])load\s*\("),
     "ResourceLoader.load": re.compile(r"\bResourceLoader\s*\.\s*load\s*\("),
@@ -154,6 +155,44 @@ def config_file_call_sites(source: str) -> Iterable[tuple[int, str]]:
         )
         for match in pattern.finditer(source):
             yield match.start(), first_argument(source, match.end() - 1)
+
+
+
+def dir_access_handle_names(source: str) -> set[str]:
+    """Return variables that hold DirAccess objects, including simple aliases.
+
+    GDScript exposes destructive instance methods on DirAccess handles
+    (for example, directory.remove() and directory.rename()). Track typed
+    handles, values returned by DirAccess.open(), and straightforward aliases
+    so these calls cannot evade the direct static-call checks.
+    """
+    handles = set(
+        re.findall(
+            r"(?m)^\s*(?:@onready\s+)?(?:static\s+)?var\s+([A-Za-z_]\w*)\s*:\s*DirAccess\b",
+            source,
+        )
+    )
+    open_assignment = re.compile(
+        r"(?m)^\s*(?:@onready\s+)?(?:var\s+)?([A-Za-z_]\w*)"
+        r"\s*(?::\s*DirAccess\b)?\s*(?::=|=)\s*"
+        r"DirAccess\s*\.\s*open\s*\("
+    )
+    handles.update(match.group(1) for match in open_assignment.finditer(source))
+
+    # Resolve simple assignments such as: var alias := directory.
+    alias_assignment = re.compile(
+        r"(?m)^\s*(?:@onready\s+)?(?:var\s+)?([A-Za-z_]\w*)"
+        r"\s*(?::\s*DirAccess\b)?\s*(?::=|=)\s*([A-Za-z_]\w*)\s*$"
+    )
+    changed = True
+    while changed:
+        changed = False
+        for match in alias_assignment.finditer(source):
+            target, origin = match.groups()
+            if origin in handles and target not in handles:
+                handles.add(target)
+                changed = True
+    return handles
 
 
 def line_number(source: str, offset: int) -> int:
@@ -358,6 +397,14 @@ def audit_source(relative_path: str, source: str) -> list[str]:
             findings.append(f"{relative_path}:{line_number(clean, match.start())}: forbidden process/eval API")
     for match in DESTRUCTIVE_DIR_CALL.finditer(clean):
         findings.append(f"{relative_path}:{line_number(clean, match.start())}: destructive DirAccess operation requires explicit security review")
+
+    dir_access_handles = dir_access_handle_names(clean)
+    for match in DIR_ACCESS_INSTANCE_MUTATION.finditer(clean):
+        if match.group(1) in dir_access_handles:
+            findings.append(
+                f"{relative_path}:{line_number(clean, match.start())}: "
+                "destructive DirAccess instance operation requires explicit security review"
+            )
 
     for api in ("load", "ResourceLoader.load", "ResourceLoader.load_threaded_request"):
         for offset, arg in call_sites(clean, api):
