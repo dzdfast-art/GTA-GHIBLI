@@ -4,5 +4,8 @@
   "private": true,
   "dependencies": {
     "@vercel/blob": "2.9.0"
+  },
+  "overrides": {
+    "@vercel/oidc": "4.0.9"
   }
 }
