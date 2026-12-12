@@ -25,7 +25,7 @@ class WorkflowRequirementPathTests(unittest.TestCase):
                 relative_workflow = workflow.relative_to(ROOT).as_posix()
 
                 # Dynamic paths cannot be validated against the checked-out tree.
-                if "$" in raw_path or "\${{" in raw_path:
+                if "$" in raw_path :
                     missing.append(
                         f"{relative_workflow}: dynamic pip requirement path {raw_path!r}"
                     )
