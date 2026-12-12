@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dependency-audit-\${{ github.workflow }}-\${{ github.ref }}
+  group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -73,6 +73,17 @@ jobs:
           set -euo pipefail
           npm install --prefix tools/browser --package-lock-only --ignore-scripts --no-audit --no-fund
           npm audit --prefix tools/browser --audit-level=low
+
+      - name: Preserve resolved npm lockfiles for review
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-lockfiles-${{ github.run_id }}
+          path: |
+            src/package-lock.json
+            tools/browser/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
 
   python-audit:
     name: Audit Python tool dependencies
