@@ -1,8 +1,11 @@
 name: CodeQL source analysis
 
 on:
+  # Scan every branch on new commits, not only main. This provides forward
+  # coverage for active feature/security branches; historic stale refs remain
+  # explicitly classified by the separate alert-inventory workflow.
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
     branches: [main]
   schedule:
