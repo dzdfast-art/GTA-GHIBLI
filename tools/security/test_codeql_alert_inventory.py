@@ -1,7 +1,8 @@
 import datetime as dt
 import unittest
+from unittest.mock import patch
 
-from codeql_alert_inventory import evaluate, severity_for
+from codeql_alert_inventory import evaluate, fetch_all_open_alerts, severity_for
 
 
 class CodeQLAlertInventoryTests(unittest.TestCase):
@@ -21,6 +22,33 @@ class CodeQLAlertInventoryTests(unittest.TestCase):
             },
         }
         self.today = dt.date(2026, 12, 12)
+
+    def test_repository_wide_query_does_not_filter_to_analyzed_refs(self):
+        with patch("codeql_alert_inventory.api_list", return_value=[self.alert]) as mocked:
+            alerts = fetch_all_open_alerts("https://api.github.com", "token", "/repos/acme/game")
+        mocked.assert_called_once_with(
+            "https://api.github.com",
+            "token",
+            "/repos/acme/game/code-scanning/alerts",
+            {"tool_name": "CodeQL", "state": "open"},
+        )
+        self.assertEqual(alerts[0]["most_recent_instance"]["ref"], "refs/heads/main")
+
+    def test_alert_on_branch_without_analysis_is_still_included(self):
+        alert = dict(self.alert)
+        alert["most_recent_instance"] = dict(self.alert["most_recent_instance"])
+        alert["most_recent_instance"]["ref"] = "refs/heads/legacy-branch"
+        with patch("codeql_alert_inventory.api_list", return_value=[alert]):
+            alerts = fetch_all_open_alerts("https://api.github.com", "token", "/repos/acme/game")
+        rows, errors = evaluate(alerts, [], self.today)
+        self.assertEqual(rows[0]["ref"], "refs/heads/legacy-branch")
+        self.assertTrue(any("Untriaged" in error for error in errors))
+
+    def test_missing_alert_ref_fails_closed(self):
+        alert = {"number": 31, "rule": {"severity": "error"}, "most_recent_instance": {}}
+        with patch("codeql_alert_inventory.api_list", return_value=[alert]):
+            with self.assertRaisesRegex(RuntimeError, "does not include most_recent_instance.ref"):
+                fetch_all_open_alerts("https://api.github.com", "token", "/repos/acme/game")
 
     def test_security_severity_is_authoritative(self):
         self.assertEqual(severity_for(self.alert), "high")
