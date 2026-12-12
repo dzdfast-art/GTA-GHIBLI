@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""GDScript-specific security checks for the GTA GHIBLI project."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+from typing import Iterable
+
+ROOT = Path(__file__).resolve().parents[1]
+PRODUCTION_ROOTS = (ROOT / "main.gd", ROOT / "scripts", ROOT / "web-edition" / "scripts")
+DANGEROUS_CALLS = (
+    re.compile(r"\bOS\s*\.\s*(?:execute|execute_with_pipe|create_process|kill)\s*\("),
+    re.compile(r"\bJavaScriptBridge\s*\.\s*eval\s*\("),
+    re.compile(r"\bExpression\s*\.\s*execute\s*\("),
+)
+DESTRUCTIVE_DIR_CALL = re.compile(r"\bDirAccess\s*\.\s*(?:remove|remove_absolute|rename|rename_absolute)\s*\(")
+CALL_PATTERNS = {
+    "load": re.compile(r"(?<![\w.])load\s*\("),
+    "FileAccess.open": re.compile(r"\bFileAccess\s*\.\s*open\s*\("),
+    "FileAccess.file_exists": re.compile(r"\bFileAccess\s*\.\s*file_exists\s*\("),
+    "DirAccess.make_dir_recursive_absolute": re.compile(r"\bDirAccess\s*\.\s*make_dir_recursive_absolute\s*\("),
+}
+
+
+def strip_comments(source: str) -> str:
+    out: list[str] = []
+    i = 0
+    quote: str | None = None
+    triple = False
+    while i < len(source):
+        if quote is None:
+            if source.startswith('"""', i) or source.startswith("'''", i):
+                quote, triple = source[i], True
+                out.append(source[i:i + 3])
+                i += 3
+                continue
+            ch = source[i]
+            if ch in ("'", '"'):
+                quote, triple = ch, False
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "#":
+                while i < len(source) and source[i] != "\n":
+                    out.append(" ")
+                    i += 1
+                continue
+            out.append(ch)
+            i += 1
+            continue
+        if triple and source.startswith(quote * 3, i):
+            out.append(quote * 3)
+            i += 3
+            quote, triple = None, False
+            continue
+        ch = source[i]
+        out.append(ch)
+        if ch == "\\":
+            if i + 1 < len(source):
+                out.append(source[i + 1])
+                i += 2
+            else:
+                i += 1
+            continue
+        if not triple and ch == quote:
+            quote = None
+        i += 1
+    return "".join(out)
+
+
+def first_argument(source: str, opening_paren: int) -> str:
+    i = opening_paren + 1
+    start = i
+    depth = 0
+    quote: str | None = None
+    triple = False
+    while i < len(source):
+        if quote is None:
+            if source.startswith('"""', i) or source.startswith("'''", i):
+                quote, triple = source[i], True
+                i += 3
+                continue
+            ch = source[i]
+            if ch in ("'", '"'):
+                quote, triple = ch, False
+            elif ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                if ch == ")" and depth == 0:
+                    return source[start:i].strip()
+                depth = max(0, depth - 1)
+            elif ch == "," and depth == 0:
+                return source[start:i].strip()
+            i += 1
+            continue
+        if triple and source.startswith(quote * 3, i):
+            quote, triple = None, False
+            i += 3
+            continue
+        ch = source[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if not triple and ch == quote:
+            quote = None
+        i += 1
+    return source[start:].strip()
+
+
+def call_sites(source: str, name: str) -> Iterable[tuple[int, str]]:
+    for match in CALL_PATTERNS[name].finditer(source):
+        yield match.start(), first_argument(source, match.end() - 1)
+
+
+def line_number(source: str, offset: int) -> int:
+    return source.count("\n", 0, offset) + 1
+
+
+def function_body(source: str, name: str) -> str:
+    match = re.search(rf"(?m)^func\s+{re.escape(name)}\s*\([^)]*\)[^:\n]*:", source)
+    if not match:
+        return ""
+    nxt = re.search(r"(?m)^func\s+\w+\s*\(", source[match.end():])
+    end = match.end() + nxt.start() if nxt else len(source)
+    return source[match.start():end]
+
+
+def string_literal(value: str) -> str | None:
+    value = value.strip()
+    if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+        if not value.startswith(value[0] * 3):
+            return value[1:-1]
+    return None
+
+
+def safe_project_path(value: str, schemes: tuple[str, ...]) -> bool:
+    return (
+        value.startswith(schemes)
+        and ".." not in value
+        and "\\" not in value
+        and "\n" not in value
+        and "\r" not in value
+    )
+
+
+def _approved_local_path_helper(source: str, helper: str, prefix: str) -> bool:
+    body = function_body(source, helper)
+    return all(token in body for token in (
+        f'path.begins_with("{prefix}")',
+        'path.ends_with(".ogg")',
+        'not path.contains("..")',
+        'not path.contains("\\\\")',
+        'not path.contains("\\n")',
+        'not path.contains("\\r")',
+    ))
+
+
+def _ambience_manifest_is_static(source: str) -> bool:
+    match = re.search(r"(?s)const\s+FIELD_RECORDING_PATHS\s*:?=\s*\{(.*?)\n\}", source)
+    if not match:
+        return False
+    paths = re.findall(r'["\']([^"\']+)["\']', match.group(1))
+    return len(paths) >= 6 and all(
+        p.startswith("res://audio/ambience/") and p.endswith(".wav")
+        and safe_project_path(p, ("res://",)) for p in paths
+    )
+
+
+def _dynamic_load_is_approved(path: str, source: str, arg: str) -> bool:
+    if path == "scripts/audio/nature_ambience.gd" and arg == "path":
+        body = function_body(source, "_play_field_recording_segment")
+        load_at = body.find("load(path)")
+        guarded = body[:load_at] if load_at >= 0 else ""
+        return (
+            _ambience_manifest_is_static(source)
+            and "get_field_recording_paths(_field_recording_theme)" in body
+            and "ResourceLoader.exists(path)" in guarded
+        )
+    if path == "scripts/characters/mira_npc.gd" and arg == "path":
+        body = function_body(source, "_play_greeting_voice")
+        load_at = body.find("load(path)")
+        guarded = body[:load_at] if load_at >= 0 else ""
+        return (
+            _approved_local_path_helper(source, "_is_approved_local_voice_path", "res://assets/audio/dialogue/ar/")
+            and "_is_approved_local_voice_path(path)" in guarded
+            and "ResourceLoader.exists(path)" in guarded
+        )
+    if path == "scripts/characters/world_npc_actor.gd" and arg == "local_path":
+        body = function_body(source, "_play_line_audio")
+        load_at = body.find("load(local_path)")
+        guarded = body[:load_at] if load_at >= 0 else ""
+        return (
+            _approved_local_path_helper(source, "_is_approved_local_voice_path", "res://audio/characters/")
+            and "_is_approved_local_voice_path(local_path)" in guarded
+            and "ResourceLoader.exists(local_path)" in guarded
+        )
+    return False
+
+
+def _dynamic_file_path_is_approved(path: str, source: str, function: str, arg: str) -> bool:
+    body = function_body(source, function)
+    if not body:
+        return False
+
+    if path == "scripts/systems/npc_brain.gd" and arg == "path":
+        helper = function_body(source, "_relationship_save_path")
+        return (
+            function in ("_load_relationship", "_save_relationship")
+            and 'return "user://npc_relationships/%s.json" % safe_id' in helper
+            and "stable_id.length() > 64" in helper
+            and "character.is_valid_identifier()" in helper
+            and 'character == "-"' in helper
+            and 'safe_id.contains("..")' in helper
+        )
+
+    if path == "scripts/world/side_activity_director.gd" and arg == "progress_save_path":
+        helper = function_body(source, "_is_safe_progress_save_path")
+        guard = "if not _is_safe_progress_save_path(progress_save_path):"
+        return (
+            function in ("_load_progress", "_save_progress")
+            and guard in body
+            and "return" in body[body.find(guard):body.find(guard) + 180]
+            and 'path.begins_with("user://")' in helper
+            and 'path.ends_with(".json")' in helper
+            and 'not filename.contains("/")' in helper
+            and 'not filename.contains("..")' in helper
+        )
+
+    if path == "scripts/characters/world_npc_actor.gd":
+        helper = function_body(source, "_is_safe_voice_cache_path")
+        helper_ok = all(token in helper for token in (
+            'path.begins_with("user://voice_cache/")',
+            'path.ends_with(".mp3")',
+            'not path.contains("..")',
+        ))
+        if not helper_ok:
+            return False
+        if arg == "path":
+            return function == "_play_cached" and "_is_safe_voice_cache_path(path)" in body
+        if arg == "_pending_cache_path":
+            return function == "_on_voice_downloaded" and "_is_safe_voice_cache_path(_pending_cache_path)" in body
+        if arg == "cache_path":
+            builder = function_body(source, "_cache_path")
+            return (
+                function == "_play_line_audio"
+                and "_is_safe_voice_cache_path(cache_path)" in builder
+                and "return cache_path" in builder
+                and "cache_path := _cache_path(" in body
+            )
+    return False
+
+
+def audit_source(relative_path: str, source: str) -> list[str]:
+    clean = strip_comments(source)
+    findings: list[str] = []
+
+    for pattern in DANGEROUS_CALLS:
+        for match in pattern.finditer(clean):
+            findings.append(f"{relative_path}:{line_number(clean, match.start())}: forbidden process/eval API")
+    for match in DESTRUCTIVE_DIR_CALL.finditer(clean):
+        findings.append(f"{relative_path}:{line_number(clean, match.start())}: destructive DirAccess operation requires explicit security review")
+
+    for offset, arg in call_sites(clean, "load"):
+        literal = string_literal(arg)
+        if literal is not None:
+            if not safe_project_path(literal, ("res://", "uid://")):
+                findings.append(f"{relative_path}:{line_number(clean, offset)}: unsafe static resource path: {literal!r}")
+        elif not _dynamic_load_is_approved(relative_path, clean, arg):
+            findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic load() argument: {arg!r}")
+
+    constants = {
+        m.group(1): m.group(3)
+        for m in re.finditer(r"(?m)^\s*const\s+([A-Za-z_]\w*)\s*:?=\s*(['\"])(.*?)\2", clean)
+    }
+
+    for api in ("FileAccess.open", "FileAccess.file_exists"):
+        for offset, arg in call_sites(clean, api):
+            literal = string_literal(arg)
+            if literal is not None:
+                if not safe_project_path(literal, ("res://", "user://")):
+                    findings.append(f"{relative_path}:{line_number(clean, offset)}: unsafe file path in {api}: {literal!r}")
+                continue
+            if re.fullmatch(r"[A-Za-z_]\w*", arg):
+                const_value = constants.get(arg)
+                if const_value is not None:
+                    if not safe_project_path(const_value, ("res://", "user://")):
+                        findings.append(f"{relative_path}:{line_number(clean, offset)}: unsafe constant path {arg} in {api}")
+                    continue
+                function = ""
+                for match in re.finditer(r"(?m)^func\s+(\w+)\s*\(", clean):
+                    body = function_body(clean, match.group(1))
+                    start = clean.find(body) if body else -1
+                    if start >= 0 and start <= offset < start + len(body):
+                        function = match.group(1)
+                        break
+                if _dynamic_file_path_is_approved(relative_path, clean, function, arg):
+                    continue
+            findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic path in {api}: {arg!r}")
+
+    for offset, arg in call_sites(clean, "DirAccess.make_dir_recursive_absolute"):
+        if "user://voice_cache" in arg:
+            continue
+        if (
+            relative_path == "scripts/systems/npc_brain.gd"
+            and "path.get_base_dir()" in arg
+            and "_relationship_save_path()" in function_body(clean, "_save_relationship")
+        ):
+            continue
+        findings.append(f"{relative_path}:{line_number(clean, offset)}: directory creation destination is not allowlisted: {arg!r}")
+
+    if relative_path in ("scripts/characters/mira_npc.gd", "scripts/characters/world_npc_actor.gd"):
+        for required in ("max_redirects = 0", "body_size_limit = MAX_VOICE_BYTES",
+                         "_is_approved_voice_url(url)", "_is_valid_mp3_response(headers, body)"):
+            if required not in clean:
+                findings.append(f"{relative_path}: missing remote voice-download control: {required}")
+
+    return findings
+
+
+def production_gdscript_files() -> list[Path]:
+    files: set[Path] = set()
+    for root in PRODUCTION_ROOTS:
+        if root.is_file() and root.suffix == ".gd":
+            files.add(root)
+        elif root.is_dir():
+            files.update(p for p in root.rglob("*.gd") if ".godot" not in p.parts)
+    return sorted(files)
+
+
+def main() -> int:
+    files = production_gdscript_files()
+    findings: list[str] = []
+    for file_path in files:
+        relative = file_path.relative_to(ROOT).as_posix()
+        try:
+            findings.extend(audit_source(relative, file_path.read_text(encoding="utf-8")))
+        except (OSError, UnicodeError) as exc:
+            findings.append(f"{relative}: unable to read source: {exc}")
+    print(f"GDScript security audit: {len(files)} production files scanned.")
+    print(f"Security findings: {len(findings)}.")
+    for finding in findings:
+        print(f"::error::{finding}")
+    if findings:
+        return 1
+    print("PASS: no unapproved dynamic loads, unsafe file paths, or blocked APIs found.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
