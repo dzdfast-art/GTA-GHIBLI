@@ -7,6 +7,7 @@ on:
     paths:
       - "web-edition/**"
       - ".github/workflows/publish-web-edition-pages.yml"
+      - "tools/browser/package.json"
   workflow_dispatch:
 
 permissions:
