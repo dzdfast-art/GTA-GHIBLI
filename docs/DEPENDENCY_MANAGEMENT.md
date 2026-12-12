@@ -6,13 +6,13 @@
 - `tools/browser/package.json` tracks Playwright `1.66.0` used by browser acceptance workflows; this is newer than the affected `<1.55.1` range detected in the first audit.
 - `tools/audio/requirements.txt` tracks the Python dependency used by the audio-generation tool.
 - `tools/security/requirements.txt` tracks the GDScript parser and Python vulnerability scanner.
-- `.github/dependabot.yml` checks GitHub Actions, both npm directories, and the Python standard `requirements.txt` manifests in `/tools/audio` and `/tools/security` weekly.
+- `.github/dependabot.yml` checks GitHub Actions, both npm directories, and the Python standard `requirements.txt` manifests in `/tools/audio` and `/tools/security` weekly. `tools/security/validate_dependabot_coverage.py` checks every tracked supported npm/Python manifest on each PR so future dependency directories cannot silently be omitted.
 
 ## Vulnerability checks
 
-The `Dependency vulnerability audit` workflow resolves npm lock data in the ephemeral runner and runs `npm audit --audit-level=high` for both npm manifests. It installs the tracked Python requirements and runs `pip-audit` against each requirements file. It runs for pull requests, relevant pushes, weekly, and manually.
+The `Dependency vulnerability audit` workflow resolves npm lock data in the ephemeral runner and runs `npm audit --audit-level=low` for both npm manifests, so low, moderate, and high findings fail the job. It installs the tracked Python requirements and runs `pip-audit` against each requirements file. A separate validator enumerates tracked npm/Python dependency manifests and fails if a manifest has no matching weekly Dependabot ecosystem/directory entry, if an entry is unused, or if the schedule is not weekly. It runs for pull requests, dependency-manifest/config pushes, weekly, and manually.
 
-Generated npm lock data in CI is temporary; it is not committed by the workflow. Dependency declarations and exact currently selected versions remain tracked in Git. A committed lockfile should be added if the Vercel app adopts a lockfile-based deployment/install policy.
+Generated npm lock data in CI is temporary; it is not committed by the workflow. Direct dependency declarations are pinned in Git, while transitive dependency resolution is refreshed during each audit. For reproducible production installs, commit the deployment's actual npm lockfile and use `npm ci` whenever the Vercel application is managed from this repository. The current PR does not fabricate a lockfile for a deployment source that is not present in the Git tree.
 
 ## Vercel source-of-truth limitation
 
