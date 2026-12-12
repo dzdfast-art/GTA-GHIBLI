@@ -313,7 +313,9 @@ def audit_source(relative_path: str, source: str) -> list[str]:
             continue
         if (
             relative_path == "scripts/systems/npc_brain.gd"
-            and "path.get_base_dir()" in arg
+            and arg == "absolute_directory"
+            and "var absolute_directory := ProjectSettings.globalize_path(path.get_base_dir())"
+                in function_body(clean, "_save_relationship")
             and "_relationship_save_path()" in function_body(clean, "_save_relationship")
         ):
             continue
