@@ -290,7 +290,7 @@ def main() -> int:
     branches_data = api_list(api_url, token, repo_path + "/branches")
     branches = sorted({str(item["name"]) for item in branches_data if item.get("name")})
 
-    analyses = api_list(api_url, token, repo_path + "/code-scanning/analyses")
+    analyses = api_list(api_url, token, repo_path + "/code-scanning/analyses", {"tool_name": "CodeQL"})
     analyses = [
         item for item in analyses
         if str((item.get("tool") or {}).get("name") or item.get("tool_name") or "").casefold() == "codeql"
@@ -309,7 +309,7 @@ def main() -> int:
             "a zero-alert result would be misleading."
         )
 
-    refs = {f"refs/heads/{name}" for name in branches}
+    refs = {default_ref}
     refs.update(analyses_by_ref)
     alerts: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
