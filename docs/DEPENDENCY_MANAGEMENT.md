@@ -3,6 +3,7 @@
 ## Sources of truth
 
 - `src/package.json` tracks the production Vercel API application's declared npm dependency, mirrored from the current Vercel deployment manifest. It overrides `@vercel/oidc` to patched `4.0.9` because the first audit found an affected transitive Zod chain in the resolved Vercel dependency tree.
+- `src/vercel.json` was recovered byte-for-byte from the current production deployment's file listing/content and tracks the game-asset function duration and static-asset rewrite allowlist.
 - `tools/browser/package.json` tracks Playwright `1.66.0` used by browser acceptance workflows; this is newer than the affected `<1.55.1` range detected in the first audit.
 - `tools/audio/requirements.txt` tracks the Python dependency used by the audio-generation tool.
 - `tools/security/requirements.txt` tracks the GDScript parser and Python vulnerability scanner.
@@ -16,7 +17,7 @@ Generated npm lock data in CI is temporary; it is not committed by the workflow.
 
 ## Vercel source-of-truth limitation
 
-The production deployment inspected during this remediation contains `src/package.json` with `@vercel/blob` pinned to `2.9.0`. The manifest is now tracked in this repository so Dependabot can monitor it. The deployed `src/api/game-asset.js` and related Vercel source files were not present at the corresponding paths in the inspected GitHub `main` tree. This change does not claim to restore that missing source-to-deployment link; that remains a separate repository/deployment provenance issue and must be resolved before claiming the Vercel application is fully reproducible from Git.
+The production deployment inspected during this remediation identifies Git commit `20406acaf606532902e1cf0db0d942aa93fd4372`, but that commit's Git tree does not contain a `src/` directory. The deployment file listing does contain `src/api/game-asset.js`, `src/index.html`, `src/package.json`, and `src/vercel.json`. The exact `package.json` and `vercel.json` were recovered and tracked on this PR branch. The Vercel file-content response truncated the larger `src/api/game-asset.js` and `src/index.html` files; they were not guessed or reconstructed. Therefore the production deployment is not yet fully reproducible from the repository. Recover the complete API handler and HTML entrypoint from the original build/source owner, compare their checksums and security behavior, then add them with tests before claiming the source-to-deployment provenance gap is closed.
 
 ## Review policy
 
