@@ -18,7 +18,7 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
 
     def test_unreviewed_dynamic_load_is_rejected(self):
         source = 'extends Node\nfunc play(path: String):\n\treturn load(path)\n'
-        self.assertTrue(any("unapproved dynamic load" in x for x in audit_source("scripts/demo.gd", source)))
+        self.assertTrue(any("unapproved dynamic resource-loading argument" in x for x in audit_source("scripts/demo.gd", source)))
 
     def test_absolute_file_path_is_rejected(self):
         source = 'extends Node\nvar file = FileAccess.open("/tmp/game.json", FileAccess.READ)\n'
@@ -26,7 +26,7 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
 
     def test_unreviewed_dynamic_file_path_is_rejected(self):
         source = 'extends Node\nfunc save(path: String):\n\treturn FileAccess.open(path, FileAccess.WRITE)\n'
-        self.assertTrue(any("unapproved dynamic path" in x for x in audit_source("scripts/demo.gd", source)))
+        self.assertTrue(any("unapproved dynamic ConfigFile path" in x for x in audit_source("scripts/demo.gd", source)))
 
     def test_process_execution_is_rejected(self):
         source = 'extends Node\nfunc run():\n\tOS.execute("tool", [], false)\n'
