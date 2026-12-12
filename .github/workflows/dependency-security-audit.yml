@@ -68,20 +68,18 @@ jobs:
           npm install --prefix src --package-lock-only --ignore-scripts --no-audit --no-fund
           npm audit --prefix src --audit-level=low
 
-      - name: Resolve and audit browser-test dependencies
+      - name: Install and audit browser-tool dependencies from the committed lockfile
         run: |
           set -euo pipefail
-          npm install --prefix tools/browser --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
           npm audit --prefix tools/browser --audit-level=low
 
-      - name: Preserve resolved npm lockfiles for review
+      - name: Preserve resolved Vercel application lockfile for review
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: npm-lockfiles-${{ github.run_id }}
-          path: |
-            src/package-lock.json
-            tools/browser/package-lock.json
+          name: vercel-app-lockfile-${{ github.run_id }}
+          path: src/package-lock.json
           if-no-files-found: error
           retention-days: 7
 
