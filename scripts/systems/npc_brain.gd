@@ -236,6 +236,8 @@ func _relationship_save_path() -> String:
 	if stable_id.is_empty() and actor != null:
 		stable_id = actor.name
 	stable_id = stable_id.to_lower().strip_edges().replace(" ", "_")
+	if stable_id.length() > 64 or stable_id.contains("/") or stable_id.contains("\\") or stable_id.contains("..") or stable_id.contains(":"):
+		return ""
 	var safe_id := ""
 	for character in stable_id:
 		if character.is_valid_identifier() or character == "-":
