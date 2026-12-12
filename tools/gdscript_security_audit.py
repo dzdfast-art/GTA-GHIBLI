@@ -147,14 +147,16 @@ def safe_project_path(value: str, schemes: tuple[str, ...]) -> bool:
 
 def _approved_local_path_helper(source: str, helper: str, prefix: str) -> bool:
     body = function_body(source, helper)
-    return all(token in body for token in (
-        f'path.begins_with("{prefix}")',
-        'path.ends_with(".ogg")',
-        'not path.contains("..")',
-        'not path.contains("\\\\")',
-        'not path.contains("\\n")',
-        'not path.contains("\\r")',
-    ))
+    prefix_constant = f'const LOCAL_VOICE_PATH_PREFIX := "{prefix}"' in source
+    return (
+        prefix_constant
+        and "path.begins_with(LOCAL_VOICE_PATH_PREFIX)" in body
+        and 'path.ends_with(".ogg")' in body
+        and 'not path.contains("..")' in body
+        and 'not path.contains("\\\\")' in body
+        and 'not path.contains("\\n")' in body
+        and 'not path.contains("\\r")' in body
+    )
 
 
 def _ambience_manifest_is_static(source: str) -> bool:
@@ -233,11 +235,12 @@ def _dynamic_file_path_is_approved(path: str, source: str, function: str, arg: s
 
     if path == "scripts/characters/world_npc_actor.gd":
         helper = function_body(source, "_is_safe_voice_cache_path")
-        helper_ok = all(token in helper for token in (
-            'path.begins_with("user://voice_cache/")',
-            'path.ends_with(".mp3")',
-            'not path.contains("..")',
-        ))
+        helper_ok = (
+            'const VOICE_CACHE_DIRECTORY := "user://voice_cache/"' in source
+            and "path.begins_with(VOICE_CACHE_DIRECTORY)" in helper
+            and 'path.ends_with(".mp3")' in helper
+            and 'not path.contains("..")' in helper
+        )
         if not helper_ok:
             return False
         if arg == "path":
@@ -351,8 +354,6 @@ def main() -> int:
             findings.append(f"{relative}: unable to read source: {exc}")
     print(f"GDScript security audit: {len(files)} production files scanned.")
     print(f"Security findings: {len(findings)}.")
-    for finding in findings:
-        print(f"::error::{finding}")
     validator_path = ROOT / "scripts" / "systems" / "approved_voice_url.gd"
     try:
         validator = strip_comments(validator_path.read_text(encoding="utf-8"))
@@ -371,8 +372,7 @@ def main() -> int:
 
     if findings:
         for finding in findings:
-            if not finding.startswith("::error::"):
-                print(f"::error::{finding}")
+            print(f"::error::{finding}")
         return 1
     print("PASS: no unapproved dynamic loads, unsafe file paths, or blocked APIs found.")
     return 0
