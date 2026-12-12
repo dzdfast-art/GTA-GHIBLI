@@ -309,7 +309,7 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
             "refs_queried": refs_queried,
             "unanalysed_branches": not_analyzed,
             "analyses_by_ref": analyses_by_ref, "open_codeql_alerts": rows,
-            "severity_counts": dict(counts), "errors": errors,
+            "severity_counts": {severity: counts[severity] for severity in SEVERITIES}, "errors": errors,
             "gate": "pass" if not errors else "fail",
         }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
