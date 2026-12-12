@@ -214,7 +214,7 @@ def write_outputs(summary_path: Path | None, output_path: Path | None, repo: str
         f"- Repository branches discovered: **{len(branches)}**",
         f"- Refs with recorded CodeQL analysis: **{len(analyses_by_ref)}**",
         f"- Repository-wide open CodeQL alerts (unfiltered by ref): **{len(rows)}**",
-        "- Alert query scope: all CodeQL refs returned by GitHub's repository alert endpoint.", "";
+        "- Alert query scope: all CodeQL refs returned by GitHub's repository alert endpoint.", "",
         "## Severity classification", "",
         "| Critical | High | Medium | Low | Unclassified |",
         "|---:|---:|---:|---:|---:|",
