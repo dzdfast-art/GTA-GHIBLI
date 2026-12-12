@@ -78,6 +78,19 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
             for x in audit_source("scripts/demo.gd", source)
         ))
 
+    def test_exact_mira_voice_cache_directory_expression_is_allowed(self):
+        source = (
+            'extends Node\n'
+            'const VOICE_CACHE_PATH := "user://voice_cache/mira_greeting_001.mp3"\n'
+            'const DOWNLOAD_GUARDS := ["max_redirects = 0", "body_size_limit = MAX_VOICE_BYTES", "_is_approved_voice_url(url)", "_is_valid_mp3_response(headers, body)"]\n'
+            'func create_cache_directory() -> void:\n'
+            '\tDirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://voice_cache"))\n'
+        )
+        self.assertEqual(
+            audit_source("scripts/characters/mira_npc.gd", source),
+            [],
+        )
+
     def test_exact_voice_cache_directory_expression_is_allowed(self):
         source = (
             'extends Node\n'

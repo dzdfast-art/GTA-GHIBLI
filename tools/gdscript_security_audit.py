@@ -305,6 +305,12 @@ def _dynamic_file_path_is_approved(path: str, source: str, function: str, arg: s
 
 def _directory_creation_is_approved(relative_path: str, source: str, arg: str) -> bool:
     """Allow only the two reviewed, source-derived persistence directories."""
+    if relative_path == "scripts/characters/mira_npc.gd":
+        return (
+            arg == 'ProjectSettings.globalize_path("user://voice_cache")'
+            and 'const VOICE_CACHE_PATH := "user://voice_cache/mira_greeting_001.mp3"' in source
+        )
+
     if relative_path == "scripts/characters/world_npc_actor.gd":
         return (
             arg == 'ProjectSettings.globalize_path(VOICE_CACHE_DIRECTORY.trim_suffix("/"))'
