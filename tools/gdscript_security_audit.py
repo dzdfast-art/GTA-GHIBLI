@@ -237,6 +237,8 @@ def _dynamic_file_path_is_approved(path: str, source: str, function: str, arg: s
             and 'return "user://npc_relationships/%s.json" % safe_id' in helper
             and "stable_id.length() > 64" in helper
             and "character.is_valid_identifier()" in helper
+            and "character.is_valid_int()" in helper
+            and 'character == "_"' in helper
             and 'character == "-"' in helper
             and 'safe_id.contains("..")' in helper
         )
