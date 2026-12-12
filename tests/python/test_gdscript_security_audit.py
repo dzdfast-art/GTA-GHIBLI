@@ -32,6 +32,14 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
         source = 'extends Node\nfunc run():\n\tOS.execute("tool", [], false)\n'
         self.assertTrue(any("forbidden process/eval API" in x for x in audit_source("scripts/demo.gd", source)))
 
+    def test_dynamic_threaded_resource_load_is_rejected(self):
+        source = 'extends Node\nfunc request(path):\n\tResourceLoader.load_threaded_request(path)\n'
+        self.assertTrue(any("unapproved dynamic resource-loading" in x for x in audit_source("scripts/demo.gd", source)))
+
+    def test_dynamic_config_file_destination_is_rejected(self):
+        source = 'extends Node\nfunc save(path):\n\tvar config = ConfigFile.new()\n\tconfig.save(path)\n'
+        self.assertTrue(any("unapproved dynamic path" in x for x in audit_source("scripts/demo.gd", source)))
+
     def test_project_path_policy(self):
         self.assertTrue(safe_project_path("user://saves/state.json", ("user://",)))
         self.assertFalse(safe_project_path("user://../state.json", ("user://",)))
