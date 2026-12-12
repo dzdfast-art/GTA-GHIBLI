@@ -82,6 +82,7 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
         source = (
             'extends Node\n'
             'const VOICE_CACHE_DIRECTORY := "user://voice_cache/"\n'
+            'const DOWNLOAD_GUARDS := ["max_redirects = 0", "body_size_limit = MAX_VOICE_BYTES", "_is_approved_voice_url(url)", "_is_valid_mp3_response(headers, body)"]\n'
             'func create_cache_directory() -> void:\n'
             '\tDirAccess.make_dir_recursive_absolute('
             'ProjectSettings.globalize_path(VOICE_CACHE_DIRECTORY.trim_suffix("/")))\n'
@@ -95,6 +96,7 @@ class GDScriptSecurityAuditTests(unittest.TestCase):
         source = (
             'extends Node\n'
             'const VOICE_CACHE_DIRECTORY := "user://voice_cache/"\n'
+            'const DOWNLOAD_GUARDS := ["max_redirects = 0", "body_size_limit = MAX_VOICE_BYTES", "_is_approved_voice_url(url)", "_is_valid_mp3_response(headers, body)"]\n'
             'func create_cache_directory() -> void:\n'
             '\tDirAccess.make_dir_recursive_absolute('
             'ProjectSettings.globalize_path("user://voice_cache/../../escape"))\n'
