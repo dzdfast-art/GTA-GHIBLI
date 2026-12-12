@@ -7,7 +7,7 @@ on:
     paths:
       - ".github/workflows/build-forest-day-master-lfs.yml"
       - "tools/audio/build_forest_day_master.py"
-      - "tools/requirements-audio.txt"
+      - "tools/audio/requirements.txt"
 
 # Only the publishing job receives write permission. The project-owned
 # generator runs in a separate read-only job.
