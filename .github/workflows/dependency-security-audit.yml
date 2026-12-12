@@ -1,0 +1,101 @@
+name: Dependency vulnerability audit
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - ".github/dependabot.yml"
+      - ".github/workflows/dependency-security-audit.yml"
+      - "tools/security/validate_dependabot_coverage.py"
+      - "tools/security/test_dependabot_coverage.py"
+      - "src/package.json"
+      - "src/package-lock.json"
+      - "tools/browser/package.json"
+      - "tools/browser/package-lock.json"
+      - "tools/**/requirements*.txt"
+      - "tools/**/pyproject.toml"
+      - "tools/**/Pipfile"
+      - "tools/**/Pipfile.lock"
+      - "tools/**/poetry.lock"
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-\${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-coverage:
+    name: Validate Dependabot manifest coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Test Dependabot coverage validation
+        run: python3 -m unittest discover -s tools/security -p "test_dependabot_coverage.py" -v
+
+      - name: Require every tracked manifest to have Dependabot coverage
+        run: python3 tools/security/validate_dependabot_coverage.py
+
+  npm-audit:
+    name: Audit Vercel app and browser-tool npm dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Verify Node and npm
+        run: |
+          node --version
+          npm --version
+
+      - name: Resolve and audit Vercel application dependencies
+        run: |
+          set -euo pipefail
+          npm install --prefix src --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --prefix src --audit-level=low
+
+      - name: Resolve and audit browser-test dependencies
+        run: |
+          set -euo pipefail
+          npm install --prefix tools/browser --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --prefix tools/browser --audit-level=low
+
+  python-audit:
+    name: Audit Python tool dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Install tracked Python requirements
+        run: |
+          python -m pip install --disable-pip-version-check --no-input -r tools/audio/requirements.txt
+          python -m pip install --disable-pip-version-check --no-input -r tools/security/requirements.txt
+
+      - name: Audit audio-generator requirements
+        run: pip-audit --requirement tools/audio/requirements.txt
+
+      - name: Audit security-tool requirements
+        run: pip-audit --requirement tools/security/requirements.txt
