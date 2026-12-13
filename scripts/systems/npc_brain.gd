@@ -269,15 +269,15 @@ func _load_relationship() -> void:
 	if path.is_empty():
 		return
 
-	var selected_path := path
 	var loading_legacy_save := false
 	if not FileAccess.file_exists(path):
-		selected_path = _legacy_relationship_save_path()
-		if selected_path.is_empty() or selected_path == path or not FileAccess.file_exists(selected_path):
+		var legacy_path := _legacy_relationship_save_path()
+		if legacy_path.is_empty() or legacy_path == path or not FileAccess.file_exists(legacy_path):
 			return
+		path = legacy_path
 		loading_legacy_save = true
 
-	var file := FileAccess.open(selected_path, FileAccess.READ)
+	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return
 	var parsed = JSON.parse_string(file.get_as_text())
