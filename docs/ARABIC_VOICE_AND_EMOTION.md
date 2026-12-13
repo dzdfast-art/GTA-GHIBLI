@@ -22,10 +22,14 @@ Emotion should also be reflected by facial expression, posture, and animation as
 - Provide optional subtitles and later add other languages only as secondary choices.
 
 ## Audio asset pipeline
-- Store dialogue audio under `assets/audio/dialogue/ar/<character>_<line>.ogg`.
 - Keep a stable line ID and a voice profile for each character.
 - Use compressed OGG for in-game dialogue; track source masters separately.
-- If an audio file is not present, show Arabic subtitles without crashing.
+- Respect the two separate local-audio allowlists used by the current runtime:
+  - Mira recordings: `res://assets/audio/dialogue/ar/<character>_<line>.ogg`.
+  - World NPC recordings: `res://audio/characters/<character_id>/<line_id>.ogg`.
+- For a world NPC, set `audio_path` to the matching approved path. Example: `"audio_path": "res://audio/characters/nader_harbor/nader_001.ogg"`.
+- Do not move world NPC recordings into Mira's directory or widen either runtime allowlist to make a mismatched path work.
+- If an approved local audio file is not present, retain the configured validated voice-download/cache fallback and keep Arabic dialogue text available.
 - Generated or recorded voice assets must be reviewed for pronunciation, emotional fit, clipping, and intelligibility before being marked complete.
 
 ## First character: Mira
