@@ -422,6 +422,7 @@ def _dynamic_file_path_is_approved(
 
     if path == "scripts/systems/npc_brain.gd" and arg == "path":
         helper = function_body(source, "_relationship_save_path")
+        legacy_helper = function_body(source, "_legacy_relationship_save_path")
         return (
             function in ("_load_relationship", "_save_relationship")
             and 'return "user://npc_relationships/%s.json" % safe_id' in helper
@@ -431,6 +432,10 @@ def _dynamic_file_path_is_approved(
             and 'character == "_"' in helper
             and 'character == "-"' in helper
             and 'safe_id.contains("..")' in helper
+            and "if persistence_id.is_empty():" in legacy_helper
+            and "character.is_valid_identifier()" in legacy_helper
+            and 'character == "-"' in legacy_helper
+            and 'return "user://npc_relationships/%s.json" % legacy_id' in legacy_helper
         )
 
     if path == "scripts/world/side_activity_director.gd" and arg == "progress_save_path":
