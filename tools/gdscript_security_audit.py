@@ -436,6 +436,11 @@ def _dynamic_file_path_is_approved(
             and "character.is_valid_identifier()" in legacy_helper
             and 'character == "-"' in legacy_helper
             and 'return "user://npc_relationships/%s.json" % legacy_id' in legacy_helper
+            and (function != "_load_relationship" or (
+                "legacy_path := _legacy_relationship_save_path()" in body
+                and "path = legacy_path" in body
+                and "FileAccess.file_exists(path)" in body[body.find("path = legacy_path"):]
+            ))
         )
 
     if path == "scripts/world/side_activity_director.gd" and arg == "progress_save_path":
