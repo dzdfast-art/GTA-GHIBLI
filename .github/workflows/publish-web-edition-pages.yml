@@ -21,13 +21,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-test-deploy:
-    name: Export, test and publish playable Web Edition
+  build:
+    name: Build and test playable Web Edition
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    environment:
-      name: gta-ghibli-web-edition
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out deployment branch
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
@@ -160,6 +157,26 @@ jobs:
         with:
           path: public-pages
 
+
+  deploy:
+    name: Deploy playable Web Edition to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: gta-ghibli-web-edition
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out deployment branch
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+          lfs: false
+
+      - name: Install pinned Chromium for public browser acceptance
+        run: |
+          npm ci --prefix tools/browser --no-audit --no-fund
+          tools/browser/node_modules/.bin/playwright install --with-deps chromium
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
         with:
