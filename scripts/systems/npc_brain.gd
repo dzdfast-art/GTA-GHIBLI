@@ -272,9 +272,11 @@ func _load_relationship() -> void:
 	var loading_legacy_save := false
 	if not FileAccess.file_exists(path):
 		var legacy_path := _legacy_relationship_save_path()
-		if legacy_path.is_empty() or legacy_path == path or not FileAccess.file_exists(legacy_path):
+		if legacy_path.is_empty() or legacy_path == path:
 			return
 		path = legacy_path
+		if not FileAccess.file_exists(path):
+			return
 		loading_legacy_save = true
 
 	var file := FileAccess.open(path, FileAccess.READ)
