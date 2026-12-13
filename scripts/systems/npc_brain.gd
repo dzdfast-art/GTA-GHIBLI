@@ -247,17 +247,43 @@ func _relationship_save_path() -> String:
 	return "user://npc_relationships/%s.json" % safe_id
 
 
+func _legacy_relationship_save_path() -> String:
+	# Previous releases filtered numeric characters from save filenames.
+	# Keep this compatibility path read-only; all new saves use the current path.
+	if persistence_id.is_empty():
+		return ""
+	var stable_id := persistence_id.to_lower().strip_edges().replace(" ", "_")
+	var legacy_id := ""
+	for character in stable_id:
+		if character.is_valid_identifier() or character == "-":
+			legacy_id += character
+	if legacy_id.is_empty():
+		return ""
+	return "user://npc_relationships/%s.json" % legacy_id
+
+
 func _load_relationship() -> void:
 	if not relationship_persistence_enabled:
 		return
 	var path := _relationship_save_path()
-	if path.is_empty() or not FileAccess.file_exists(path):
+	if path.is_empty():
 		return
-	var file := FileAccess.open(path, FileAccess.READ)
+
+	var selected_path := path
+	var loading_legacy_save := false
+	if not FileAccess.file_exists(path):
+		selected_path = _legacy_relationship_save_path()
+		if selected_path.is_empty() or selected_path == path or not FileAccess.file_exists(selected_path):
+			return
+		loading_legacy_save = true
+
+	var file := FileAccess.open(selected_path, FileAccess.READ)
 	if file == null:
 		return
 	var parsed = JSON.parse_string(file.get_as_text())
 	if parsed is Dictionary:
+		if loading_legacy_save and str(parsed.get("persistence_id", "")) != persistence_id:
+			return
 		trust = clampf(float(parsed.get("trust", trust)), -100.0, 100.0)
 		familiarity = clampf(float(parsed.get("familiarity", familiarity)), 0.0, 100.0)
 
