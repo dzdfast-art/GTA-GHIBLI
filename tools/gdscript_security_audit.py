@@ -687,9 +687,6 @@ def main() -> int:
     print(f"Security findings: {len(findings)}.")
     if findings:
         for finding in findings:
-
-    if findings:
-        for finding in findings:
             print(f"::error::{finding}")
         return 1
     print("PASS: no unapproved dynamic loads, unsafe file paths, or blocked APIs found.")
