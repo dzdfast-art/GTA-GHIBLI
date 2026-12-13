@@ -295,7 +295,7 @@ def guard_returns_before(body: str, call_offset: int, guard: str) -> bool:
     """Require an early-return guard block to finish before a sensitive call."""
     pattern = re.compile(
         rf"(?m)^(?P<indent>[ \t]*){re.escape(guard)}[ \t]*:[ \t]*\n"
-        r"(?P<block>(?:[ \t]+[^\n]*\n)*)"
+        rf"(?P<block>(?:(?P=indent)[ \t]+[^\n]*\n)*)"
     )
     for match in pattern.finditer(body):
         if match.end() > call_offset:
@@ -567,6 +567,11 @@ def audit_source(relative_path: str, source: str) -> list[str]:
                 f"{relative_path}:{line_number(clean, match.start())}: "
                 "Expression instance execute() is forbidden"
             )
+    for match in re.finditer(r"\bExpression\s*\.\s*new\s*\([^)]*\)\s*\.\s*execute\s*\(", code):
+        findings.append(
+            f"{relative_path}:{line_number(clean, match.start())}: "
+            "Expression instance execute() is forbidden"
+        )
 
     for match in DESTRUCTIVE_DIR_CALL.finditer(code):
         findings.append(f"{relative_path}:{line_number(clean, match.start())}: destructive DirAccess operation requires explicit security review")
