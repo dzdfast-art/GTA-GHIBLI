@@ -119,18 +119,13 @@ def first_argument(source: str, opening_paren: int) -> str:
     return source[start:].strip()
 
 
-def call_sites(source: str, name: str) -> Iterable[tuple[int, str]]:
+def call_sites(source: str, name: str, argument_source: str | None = None) -> Iterable[tuple[int, str]]:
+    original = source if argument_source is None else argument_source
     for match in CALL_PATTERNS[name].finditer(source):
-        yield match.start(), first_argument(source, match.end() - 1)
+        yield match.start(), first_argument(original, match.end() - 1)
 
-
-def config_file_call_sites(source: str) -> Iterable[tuple[int, str]]:
-    """Find load/save calls on declared or constructed ConfigFile variables.
-
-    Handle inferred declarations, explicitly typed declarations, and variables
-    initialized in a later statement. The scanner intentionally errs on the
-    side of reviewing a variable when its declaration says it is a ConfigFile.
-    """
+def config_file_call_sites(source: str, argument_source: str | None = None) -> Iterable[tuple[int, str]]:
+    """Find load/save calls on declared or constructed ConfigFile variables."""
     declared_variables = set(
         re.findall(r"(?m)^\s*(?:static\s+)?var\s+([A-Za-z_]\w*)\b", source)
     )
@@ -149,29 +144,28 @@ def config_file_call_sites(source: str) -> Iterable[tuple[int, str]]:
         if typed_declaration or configfile_assignment:
             variable_names.add(variable)
 
+    original = source if argument_source is None else argument_source
     for variable in sorted(variable_names):
         pattern = re.compile(
             rf"\b{re.escape(variable)}\s*\.\s*(?:load|save)\s*\("
         )
         for match in pattern.finditer(source):
-            yield match.start(), first_argument(source, match.end() - 1)
-
-
+            yield match.start(), first_argument(original, match.end() - 1)
 
 def dir_access_handle_names(source: str) -> set[str]:
-    """Return variables that hold DirAccess objects, including simple aliases.
-
-    GDScript exposes destructive instance methods on DirAccess handles
-    (for example, directory.remove() and directory.rename()). Track typed
-    handles, values returned by DirAccess.open(), and straightforward aliases
-    so these calls cannot evade the direct static-call checks.
-    """
+    """Return DirAccess handles, including typed function parameters and aliases."""
     handles = set(
         re.findall(
             r"(?m)^\s*(?:@onready\s+)?(?:static\s+)?var\s+([A-Za-z_]\w*)\s*:\s*DirAccess\b",
             source,
         )
     )
+    for function_match in re.finditer(r"(?m)^func\s+[A-Za-z_]\w*\s*\(([^)]*)\)", source):
+        for parameter in function_match.group(1).split(","):
+            typed_parameter = re.match(r"\s*([A-Za-z_]\w*)\s*:\s*DirAccess\b", parameter)
+            if typed_parameter:
+                handles.add(typed_parameter.group(1))
+
     open_assignment = re.compile(
         r"(?m)^\s*(?:@onready\s+)?(?:var\s+)?([A-Za-z_]\w*)"
         r"\s*(?::\s*DirAccess\b)?\s*(?::=|=)\s*"
@@ -179,7 +173,6 @@ def dir_access_handle_names(source: str) -> set[str]:
     )
     handles.update(match.group(1) for match in open_assignment.finditer(source))
 
-    # Resolve simple assignments such as: var alias := directory.
     alias_assignment = re.compile(
         r"(?m)^\s*(?:@onready\s+)?(?:var\s+)?([A-Za-z_]\w*)"
         r"\s*(?::\s*DirAccess\b)?\s*(?::=|=)\s*([A-Za-z_]\w*)\s*$"
@@ -195,9 +188,127 @@ def dir_access_handle_names(source: str) -> set[str]:
     return handles
 
 
+def expression_handle_names(source: str) -> set[str]:
+    """Find variables and parameters known to hold Expression instances."""
+    handles = set(re.findall(
+        r"(?m)^\s*(?:static\s+)?var\s+([A-Za-z_]\w*)\s*:\s*Expression\b",
+        source,
+    ))
+    for function_match in re.finditer(r"(?m)^func\s+[A-Za-z_]\w*\s*\(([^)]*)\)", source):
+        for parameter in function_match.group(1).split(","):
+            typed_parameter = re.match(r"\s*([A-Za-z_]\w*)\s*:\s*Expression\b", parameter)
+            if typed_parameter:
+                handles.add(typed_parameter.group(1))
+
+    created = re.compile(
+        r"(?m)^\s*(?:var\s+)?([A-Za-z_]\w*)\s*(?::\s*Expression\b)?\s*(?::=|=)\s*"
+        r"Expression\s*\.\s*new\s*\("
+    )
+    handles.update(match.group(1) for match in created.finditer(source))
+    alias_assignment = re.compile(
+        r"(?m)^\s*(?:var\s+)?([A-Za-z_]\w*)\s*(?::\s*Expression\b)?\s*(?::=|=)\s*([A-Za-z_]\w*)\s*$"
+    )
+    changed = True
+    while changed:
+        changed = False
+        for match in alias_assignment.finditer(source):
+            target, origin = match.groups()
+            if origin in handles and target not in handles:
+                handles.add(target)
+                changed = True
+    return handles
+
+
+def mask_string_literals(source: str) -> str:
+    """Replace string contents with spaces while preserving source offsets."""
+    masked = list(source)
+    index = 0
+    quote: str | None = None
+    triple = False
+    while index < len(source):
+        if quote is None:
+            if source.startswith('"""', index) or source.startswith("'''", index):
+                quote, triple = source[index], True
+                for position in range(index, index + 3):
+                    masked[position] = " "
+                index += 3
+                continue
+            if source[index] in ("'", '"'):
+                quote, triple = source[index], False
+                masked[index] = " "
+            index += 1
+            continue
+        if triple and source.startswith(quote * 3, index):
+            for position in range(index, index + 3):
+                masked[position] = " "
+            index += 3
+            quote, triple = None, False
+            continue
+        character = source[index]
+        if character == "\\":
+            masked[index] = " "
+            if index + 1 < len(source):
+                if source[index + 1] != "\n":
+                    masked[index + 1] = " "
+            index += 2
+            continue
+        if not triple and character == quote:
+            masked[index] = " "
+            quote = None
+            index += 1
+            continue
+        if character != "\n":
+            masked[index] = " "
+        index += 1
+    return "".join(masked)
+
+
+def function_context(code: str, source: str, offset: int) -> tuple[str, int, str]:
+    """Return the function containing an offset, using code-only boundaries."""
+    matches = list(re.finditer(r"(?m)^func\s+([A-Za-z_]\w*)\s*\(", code))
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(code)
+        if match.start() <= offset < end:
+            return match.group(1), match.start(), source[match.start():end]
+    return "", -1, ""
+
+
+def constant_string_values(code: str, source: str) -> dict[str, str]:
+    """Accept constant paths only when the complete initializer is one string token."""
+    constants: dict[str, str] = {}
+    for match in re.finditer(
+        r"(?m)^[ \t]*const[ \t]+([A-Za-z_]\w*)[ \t]*:?=[ \t]*",
+        source,
+    ):
+        if not re.match(r"^[ \t]*const\b", code[match.start():]):
+            continue
+        line_end = source.find("\n", match.end())
+        if line_end < 0:
+            line_end = len(source)
+        literal = string_literal(source[match.end():line_end])
+        if literal is not None:
+            constants[match.group(1)] = literal
+    return constants
+
+
+def guard_returns_before(body: str, call_offset: int, guard: str) -> bool:
+    """Require an early-return guard block to finish before a sensitive call."""
+    pattern = re.compile(
+        rf"(?m)^(?P<indent>[ \t]*){re.escape(guard)}[ \t]*:[ \t]*\n"
+        r"(?P<block>(?:[ \t]+[^\n]*\n)*)"
+    )
+    for match in pattern.finditer(body):
+        if match.end() > call_offset:
+            continue
+        if any(
+            line.strip() == "return" or line.strip().startswith("return ")
+            for line in match.group("block").splitlines()
+        ):
+            return True
+    return False
+
 def line_number(source: str, offset: int) -> int:
     return source.count("\n", 0, offset) + 1
-
 
 def function_body(source: str, name: str) -> str:
     match = re.search(rf"(?m)^func\s+{re.escape(name)}\s*\([^)]*\)[^:\n]*:", source)
@@ -209,12 +320,22 @@ def function_body(source: str, name: str) -> str:
 
 
 def string_literal(value: str) -> str | None:
+    """Return a value only when the whole expression is one quoted string token."""
     value = value.strip()
-    if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
-        if not value.startswith(value[0] * 3):
-            return value[1:-1]
+    if len(value) < 2 or value[0] not in ("'", '"'):
+        return None
+    quote = value[0]
+    if value.startswith(quote * 3):
+        return None
+    index = 1
+    while index < len(value):
+        if value[index] == "\\":
+            index += 2
+            continue
+        if value[index] == quote:
+            return value[1:index] if index == len(value) - 1 else None
+        index += 1
     return None
-
 
 def safe_project_path(value: str, schemes: tuple[str, ...]) -> bool:
     return (
@@ -254,41 +375,50 @@ def _ambience_manifest_is_static(source: str) -> bool:
     )
 
 
-def _dynamic_load_is_approved(path: str, source: str, arg: str) -> bool:
-    if path == "scripts/audio/nature_ambience.gd" and arg == "path":
-        body = function_body(source, "_play_field_recording_segment")
-        load_at = body.find("load(path)")
-        guarded = body[:load_at] if load_at >= 0 else ""
+def _dynamic_load_is_approved(
+    path: str, source: str, code: str, arg: str, call_offset: int
+) -> bool:
+    function, start, body = function_context(code, source, call_offset)
+    if not body:
+        return False
+    local_offset = call_offset - start
+
+    if path == "scripts/audio/nature_ambience.gd" and arg == "path" and function == "_play_field_recording_segment":
+        call = re.match(r"load\s*\(\s*path\s*\)", body[local_offset:])
+        guarded = body[:local_offset]
         return (
-            _ambience_manifest_is_static(source)
-            and "get_field_recording_paths(_field_recording_theme)" in body
+            call is not None
+            and _ambience_manifest_is_static(source)
+            and "get_field_recording_paths(_field_recording_theme)" in guarded
             and "ResourceLoader.exists(path)" in guarded
         )
-    if path == "scripts/characters/mira_npc.gd" and arg == "path":
-        body = function_body(source, "_play_greeting_voice")
-        load_at = body.find("load(path)")
-        guarded = body[:load_at] if load_at >= 0 else ""
+    if path == "scripts/characters/mira_npc.gd" and arg == "path" and function == "_play_greeting_voice":
+        call = re.match(r"load\s*\(\s*path\s*\)", body[local_offset:])
+        guarded = body[:local_offset]
         return (
-            _approved_local_path_helper(source, "_is_approved_local_voice_path", "res://assets/audio/dialogue/ar/")
+            call is not None
+            and _approved_local_path_helper(source, "_is_approved_local_voice_path", "res://assets/audio/dialogue/ar/")
             and "_is_approved_local_voice_path(path)" in guarded
             and "ResourceLoader.exists(path)" in guarded
         )
-    if path == "scripts/characters/world_npc_actor.gd" and arg == "local_path":
-        body = function_body(source, "_play_line_audio")
-        load_at = body.find("load(local_path)")
-        guarded = body[:load_at] if load_at >= 0 else ""
+    if path == "scripts/characters/world_npc_actor.gd" and arg == "local_path" and function == "_play_line_audio":
+        call = re.match(r"load\s*\(\s*local_path\s*\)", body[local_offset:])
+        guarded = body[:local_offset]
         return (
-            _approved_local_path_helper(source, "_is_approved_local_voice_path", "res://audio/characters/")
+            call is not None
+            and _approved_local_path_helper(source, "_is_approved_local_voice_path", "res://audio/characters/")
             and "_is_approved_local_voice_path(local_path)" in guarded
             and "ResourceLoader.exists(local_path)" in guarded
         )
     return False
 
-
-def _dynamic_file_path_is_approved(path: str, source: str, function: str, arg: str) -> bool:
-    body = function_body(source, function)
-    if not body:
+def _dynamic_file_path_is_approved(
+    path: str, source: str, code: str, function: str, arg: str, call_offset: int
+) -> bool:
+    actual_function, start, body = function_context(code, source, call_offset)
+    if not body or actual_function != function:
         return False
+    local_offset = call_offset - start
 
     if path == "scripts/systems/npc_brain.gd" and arg == "path":
         helper = function_body(source, "_relationship_save_path")
@@ -305,11 +435,10 @@ def _dynamic_file_path_is_approved(path: str, source: str, function: str, arg: s
 
     if path == "scripts/world/side_activity_director.gd" and arg == "progress_save_path":
         helper = function_body(source, "_is_safe_progress_save_path")
-        guard = "if not _is_safe_progress_save_path(progress_save_path):"
+        guard = "if not _is_safe_progress_save_path(progress_save_path)"
         return (
             function in ("_load_progress", "_save_progress")
-            and guard in body
-            and "return" in body[body.find(guard):body.find(guard) + 180]
+            and guard_returns_before(body, local_offset, guard)
             and 'path.begins_with("user://")' in helper
             and 'path.ends_with(".json")' in helper
             and 'not filename.contains("/")' in helper
@@ -327,20 +456,18 @@ def _dynamic_file_path_is_approved(path: str, source: str, function: str, arg: s
         if not helper_ok:
             return False
         if arg == "path":
-            return function == "_play_cached" and "_is_safe_voice_cache_path(path)" in body
+            return function == "_play_cached" and "_is_safe_voice_cache_path(path)" in body[:local_offset]
         if arg == "_pending_cache_path":
-            return function == "_on_voice_downloaded" and "_is_safe_voice_cache_path(_pending_cache_path)" in body
+            return function == "_on_voice_downloaded" and "_is_safe_voice_cache_path(_pending_cache_path)" in body[:local_offset]
         if arg == "cache_path":
             builder = function_body(source, "_cache_path")
             return (
                 function == "_play_line_audio"
                 and "_is_safe_voice_cache_path(cache_path)" in builder
                 and "return cache_path" in builder
-                and "cache_path := _cache_path(" in body
+                and "cache_path := _cache_path(" in body[:local_offset]
             )
     return False
-
-
 
 def _directory_creation_is_approved(relative_path: str, source: str, arg: str) -> bool:
     """Allow only the two reviewed, source-derived persistence directories."""
@@ -388,18 +515,64 @@ def _directory_creation_is_approved(relative_path: str, source: str, arg: str) -
     return False
 
 
+def _voice_download_controls_are_executable(relative_path: str, code: str) -> bool:
+    """Verify active request and response controls, not strings that merely name them."""
+    if relative_path == "scripts/characters/mira_npc.gd":
+        setup_name = "_build_dialogue_ui"
+        play_name = "_play_greeting_voice"
+    elif relative_path == "scripts/characters/world_npc_actor.gd":
+        setup_name = "_build_ui"
+        play_name = "_play_line_audio"
+    else:
+        return False
+
+    setup = function_body(code, setup_name)
+    play = function_body(code, play_name)
+    completion = function_body(code, "_on_voice_downloaded")
+    max_bytes_declared = re.search(r"(?m)^const\s+MAX_VOICE_BYTES\s*:?=\s*2097152\b", code)
+    request_configured = (
+        max_bytes_declared is not None
+        and re.search(r"_voice_request\s*=\s*HTTPRequest\s*\.\s*new\s*\(", setup) is not None
+        and re.search(r"_voice_request\s*\.\s*body_size_limit\s*=\s*MAX_VOICE_BYTES\b", setup) is not None
+        and re.search(r"_voice_request\s*\.\s*max_redirects\s*=\s*0\b", setup) is not None
+    )
+    url_guard = "if not _is_approved_voice_url(url)"
+    request_match = re.search(r"_voice_request\s*\.\s*request\s*\(\s*url\s*\)", play)
+    validator_match = re.search(r"_is_valid_mp3_response\s*\(\s*headers\s*,\s*body\s*\)", completion)
+    write_match = re.search(r"FileAccess\s*\.\s*open\s*\(", completion)
+    if validator_match is None or write_match is None or validator_match.end() >= write_match.start():
+        return False
+    return_block = re.search(r"(?m)^[ \t]+return\b", completion[validator_match.end():write_match.start()])
+    return (
+        request_configured
+        and request_match is not None
+        and guard_returns_before(play, request_match.start(), url_guard)
+        and return_block is not None
+    )
+
+
 def audit_source(relative_path: str, source: str) -> list[str]:
     clean = strip_comments(source)
+    code = mask_string_literals(clean)
     findings: list[str] = []
 
     for pattern in DANGEROUS_CALLS:
-        for match in pattern.finditer(clean):
+        for match in pattern.finditer(code):
             findings.append(f"{relative_path}:{line_number(clean, match.start())}: forbidden process/eval API")
-    for match in DESTRUCTIVE_DIR_CALL.finditer(clean):
+
+    expression_handles = expression_handle_names(code)
+    for match in re.finditer(r"\b([A-Za-z_]\w*)\s*\.\s*execute\s*\(", code):
+        if match.group(1) in expression_handles:
+            findings.append(
+                f"{relative_path}:{line_number(clean, match.start())}: "
+                "Expression instance execute() is forbidden"
+            )
+
+    for match in DESTRUCTIVE_DIR_CALL.finditer(code):
         findings.append(f"{relative_path}:{line_number(clean, match.start())}: destructive DirAccess operation requires explicit security review")
 
-    dir_access_handles = dir_access_handle_names(clean)
-    for match in DIR_ACCESS_INSTANCE_MUTATION.finditer(clean):
+    dir_access_handles = dir_access_handle_names(code)
+    for match in DIR_ACCESS_INSTANCE_MUTATION.finditer(code):
         if match.group(1) in dir_access_handles:
             findings.append(
                 f"{relative_path}:{line_number(clean, match.start())}: "
@@ -407,21 +580,17 @@ def audit_source(relative_path: str, source: str) -> list[str]:
             )
 
     for api in ("load", "ResourceLoader.load", "ResourceLoader.load_threaded_request"):
-        for offset, arg in call_sites(clean, api):
+        for offset, arg in call_sites(code, api, clean):
             literal = string_literal(arg)
             if literal is not None:
                 if not safe_project_path(literal, ("res://", "uid://")):
                     findings.append(f"{relative_path}:{line_number(clean, offset)}: unsafe static resource path in {api}: {literal!r}")
-            elif api == "load" and _dynamic_load_is_approved(relative_path, clean, arg):
+            elif api == "load" and _dynamic_load_is_approved(relative_path, clean, code, arg, offset):
                 continue
             else:
                 findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic resource-loading argument in {api}: {arg!r}")
 
-    constants = {
-        m.group(1): m.group(3)
-        for m in re.finditer(r"(?m)^\s*const\s+([A-Za-z_]\w*)\s*:?=\s*(['\"])(.*?)\2", clean)
-    }
-
+    constants = constant_string_values(code, clean)
     file_apis = (
         "FileAccess.open",
         "FileAccess.open_compressed",
@@ -434,7 +603,7 @@ def audit_source(relative_path: str, source: str) -> list[str]:
         "DirAccess.get_directories_at",
     )
     for api in file_apis:
-        for offset, arg in call_sites(clean, api):
+        for offset, arg in call_sites(code, api, clean):
             literal = string_literal(arg)
             if literal is not None:
                 if not safe_project_path(literal, ("res://", "user://")):
@@ -446,18 +615,12 @@ def audit_source(relative_path: str, source: str) -> list[str]:
                     if not safe_project_path(const_value, ("res://", "user://")):
                         findings.append(f"{relative_path}:{line_number(clean, offset)}: unsafe constant path {arg} in {api}")
                     continue
-                function = ""
-                for match in re.finditer(r"(?m)^func\s+(\w+)\s*\(", clean):
-                    body = function_body(clean, match.group(1))
-                    start = clean.find(body) if body else -1
-                    if start >= 0 and start <= offset < start + len(body):
-                        function = match.group(1)
-                        break
-                if _dynamic_file_path_is_approved(relative_path, clean, function, arg):
+                function, _, _ = function_context(code, clean, offset)
+                if _dynamic_file_path_is_approved(relative_path, clean, code, function, arg, offset):
                     continue
             findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic path in {api}: {arg!r}")
 
-    for offset, arg in config_file_call_sites(clean):
+    for offset, arg in config_file_call_sites(code, clean):
         literal = string_literal(arg)
         if literal is not None:
             if not safe_project_path(literal, ("res://", "user://")):
@@ -469,19 +632,16 @@ def audit_source(relative_path: str, source: str) -> list[str]:
         ):
             findings.append(f"{relative_path}:{line_number(clean, offset)}: unapproved dynamic ConfigFile path: {arg!r}")
 
-    for offset, arg in call_sites(clean, "DirAccess.make_dir_recursive_absolute"):
+    for offset, arg in call_sites(code, "DirAccess.make_dir_recursive_absolute", clean):
         if _directory_creation_is_approved(relative_path, clean, arg):
             continue
         findings.append(f"{relative_path}:{line_number(clean, offset)}: directory creation destination is not allowlisted: {arg!r}")
 
     if relative_path in ("scripts/characters/mira_npc.gd", "scripts/characters/world_npc_actor.gd"):
-        for required in ("max_redirects = 0", "body_size_limit = MAX_VOICE_BYTES",
-                         "_is_approved_voice_url(url)", "_is_valid_mp3_response(headers, body)"):
-            if required not in clean:
-                findings.append(f"{relative_path}: missing remote voice-download control: {required}")
+        if not _voice_download_controls_are_executable(relative_path, code):
+            findings.append(f"{relative_path}: missing executable remote voice-download safeguards")
 
     return findings
-
 
 def production_gdscript_files() -> list[Path]:
     files: set[Path] = set()
@@ -503,7 +663,6 @@ def main() -> int:
         except (OSError, UnicodeError) as exc:
             findings.append(f"{relative}: unable to read source: {exc}")
     print(f"GDScript security audit: {len(files)} production files scanned.")
-    print(f"Security findings: {len(findings)}.")
     validator_path = ROOT / "scripts" / "systems" / "approved_voice_url.gd"
     try:
         validator = strip_comments(validator_path.read_text(encoding="utf-8"))
@@ -519,6 +678,10 @@ def main() -> int:
                 findings.append(f"scripts/systems/approved_voice_url.gd: missing URL validation control: {required}")
     except (OSError, UnicodeError) as exc:
         findings.append(f"scripts/systems/approved_voice_url.gd: unable to read validator: {exc}")
+
+    print(f"Security findings: {len(findings)}.")
+    if findings:
+        for finding in findings:
 
     if findings:
         for finding in findings:
