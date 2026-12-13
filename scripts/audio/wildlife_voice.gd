@@ -16,9 +16,38 @@ func _process(delta:float)->void:
 	_timer-=delta
 	if _timer>0:return
 	_timer=_rng.randf_range(minimum_interval,maximum_interval)
-	var path:="res://audio/wildlife/%s_call.ogg" % species_id
-	stream=load(path) if ResourceLoader.exists(path) else _make_call()
+	var recording := _load_species_recording()
+	stream = recording if recording != null else _make_call()
 	play()
+
+func _load_species_recording() -> AudioStream:
+	match species_id:
+		"deer":
+			if ResourceLoader.exists("res://audio/wildlife/deer_call.ogg"):
+				return load("res://audio/wildlife/deer_call.ogg") as AudioStream
+		"rabbit":
+			if ResourceLoader.exists("res://audio/wildlife/rabbit_call.ogg"):
+				return load("res://audio/wildlife/rabbit_call.ogg") as AudioStream
+		"gull":
+			if ResourceLoader.exists("res://audio/wildlife/gull_call.ogg"):
+				return load("res://audio/wildlife/gull_call.ogg") as AudioStream
+		"dog":
+			if ResourceLoader.exists("res://audio/wildlife/dog_call.ogg"):
+				return load("res://audio/wildlife/dog_call.ogg") as AudioStream
+		"cat":
+			if ResourceLoader.exists("res://audio/wildlife/cat_call.ogg"):
+				return load("res://audio/wildlife/cat_call.ogg") as AudioStream
+		"chicken":
+			if ResourceLoader.exists("res://audio/wildlife/chicken_call.ogg"):
+				return load("res://audio/wildlife/chicken_call.ogg") as AudioStream
+		"cow":
+			if ResourceLoader.exists("res://audio/wildlife/cow_call.ogg"):
+				return load("res://audio/wildlife/cow_call.ogg") as AudioStream
+		"horse":
+			if ResourceLoader.exists("res://audio/wildlife/horse_call.ogg"):
+				return load("res://audio/wildlife/horse_call.ogg") as AudioStream
+	return null
+
 func _make_call()->AudioStreamWAV:
 	var rate:=22050
 	var duration:=0.42

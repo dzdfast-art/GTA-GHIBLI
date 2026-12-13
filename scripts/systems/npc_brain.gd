@@ -236,26 +236,56 @@ func _relationship_save_path() -> String:
 	if stable_id.is_empty() and actor != null:
 		stable_id = actor.name
 	stable_id = stable_id.to_lower().strip_edges().replace(" ", "_")
+	if stable_id.length() > 64 or stable_id.contains("/") or stable_id.contains("\\") or stable_id.contains("..") or stable_id.contains(":"):
+		return ""
 	var safe_id := ""
 	for character in stable_id:
-		if character.is_valid_identifier() or character == "-":
+		if character.is_valid_identifier() or character.is_valid_int() or character == "_" or character == "-":
 			safe_id += character
-	if safe_id.is_empty():
+	if safe_id.is_empty() or safe_id.length() > 64 or safe_id.contains(".."):
 		return ""
 	return "user://npc_relationships/%s.json" % safe_id
+
+
+func _legacy_relationship_save_path() -> String:
+	# Previous releases filtered numeric characters from save filenames.
+	# Keep this compatibility path read-only; all new saves use the current path.
+	if persistence_id.is_empty():
+		return ""
+	var stable_id := persistence_id.to_lower().strip_edges().replace(" ", "_")
+	var legacy_id := ""
+	for character in stable_id:
+		if character.is_valid_identifier() or character == "-":
+			legacy_id += character
+	if legacy_id.is_empty():
+		return ""
+	return "user://npc_relationships/%s.json" % legacy_id
 
 
 func _load_relationship() -> void:
 	if not relationship_persistence_enabled:
 		return
 	var path := _relationship_save_path()
-	if path.is_empty() or not FileAccess.file_exists(path):
+	if path.is_empty():
 		return
+
+	var loading_legacy_save := false
+	if not FileAccess.file_exists(path):
+		var legacy_path := _legacy_relationship_save_path()
+		if legacy_path.is_empty() or legacy_path == path:
+			return
+		path = legacy_path
+		if not FileAccess.file_exists(path):
+			return
+		loading_legacy_save = true
+
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return
 	var parsed = JSON.parse_string(file.get_as_text())
 	if parsed is Dictionary:
+		if loading_legacy_save and str(parsed.get("persistence_id", "")) != persistence_id:
+			return
 		trust = clampf(float(parsed.get("trust", trust)), -100.0, 100.0)
 		familiarity = clampf(float(parsed.get("familiarity", familiarity)), 0.0, 100.0)
 

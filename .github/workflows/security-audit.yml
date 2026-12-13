@@ -40,4 +40,4 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gitleaks detect --source . --redact --exit-code=2
+          gitleaks detect --source . --log-opts="--all" --redact --exit-code=2

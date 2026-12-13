@@ -117,7 +117,20 @@ func _physics_process(_delta: float) -> void:
 	_refresh_hud()
 
 
+func _is_safe_progress_save_path(path: String) -> bool:
+	if not path.begins_with("user://") or not path.ends_with(".json") or path.length() > 128:
+		return false
+	var filename := path.trim_prefix("user://")
+	return not filename.is_empty() \
+		and not filename.contains("/") \
+		and not filename.contains("\\") \
+		and not filename.contains("..") \
+		and not filename.contains(":")
+
 func _load_progress() -> void:
+	if not _is_safe_progress_save_path(progress_save_path):
+		push_warning("Rejected an unsafe side-activity save path.")
+		return
 	if not FileAccess.file_exists(progress_save_path):
 		return
 	var file := FileAccess.open(progress_save_path, FileAccess.READ)
@@ -135,6 +148,9 @@ func _load_progress() -> void:
 
 
 func _save_progress() -> void:
+	if not _is_safe_progress_save_path(progress_save_path):
+		push_warning("Rejected an unsafe side-activity save path.")
+		return
 	var file := FileAccess.open(progress_save_path, FileAccess.WRITE)
 	if file == null:
 		push_warning("Could not save side activity progress.")

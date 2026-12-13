@@ -2,6 +2,8 @@ extends Node3D
 signal dialogue_spoken
 const DIALOGUE_DATA_PATH := "res://data/dialogue/mira_intro_ar.json"
 const MAX_VOICE_BYTES := 2097152
+const LOCAL_VOICE_PATH_PREFIX := "res://assets/audio/dialogue/ar/"
+const VOICE_CACHE_PATH := "user://voice_cache/mira_greeting_001.mp3"
 const VOICE_URL_VALIDATOR = preload("res://scripts/systems/approved_voice_url.gd")
 var _player_nearby := false
 var _dialogue_panel: PanelContainer
@@ -198,13 +200,12 @@ func _play_greeting_voice()->void:
 	_apply_greeting_voice_mix()
 	if _voice_player==null or _greeting.is_empty():return
 	var path:=str(_greeting.get("audio_path",""))
-	if not path.is_empty() and ResourceLoader.exists(path):
+	if _is_approved_local_voice_path(path) and ResourceLoader.exists(path):
 		_voice_player.stream=load(path)
 		_voice_player.play()
 		return
-	var cache:="user://voice_cache/mira_greeting_001.mp3"
-	if FileAccess.file_exists(cache):
-		_play_cached(cache)
+	if FileAccess.file_exists(VOICE_CACHE_PATH):
+		_play_cached()
 		return
 	var url := str(_greeting.get("audio_url", ""))
 	if url.is_empty():
@@ -226,6 +227,14 @@ func _apply_greeting_voice_mix()->void:
 		"surprise": _voice_player.pitch_scale=1.045; _voice_player.volume_db=0.0
 		"tenderness": _voice_player.pitch_scale=0.97; _voice_player.volume_db=-1.0
 		_: _voice_player.pitch_scale=1.025; _voice_player.volume_db=-0.5
+
+func _is_approved_local_voice_path(path: String) -> bool:
+	return path.begins_with(LOCAL_VOICE_PATH_PREFIX) \
+		and path.ends_with(".ogg") \
+		and not path.contains("..") \
+		and not path.contains("\\") \
+		and not path.contains("\n") \
+		and not path.contains("\r")
 
 func _is_approved_voice_url(url: String) -> bool:
 	return VOICE_URL_VALIDATOR.is_approved(url)
@@ -251,15 +260,15 @@ func _on_voice_downloaded(result:int,response_code:int,headers:PackedStringArray
 		push_warning("Mira Arabic voice download failed validation.")
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://voice_cache"))
-	var cache:="user://voice_cache/mira_greeting_001.mp3"
-	var file:=FileAccess.open(cache,FileAccess.WRITE)
-	if file==null:return
+	var file := FileAccess.open(VOICE_CACHE_PATH, FileAccess.WRITE)
+	if file == null:
+		return
 	file.store_buffer(body)
 	file.close()
-	_play_cached(cache)
+	_play_cached()
 
-func _play_cached(path:String)->void:
-	var file:=FileAccess.open(path,FileAccess.READ)
+func _play_cached() -> void:
+	var file := FileAccess.open(VOICE_CACHE_PATH, FileAccess.READ)
 	if file==null:return
 	var mp3:=AudioStreamMP3.new()
 	mp3.data=file.get_buffer(file.get_length())

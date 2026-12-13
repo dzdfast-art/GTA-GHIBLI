@@ -1,8 +1,11 @@
 name: CodeQL source analysis
 
 on:
+  # Scan every branch on new commits, not only main. This provides forward
+  # coverage for active feature/security branches; historic stale refs remain
+  # explicitly classified by the separate alert-inventory workflow.
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
     branches: [main]
   schedule:
@@ -26,7 +29,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, python]
+        # CodeQL does not support GDScript. Godot scripts are covered by
+        # gdscript-security.yml, which runs a dedicated parser and security audit.
+        language: [javascript-typescript, python, actions]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

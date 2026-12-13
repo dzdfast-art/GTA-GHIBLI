@@ -1,0 +1,5 @@
+# GDScript parser used by the dedicated security workflow.
+gdtoolkit==4.5.0
+
+# Vulnerability scanner used by dependency-security-audit.yml.
+pip-audit==2.9.0
