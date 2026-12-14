@@ -1,6 +1,13 @@
 name: Live private Blob acceptance
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - "src/api/game-asset.js"
+      - "src/test/game-asset-live.test.cjs"
+      - ".github/workflows/blob-live-acceptance.yml"
   workflow_dispatch:
     inputs:
       preview_url:
@@ -37,6 +44,6 @@ jobs:
 
       - name: Test the deployed rewrite, real Blob GET range, and signed HEAD
         env:
-          GAME_ASSET_LIVE_BASE_URL: ${{ inputs.preview_url }}
+          GAME_ASSET_LIVE_BASE_URL: ${{ github.event.inputs.preview_url || 'https://gta-ghibli-world-73hc2valg-gta-974d.vercel.app' }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: node src/test/game-asset-live.test.cjs
