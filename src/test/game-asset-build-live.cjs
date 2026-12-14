@@ -35,7 +35,7 @@ function safeHeader(response, name) {
 
 function retryDelayMs(response, fallbackMs) {
   const raw = response.headers.get('retry-after');
-  if (raw && /^[0-9]+(?:\\.[0-9]+)?$/.test(raw)) {
+  if (raw && /^[0-9]+(?:\.[0-9]+)?$/.test(raw)) {
     return Math.min(30000, Math.max(1000, Math.ceil(Number(raw) * 1000)));
   }
   if (raw) {
