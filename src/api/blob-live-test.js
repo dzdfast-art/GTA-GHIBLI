@@ -119,6 +119,7 @@ function createHandler({
         fetchImpl,
         timeoutMs: 5000,
         maxAttempts: 4,
+        maxTotalDelayMs: 20000,
       };
       if (sleepImpl) retryDependencies.sleepImpl = sleepImpl;
 
