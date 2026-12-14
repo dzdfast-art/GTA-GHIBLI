@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b0d12">
+  <title>اختبار اتصال Grafana — GTA-GHIBLI</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: #0b0d12;
+      color: #eef0f4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at 50% 35%, rgba(197,155,64,.13), transparent 48%), #0b0d12;
+    }
+    main {
+      width: min(100%, 620px);
+      padding: clamp(24px, 5vw, 42px);
+      border: 1px solid rgba(197,155,64,.35);
+      border-radius: 20px;
+      background: #11141c;
+      box-shadow: 0 20px 70px rgba(0,0,0,.4);
+    }
+    h1 { margin: 0 0 14px; color: #e3bd62; font-size: clamp(24px, 5vw, 34px); }
+    p { line-height: 1.9; color: #bec5d0; }
+    button {
+      width: 100%;
+      min-height: 52px;
+      margin-top: 14px;
+      border: 0;
+      border-radius: 12px;
+      background: #d5ad52;
+      color: #11141c;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .65; cursor: wait; }
+    #result {
+      min-height: 64px;
+      margin-top: 20px;
+      padding: 14px;
+      border: 1px solid #394150;
+      border-radius: 12px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.8;
+    }
+    #result.success { border-color: #239b61; color: #8ce1b2; }
+    #result.failure { border-color: #c65d5d; color: #ffaaaa; }
+    code { direction: ltr; unicode-bidi: embed; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>اختبار اتصال GTA-GHIBLI مع Grafana</h1>
+    <p>هذا الاختبار يرسل سجل OTLP تجريبيًا واحدًا من خادم Vercel Preview إلى Grafana Cloud. لا يعرض المفتاح السري ولا يحمّل ملفات اللعبة الكبيرة.</p>
+    <p>لن يبدأ الإرسال إلا عند الضغط على الزر.</p>
+    <button id="test" type="button">إرسال سجل اختبار حقيقي إلى Grafana</button>
+    <div id="result" role="status" aria-live="polite">جاهز للاختبار. اضغط الزر مرة واحدة.</div>
+  </main>
+  <script>
+    (() => {
+      const button = document.getElementById('test');
+      const result = document.getElementById('result');
+
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        result.className = '';
+        result.textContent = 'جارٍ إرسال سجل الاختبار من Vercel إلى Grafana…';
+        try {
+          const response = await fetch('/api/grafana-otlp-test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
+            credentials: 'same-origin'
+          });
+          const data = await response.json();
+          if (response.ok && data.ok === true) {
+            result.className = 'success';
+            result.textContent =
+              'نجح اتصال الاستقبال: HTTP ' + data.receiverStatus +
+              '\nمعرّف الحدث: ' + data.marker +
+              '\nابحث عن هذا المعرّف في Grafana Explore لإثبات ظهور السجل.';
+          } else {
+            result.className = 'failure';
+            result.textContent =
+              'لم يثبت قبول السجل. HTTP ' + response.status +
+              '\nالسبب: ' + (data.reason || 'unknown') +
+              (data.marker ? '\nمعرّف المحاولة: ' + data.marker : '');
+          }
+        } catch {
+          result.className = 'failure';
+          result.textContent = 'تعذّر الاتصال بنقطة الاختبار. تحقق من حماية Preview واتصال الشبكة.';
+        } finally {
+          button.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
