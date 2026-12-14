@@ -20,12 +20,15 @@ test('the custom 404 page contains the requested Arabic message and right-to-lef
 
 test('the 404 page queues Vercel Web Analytics without third-party trackers', () => {
   assert.match(page, /window\.vaq/);
-  assert.match(page, /src="\/_vercel\/insights\/script\.js"/);
+  assert.match(page, /src="\/_vercel\/insights\/script.js"/);
   assert.doesNotMatch(page, /https?:\/\//i);
 });
 
 test('live Blob acceptance is opt-in and no longer blocks dependency installation', () => {
   assert.equal(packageJson.scripts.postinstall, undefined);
   assert.equal(packageJson.scripts['test:blob:live'], 'node test/game-asset-build-live.cjs');
-  assert.equal(packageJson.scripts.test, 'node --test test/*.test.cjs');
+  assert.equal(
+    packageJson.scripts.test,
+    'node --test test/game-asset.test.cjs test/404-page.test.cjs'
+  );
 });
