@@ -38,8 +38,13 @@ async function fetchWith429Backoff(url, options = {}, dependencies = {}) {
     throw new TypeError('A sleep implementation is required.');
   }
 
+  const maxAttempts = Number.isInteger(dependencies.maxAttempts) &&
+    dependencies.maxAttempts >= 1 && dependencies.maxAttempts <= RETRY_DELAYS_MS.length + 1
+    ? dependencies.maxAttempts
+    : RETRY_DELAYS_MS.length + 1;
+
   let lastResponse;
-  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const response = await fetchImpl(url, {
       ...options,
       redirect: 'manual',
@@ -54,13 +59,14 @@ async function fetchWith429Backoff(url, options = {}, dependencies = {}) {
     lastResponse = response;
     try { await response.body?.cancel(); } catch {}
 
-    if (attempt < RETRY_DELAYS_MS.length) {
-      const delayMs = retryAfterMs(response, RETRY_DELAYS_MS[attempt]);
+    if (attempt + 1 < maxAttempts) {
+      const fallback = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+      const delayMs = retryAfterMs(response, fallback);
       await sleepImpl(delayMs);
     }
   }
 
-  return { response: lastResponse, attempts: RETRY_DELAYS_MS.length + 1 };
+  return { response: lastResponse, attempts: maxAttempts };
 }
 
 module.exports = {
