@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up the same Node major configured in Vercel
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce5
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "26.x"
           package-manager-cache: false
