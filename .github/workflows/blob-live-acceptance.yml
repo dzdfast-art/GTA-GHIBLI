@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: live-private-blob-\${{ github.ref }}
+  group: live-private-blob-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -32,8 +32,11 @@ jobs:
           node-version: "26.x"
           package-manager-cache: false
 
+      - name: Validate live probe syntax
+        run: node --check src/test/game-asset-live.test.cjs
+
       - name: Test the deployed rewrite, real Blob GET range, and signed HEAD
         env:
-          GAME_ASSET_LIVE_BASE_URL: \${{ inputs.preview_url }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: \${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          GAME_ASSET_LIVE_BASE_URL: ${{ inputs.preview_url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: node src/test/game-asset-live.test.cjs
