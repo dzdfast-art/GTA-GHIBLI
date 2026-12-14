@@ -20,6 +20,7 @@ test('the custom 404 page contains the requested Arabic message and right-to-lef
 
 test('the 404 page queues Vercel Web Analytics without third-party trackers', () => {
   assert.match(page, /window\.vaq/);
+  assert.match(page, /window\.va\('event',\s*\{\s*name:\s*'404'\s*\}\)/);
   assert.match(page, /src="\/_vercel\/insights\/script.js"/);
   assert.doesNotMatch(page, /https?:\/\//i);
 });
