@@ -1,0 +1,49 @@
+name: Grafana OTLP Preview logs checks
+
+on:
+  push:
+    branches:
+      - feat/grafana-otlp-preview-logs-20261214
+    paths:
+      - "src/api/game-asset.js"
+      - "src/api/_lib/**"
+      - "src/package.json"
+      - "src/test/**"
+      - ".github/workflows/grafana-otlp-logs-check.yml"
+  pull_request:
+    paths:
+      - "src/api/game-asset.js"
+      - "src/api/_lib/**"
+      - "src/package.json"
+      - "src/test/**"
+      - ".github/workflows/grafana-otlp-logs-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grafana-otlp-preview-logs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Validate OTLP exporter and existing game asset route
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "26.x"
+
+      - name: Install exact dependencies without lifecycle hooks
+        run: npm ci --prefix src --ignore-scripts --no-audit --no-fund
+
+      - name: Run all source unit tests
+        run: npm test --prefix src
