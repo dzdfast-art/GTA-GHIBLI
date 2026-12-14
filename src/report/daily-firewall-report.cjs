@@ -203,7 +203,7 @@ function writeStepSummary(report, startTimestamp, endTimestamp) {
   const start = new Date(startTimestamp).toISOString();
   const end = new Date(endTimestamp).toISOString();
   appendFileSync(file,
-    '## GTA-GHIBLI — Daily Vercel Firewall Report\\n\\n' +
+    '## GTA-GHIBLI — Daily Vercel Firewall Report\n\\n' +
     '- Report date (UTC): **' + report.date + '**\\n' +
     '- Window: ' + start + ' to ' + end + '\\n' +
     '- Denied requests: **' + report.totalDenied + '**\\n' +
