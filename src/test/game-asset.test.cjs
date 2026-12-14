@@ -34,7 +34,7 @@ function makeHarness(overrides = {}) {
       presignedUrl: EXPECTED_HOST + '/' + path + '?vercel-blob-delegation=delegation&vercel-blob-signature=signature',
     };
   });
-  const handler = createHandler({ issueSignedToken, presignUrl, now: () => NOW });
+  const handler = createHandler({ issueSignedToken, presignUrl, now: () => NOW, onError: overrides.onError });
   return { handler, calls };
 }
 
