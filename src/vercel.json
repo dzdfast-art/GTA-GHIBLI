@@ -1,0 +1,41 @@
+{
+  "functions": {
+    "api/game-asset.js": {
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/index.pck",
+      "destination": "/api/game-asset?asset=index.pck"
+    },
+    {
+      "source": "/index.wasm",
+      "destination": "/api/game-asset?asset=index.wasm"
+    },
+    {
+      "source": "/index.js",
+      "destination": "/api/game-asset?asset=index.js"
+    },
+    {
+      "source": "/index.png",
+      "destination": "/api/game-asset?asset=index.png"
+    },
+    {
+      "source": "/index.icon.png",
+      "destination": "/api/game-asset?asset=index.icon.png"
+    },
+    {
+      "source": "/index.apple-touch-icon.png",
+      "destination": "/api/game-asset?asset=index.apple-touch-icon.png"
+    },
+    {
+      "source": "/index.audio.worklet.js",
+      "destination": "/api/game-asset?asset=index.audio.worklet.js"
+    },
+    {
+      "source": "/index.audio.position.worklet.js",
+      "destination": "/api/game-asset?asset=index.audio.position.worklet.js"
+    }
+  ]
+}
