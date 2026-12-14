@@ -38,6 +38,11 @@ async function fetchWith429Backoff(url, options = {}, dependencies = {}) {
     dependencies.maxAttempts >= 1 && dependencies.maxAttempts <= RETRY_DELAYS_MS.length + 1
     ? dependencies.maxAttempts
     : RETRY_DELAYS_MS.length + 1;
+  const maxTotalDelayMs = Number.isInteger(dependencies.maxTotalDelayMs) &&
+    dependencies.maxTotalDelayMs >= 0
+    ? dependencies.maxTotalDelayMs
+    : Number.MAX_SAFE_INTEGER;
+  let totalDelayMs = 0;
 
   let lastResponse;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -57,7 +62,10 @@ async function fetchWith429Backoff(url, options = {}, dependencies = {}) {
 
     if (attempt + 1 < maxAttempts) {
       const fallback = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
-      await sleepImpl(retryAfterMs(response, fallback));
+      const delayMs = retryAfterMs(response, fallback);
+      if (totalDelayMs + delayMs > maxTotalDelayMs) break;
+      totalDelayMs += delayMs;
+      await sleepImpl(delayMs);
     }
   }
 
