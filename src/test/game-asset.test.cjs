@@ -1,0 +1,165 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { createHandler, ALLOWED_ASSETS, ASSET_PREFIX } = require('../api/game-asset');
+
+const NOW = 1_800_000_000_000;
+const EXPECTED_HOST = 'https://store_abc123.private.blob.vercel-storage.com';
+
+function makeResponse() {
+  return {
+    headers: {},
+    statusCode: 200,
+    body: undefined,
+    setHeader(name, value) {
+      this.headers[name.toLowerCase()] = value;
+    },
+    end(body) {
+      this.body = body;
+    },
+  };
+}
+
+function makeHarness(overrides = {}) {
+  const calls = { issue: [], presign: [] };
+  const issueSignedToken = overrides.issueSignedToken || (async (options) => {
+    calls.issue.push(options);
+    return { delegationToken: 'delegation', clientSigningToken: 'signing-key', validUntil: options.validUntil };
+  });
+  const presignUrl = overrides.presignUrl || (async (token, options) => {
+    calls.presign.push({ token, options });
+    const path = options.pathname.split('/').map(encodeURIComponent).join('/');
+    return {
+      presignedUrl: EXPECTED_HOST + '/' + path + '?vercel-blob-delegation=delegation&vercel-blob-signature=signature',
+    };
+  });
+  const handler = createHandler({ issueSignedToken, presignUrl, now: () => NOW });
+  return { handler, calls };
+}
+
+async function invoke(handler, method, asset) {
+  const req = { method, query: asset === undefined ? {} : { asset }, headers: {} };
+  const res = makeResponse();
+  await handler(req, res);
+  return res;
+}
+
+test('the route has a fixed allowlist matching the eight deployed browser assets', () => {
+  assert.deepEqual(ALLOWED_ASSETS, [
+    'index.pck',
+    'index.wasm',
+    'index.js',
+    'index.png',
+    'index.icon.png',
+    'index.apple-touch-icon.png',
+    'index.audio.worklet.js',
+    'index.audio.position.worklet.js',
+  ]);
+  assert.equal(ASSET_PREFIX, 'gta-ghibli/');
+});
+
+test('OPTIONS returns 204 without contacting Blob', async () => {
+  const { handler, calls } = makeHarness();
+  const res = await invoke(handler, 'OPTIONS');
+
+  assert.equal(res.statusCode, 204);
+  assert.equal(res.body, undefined);
+  assert.equal(calls.issue.length, 0);
+  assert.equal(res.headers['access-control-allow-origin'], '*');
+  assert.match(res.headers['access-control-allow-headers'], /Range/);
+});
+
+test('unsupported methods return 405 and the exact Allow header', async () => {
+  const { handler, calls } = makeHarness();
+  const res = await invoke(handler, 'POST', 'index.pck');
+
+  assert.equal(res.statusCode, 405);
+  assert.equal(res.headers.allow, 'GET, HEAD, OPTIONS');
+  assert.equal(calls.issue.length, 0);
+});
+
+test('unknown, array-valued, and traversal asset names are rejected', async () => {
+  const { handler, calls } = makeHarness();
+  for (const asset of ['unknown.pck', '../index.pck', ['index.pck'], 'gta-ghibli/index.pck']) {
+    const res = await invoke(handler, 'GET', asset);
+    assert.equal(res.statusCode, 404, 'asset ' + JSON.stringify(asset) + ' should be denied');
+    assert.equal(res.body, 'Not found');
+  }
+  assert.equal(calls.issue.length, 0);
+});
+
+test('GET returns a short-lived URL scoped to the exact private Blob object', async () => {
+  const { handler, calls } = makeHarness();
+  const res = await invoke(handler, 'GET', 'index.wasm');
+
+  assert.equal(res.statusCode, 307);
+  assert.equal(res.headers.location, EXPECTED_HOST + '/gta-ghibli/index.wasm?vercel-blob-delegation=delegation&vercel-blob-signature=signature');
+  assert.equal(calls.issue.length, 1);
+  assert.deepEqual(calls.issue[0], {
+    pathname: 'gta-ghibli/index.wasm',
+    operations: ['get'],
+    validUntil: NOW + 10 * 60 * 1000,
+  });
+  assert.equal(calls.presign.length, 1);
+  assert.deepEqual(calls.presign[0].options, {
+    pathname: 'gta-ghibli/index.wasm',
+    operation: 'get',
+    access: 'private',
+    validUntil: NOW + 5 * 60 * 1000,
+  });
+  assert.equal(res.headers['cache-control'], 'private, no-store, max-age=0');
+  assert.equal(res.body, undefined);
+});
+
+test('HEAD requests use a HEAD-only delegation and preserve the HEAD redirect', async () => {
+  const { handler, calls } = makeHarness();
+  const res = await invoke(handler, 'HEAD', 'index.pck');
+
+  assert.equal(res.statusCode, 307);
+  assert.deepEqual(calls.issue[0].operations, ['head']);
+  assert.equal(calls.issue[0].pathname, 'gta-ghibli/index.pck');
+  assert.equal(calls.presign[0].options.operation, 'head');
+});
+
+test('each supported asset maps only to its verified private Blob pathname', async () => {
+  for (const asset of ALLOWED_ASSETS) {
+    const { handler, calls } = makeHarness();
+    const res = await invoke(handler, 'GET', asset);
+    assert.equal(res.statusCode, 307, asset);
+    assert.equal(calls.issue[0].pathname, ASSET_PREFIX + asset);
+    assert.equal(calls.presign[0].options.pathname, ASSET_PREFIX + asset);
+  }
+});
+
+test('unexpected redirect hosts, paths, or unsigned URLs fail closed', async () => {
+  const badUrls = [
+    'https://evil.example/gta-ghibli/index.pck?vercel-blob-delegation=x&vercel-blob-signature=y',
+    EXPECTED_HOST + '/gta-ghibli/other.pck?vercel-blob-delegation=x&vercel-blob-signature=y',
+    EXPECTED_HOST + '/gta-ghibli/index.pck',
+    'http://store_abc123.private.blob.vercel-storage.com/gta-ghibli/index.pck?vercel-blob-delegation=x&vercel-blob-signature=y',
+  ];
+
+  for (const presignedUrl of badUrls) {
+    const { handler } = makeHarness({
+      presignUrl: async () => ({ presignedUrl }),
+    });
+    const res = await invoke(handler, 'GET', 'index.pck');
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.body, 'Game content is temporarily unavailable.');
+    assert.equal(res.headers.location, undefined);
+  }
+});
+
+test('Blob signing failures return a generic 503 without leaking error details', async () => {
+  const { handler } = makeHarness({
+    issueSignedToken: async () => {
+      throw new Error('private-token-should-not-leak');
+    },
+  });
+  const res = await invoke(handler, 'GET', 'index.pck');
+
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body, 'Game content is temporarily unavailable.');
+  assert.doesNotMatch(String(res.body), /private-token-should-not-leak/);
+});
