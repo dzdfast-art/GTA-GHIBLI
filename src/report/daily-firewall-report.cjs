@@ -202,14 +202,15 @@ function writeStepSummary(report, startTimestamp, endTimestamp) {
   if (!file) return;
   const start = new Date(startTimestamp).toISOString();
   const end = new Date(endTimestamp).toISOString();
-  appendFileSync(file,
-    '## GTA-GHIBLI — Daily Vercel Firewall Report\n\\n' +
-    '- Report date (UTC): **' + report.date + '**\\n' +
-    '- Window: ' + start + ' to ' + end + '\\n' +
-    '- Denied requests: **' + report.totalDenied + '**\\n' +
-    '- Destination: Grafana Cloud Loki (OTLP)\\n',
-    { encoding: 'utf8' },
-  );
+  const lines = [
+    '## GTA-GHIBLI — Daily Vercel Firewall Report',
+    '',
+    '- Report date (UTC): **' + report.date + '**',
+    '- Window: ' + start + ' to ' + end,
+    '- Denied requests: **' + report.totalDenied + '**',
+    '- Destination: Grafana Cloud Loki (OTLP)',
+  ];
+  appendFileSync(file, lines.join('\n') + '\n', { encoding: 'utf8' });
 }
 
 async function main(env = process.env) {
