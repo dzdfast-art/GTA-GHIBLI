@@ -1,7 +1,7 @@
 'use strict';
 
-// Runs inside a Vercel build so it can use the project's Preview Blob credentials.
-// This is read-only: it requests 64 bytes and HEAD metadata; it never writes or deletes.
+// Runs inside a Vercel Preview build and uses the project's actual Blob credentials.
+// This is read-only: it downloads at most 64 bytes and performs one HEAD request.
 
 const ASSET = 'index.wasm';
 const PATHNAME = 'gta-ghibli/' + ASSET;
@@ -25,7 +25,24 @@ function makeResponse() {
   };
 }
 
+function safeHeader(response, name) {
+  const value = response.headers.get(name);
+  if (!value) return 'unavailable';
+  return /^[A-Za-z0-9_.:/, -]{1,120}$/.test(value) ? value : 'unavailable';
+}
+
+function rateLimitDiagnostic(label, response) {
+  fail(
+    label + ' returned HTTP 429. Retry-After=' + safeHeader(response, 'retry-after') +
+    '; X-Vercel-Id=' + safeHeader(response, 'x-vercel-id') +
+    '; Content-Type=' + safeHeader(response, 'content-type') + '.',
+  );
+}
+
+let signerDiagnostics;
+
 async function invokeRealHandler(handler, method) {
+  signerDiagnostics = undefined;
   const req = {
     method,
     query: { asset: ASSET },
@@ -86,8 +103,6 @@ async function fetchWithoutFollowingRedirect(url, options) {
 }
 
 async function main() {
-  // npm postinstall can also run locally or in non-Preview builds.
-  // Only the isolated Vercel Preview deployment performs the live transaction.
   if (process.env.VERCEL !== '1' || process.env.VERCEL_ENV !== 'preview') {
     console.log('[SKIP] Live Blob acceptance runs only inside a Vercel Preview build.');
     return;
@@ -99,14 +114,34 @@ async function main() {
 
   const { issueSignedToken, presignUrl } = require('@vercel/blob');
   const { createHandler } = require('../api/game-asset');
-  let signerDiagnostics;
   const handler = createHandler({
     issueSignedToken,
     presignUrl,
     onError(metadata) { signerDiagnostics = metadata; },
   });
 
-  console.log('[1/2] Creating a real GET-scoped signed URL through the production handler...');
+  console.log('[1/2] Testing a real HEAD-scoped signed URL and private Blob metadata...');
+  const headUrl = await invokeRealHandler(handler, 'HEAD');
+  const headResponse = await fetchWithoutFollowingRedirect(headUrl, { method: 'HEAD' });
+
+  if (headResponse.status === 429) {
+    rateLimitDiagnostic('Private Blob HEAD', headResponse);
+  }
+  if (headResponse.status !== 200) {
+    fail('The private Blob HEAD returned HTTP ' + headResponse.status + '; expected 200.');
+  }
+
+  const contentLength = Number(headResponse.headers.get('content-length'));
+  if (!Number.isSafeInteger(contentLength) || contentLength <= RANGE_END) {
+    fail('The private Blob HEAD did not return a valid Content-Length.');
+  }
+  const acceptRanges = (headResponse.headers.get('accept-ranges') || '').toLowerCase();
+  if (acceptRanges && !acceptRanges.includes('bytes')) {
+    fail('The private Blob HEAD returned an unexpected Accept-Ranges value.');
+  }
+  console.log('[PASS] HEAD returned HTTP 200 and Content-Length=' + contentLength + '.');
+
+  console.log('[2/2] Testing a real GET-scoped signed URL with a 64-byte Range request...');
   const getUrl = await invokeRealHandler(handler, 'GET');
   const getResponse = await fetchWithoutFollowingRedirect(getUrl, {
     method: 'GET',
@@ -115,7 +150,7 @@ async function main() {
 
   if (getResponse.status === 429) {
     try { await getResponse.body?.cancel(); } catch {}
-    fail('The private Blob GET returned HTTP 429.');
+    rateLimitDiagnostic('Private Blob GET range', getResponse);
   }
   if (getResponse.status !== 206) {
     try { await getResponse.body?.cancel(); } catch {}
@@ -137,37 +172,15 @@ async function main() {
     fail('The private Blob object does not contain a WebAssembly file signature.');
   }
 
-  console.log('[PASS] The real private Blob returned 64 bytes with a valid WebAssembly signature.');
-
-  console.log('[2/2] Creating and exercising a separate real HEAD-scoped signed URL...');
-  const headUrl = await invokeRealHandler(handler, 'HEAD');
-  const headResponse = await fetchWithoutFollowingRedirect(headUrl, { method: 'HEAD' });
-
-  if (headResponse.status === 429) {
-    fail('The private Blob HEAD returned HTTP 429.');
-  }
-  if (headResponse.status !== 200) {
-    fail('The private Blob HEAD returned HTTP ' + headResponse.status + '; expected 200.');
-  }
-
-  const contentLength = Number(headResponse.headers.get('content-length'));
-  if (!Number.isSafeInteger(contentLength) || contentLength <= RANGE_END) {
-    fail('The private Blob HEAD did not return a valid Content-Length.');
-  }
-
-  const acceptRanges = (headResponse.headers.get('accept-ranges') || '').toLowerCase();
-  if (acceptRanges && !acceptRanges.includes('bytes')) {
-    fail('The private Blob HEAD returned an unexpected Accept-Ranges value.');
-  }
-
-  console.log('[PASS] The real private Blob HEAD returned HTTP 200 and Content-Length=' + contentLength + '.');
+  console.log('[PASS] GET returned 206, exactly 64 bytes, and a valid WebAssembly signature.');
   console.log('LIVE_BLOB_ACCEPTANCE=PASS');
 }
 
 main().catch((error) => {
-  // Only print our own allowlisted diagnostic text; never print raw SDK errors.
   console.error('LIVE_BLOB_ACCEPTANCE=FAIL');
   const message = error && typeof error.message === 'string' ? error.message : '';
-  console.error(/^[A-Za-z0-9 .,:;=_()\/-]{1,240}$/.test(message) ? message : 'A failure occurred; provider details were withheld.');
+  console.error(/^[A-Za-z0-9 .,:;=_()\/-]{1,240}$/.test(message)
+    ? message
+    : 'A failure occurred; provider details were withheld.');
   process.exitCode = 1;
 });
