@@ -10,6 +10,7 @@ const PRODUCTION_HOSTS = new Set([
 const ASSET = 'index.wasm';
 const EXPECTED_BLOB_PATH = 'gta-ghibli/' + ASSET;
 const RANGE_END = 63;
+const { fetchWith429Backoff } = require('./lib/blob-retry');
 
 function fail(message) {
   throw new Error(message);
@@ -56,16 +57,17 @@ function previewHeaders() {
 }
 
 async function safeFetch(label, url, options) {
+  let result;
   try {
-    return await fetch(url, {
-      ...options,
-      redirect: 'manual',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
-    });
+    result = await fetchWith429Backoff(url, options);
   } catch {
     fail(label + ' request failed before receiving an HTTP response (DNS, TLS, or network connectivity).');
   }
+
+  if (result.response && result.response.status === 429) {
+    fail(label + ' remained HTTP 429 after ' + result.attempts + ' attempts. The live Blob acceptance check did not pass.');
+  }
+  return result.response;
 }
 
 function describeApiFailure(response, method) {
@@ -217,8 +219,12 @@ async function main() {
   console.log('LIVE_BLOB_ACCEPTANCE=PASS');
 }
 
-main().catch((error) => {
-  console.error('LIVE_BLOB_ACCEPTANCE=FAIL');
-  console.error(error && error.message ? error.message : 'Unexpected live Blob acceptance failure.');
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('LIVE_BLOB_ACCEPTANCE=FAIL');
+    console.error(error && error.message ? error.message : 'Unexpected live Blob acceptance failure.');
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { safeFetch, verifyLiveBlobGet, verifyLiveBlobHead, loadPreviewBase };
