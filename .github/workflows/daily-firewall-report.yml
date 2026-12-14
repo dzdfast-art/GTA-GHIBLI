@@ -1,0 +1,43 @@
+name: Daily GTA-GHIBLI Vercel Firewall Report
+
+on:
+  schedule:
+    - cron: "17 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gta-ghibli-daily-firewall-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Count denied Vercel Firewall requests and store report in Grafana
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERCEL_FIREWALL_READ_TOKEN: ${{ secrets.VERCEL_FIREWALL_READ_TOKEN }}
+      GRAFANA_OTLP_USER: ${{ secrets.GRAFANA_OTLP_USER }}
+      GRAFANA_LOKI_TOKEN: ${{ secrets.GRAFANA_LOKI_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "26.x"
+
+      - name: Validate required repository secrets
+        shell: bash
+        run: |
+          test -n "$VERCEL_FIREWALL_READ_TOKEN" || { echo "::error::Add the VERCEL_FIREWALL_READ_TOKEN repository secret."; exit 1; }
+          test -n "$GRAFANA_OTLP_USER" || { echo "::error::Add the GRAFANA_OTLP_USER repository secret."; exit 1; }
+          test -n "$GRAFANA_LOKI_TOKEN" || { echo "::error::Add the GRAFANA_LOKI_TOKEN repository secret."; exit 1; }
+
+      - name: Query previous UTC day and publish the daily report to Grafana
+        run: node src/report/daily-firewall-report.cjs
