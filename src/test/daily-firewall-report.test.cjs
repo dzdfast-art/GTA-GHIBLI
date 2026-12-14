@@ -7,7 +7,7 @@ const {
   fetchDeniedFirewallActions,
   previousUtcDay,
   sumDeniedActions,
-} = require('../report/daily-firewall-report');
+} = require('../report/daily-firewall-report.cjs');
 
 test('daily report window is the previous complete UTC day', () => {
   const window = previousUtcDay(new Date('2026-12-14T18:32:00.000Z'));
