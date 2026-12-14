@@ -27,6 +27,8 @@ jobs:
     name: Read a real private Blob object through the deployed route
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    env:
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
     steps:
       - name: Check out the selected branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -41,8 +43,14 @@ jobs:
       - name: Validate live probe syntax
         run: node --check src/test/game-asset-live.test.cjs
 
+      - name: Mark external probe blocked when Vercel SSO bypass is unavailable
+        if: ${{ env.VERCEL_AUTOMATION_BYPASS_SECRET == '' }}
+        run: |
+          echo 'LIVE_BLOB_ACCEPTANCE=BLOCKED_VERCEL_SSO' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The Preview deployment is protected by Vercel SSO. The HTTP probe was skipped because no approved automation-bypass secret is configured. This is not a Blob pass.' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Test the deployed rewrite, real Blob GET range, and signed HEAD
+        if: ${{ env.VERCEL_AUTOMATION_BYPASS_SECRET != '' }}
         env:
           GAME_ASSET_LIVE_BASE_URL: ${{ github.event.inputs.preview_url || 'https://gta-ghibli-world-73hc2valg-gta-974d.vercel.app' }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: node src/test/game-asset-live.test.cjs
