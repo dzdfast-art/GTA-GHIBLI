@@ -6,6 +6,8 @@
 const ASSET = 'index.wasm';
 const PATHNAME = 'gta-ghibli/' + ASSET;
 const RANGE_END = 63;
+const { setTimeout: sleep } = require('node:timers/promises');
+const RETRY_DELAYS_MS = [2000, 5000, 10000];
 
 function fail(message) {
   throw new Error(message);
@@ -31,12 +33,41 @@ function safeHeader(response, name) {
   return /^[A-Za-z0-9_.:/, -]{1,120}$/.test(value) ? value : 'unavailable';
 }
 
-function rateLimitDiagnostic(label, response) {
-  fail(
-    label + ' returned HTTP 429. Retry-After=' + safeHeader(response, 'retry-after') +
-    '; X-Vercel-Id=' + safeHeader(response, 'x-vercel-id') +
-    '; Content-Type=' + safeHeader(response, 'content-type') + '.',
-  );
+function retryDelayMs(response, fallbackMs) {
+  const raw = response.headers.get('retry-after');
+  if (raw && /^[0-9]+(?:\\.[0-9]+)?$/.test(raw)) {
+    return Math.min(30000, Math.max(1000, Math.ceil(Number(raw) * 1000)));
+  }
+  if (raw) {
+    const timestamp = Date.parse(raw);
+    if (Number.isFinite(timestamp)) {
+      return Math.min(30000, Math.max(1000, timestamp - Date.now()));
+    }
+  }
+  return fallbackMs;
+}
+
+async function fetchBlobWithBackoff(label, url, options) {
+  let lastResponse;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+    const response = await fetchWithoutFollowingRedirect(url, options);
+    if (response.status !== 429) return response;
+
+    lastResponse = response;
+    try { await response.body?.cancel(); } catch {}
+
+    if (attempt < RETRY_DELAYS_MS.length) {
+      const delayMs = retryDelayMs(response, RETRY_DELAYS_MS[attempt]);
+      console.log('[RETRY] ' + label + ' received HTTP 429; retry ' + (attempt + 1) + '/' +
+        RETRY_DELAYS_MS.length + ' after ' + delayMs + 'ms.');
+      await sleep(delayMs);
+    }
+  }
+
+  fail(label + ' remained HTTP 429 after ' + (RETRY_DELAYS_MS.length + 1) +
+    ' attempts. Retry-After=' + safeHeader(lastResponse, 'retry-after') +
+    '; X-Vercel-Id=' + safeHeader(lastResponse, 'x-vercel-id') +
+    '; Content-Type=' + safeHeader(lastResponse, 'content-type') + '.');
 }
 
 let signerDiagnostics;
@@ -122,11 +153,7 @@ async function main() {
 
   console.log('[1/2] Testing a real HEAD-scoped signed URL and private Blob metadata...');
   const headUrl = await invokeRealHandler(handler, 'HEAD');
-  const headResponse = await fetchWithoutFollowingRedirect(headUrl, { method: 'HEAD' });
-
-  if (headResponse.status === 429) {
-    rateLimitDiagnostic('Private Blob HEAD', headResponse);
-  }
+  const headResponse = await fetchBlobWithBackoff('Private Blob HEAD', headUrl, { method: 'HEAD' });
   if (headResponse.status !== 200) {
     fail('The private Blob HEAD returned HTTP ' + headResponse.status + '; expected 200.');
   }
@@ -143,15 +170,10 @@ async function main() {
 
   console.log('[2/2] Testing a real GET-scoped signed URL with a 64-byte Range request...');
   const getUrl = await invokeRealHandler(handler, 'GET');
-  const getResponse = await fetchWithoutFollowingRedirect(getUrl, {
+  const getResponse = await fetchBlobWithBackoff('Private Blob GET range', getUrl, {
     method: 'GET',
     headers: { Range: 'bytes=0-' + RANGE_END },
   });
-
-  if (getResponse.status === 429) {
-    try { await getResponse.body?.cancel(); } catch {}
-    rateLimitDiagnostic('Private Blob GET range', getResponse);
-  }
   if (getResponse.status !== 206) {
     try { await getResponse.body?.cancel(); } catch {}
     fail('The private Blob GET returned HTTP ' + getResponse.status + '; expected 206 for a 64-byte range.');
