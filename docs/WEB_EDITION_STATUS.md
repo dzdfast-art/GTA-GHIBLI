@@ -1,3 +1,22 @@
+# Daily Web audit — 2026-12-14 (GitHub source-of-truth)
+
+- Repository: `dzdfast-art/GTA-GHIBLI`, public; default branch `main`.
+- Exact current `main` SHA read from GitHub: `464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b`. No write to main was made.
+- Exact Web branch SHA before this documentation audit: `065d697a1880d17c5a084cc24ea0bbcaecea45c9`.
+- Branch comparison: **27 commits ahead, 110 behind; diverged**. Merge base: `fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c`. No merge, rebase, reset or force-push was performed.
+- Historical PR #35 is **CLOSED and MERGED**, not Draft/open. GitHub reports merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`, merged at `2026-11-22T13:56:51Z`. No PR state change was attempted.
+- Exact-head Web CI run [#703](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/49095419913) tested `065d697a1880d17c5a084cc24ea0bbcaecea45c9` and concluded **SUCCESS**. All 14 job steps passed: checkout, Godot 4.7 + templates, JSON/research/helper validation, import, gameplay foundation regression, WebAssembly export, HTML/JS/WASM/PCK checks, Chromium localhost/WebGL 2 smoke, temporary measurement and cleanup.
+- Browser evidence from run #703: Chromium 140; local `127.0.0.1`; 1280×720 canvas; WebGL 2 initialized; WASD/right-mouse drag/map-key events delivered; no external requests and no runtime errors. This is smoke/regression evidence, not full visual, full-game or cross-browser acceptance.
+- Exact run #703 measurements: uncompressed Web export `39,890,050` bytes (`38.042 MiB`, 7 files); ZIP `10,289,062` bytes (`10.289 MB`, `9.812 MiB`); ZIP SHA-256 `6032163900eb86996ae796cf7f15c34ea1d8e0d5732c31b250b6605f35199afe`. The job log confirms export and ZIP were deleted and no Actions artifact was uploaded. These totals include the Godot runtime and current game pack; they do not represent 4 GB of unique authored content.
+- Actions artifacts for run #703: **none**.
+- Road-network source, full world-builder source, road graph JSON and foundation regression were inspected. The road graph explicitly documents that start/destination endpoints connect to nearest nodes using straight connectors and that this is not obstacle-aware. Road surfaces are generated as `MeshInstance3D` geometry; the current road builder does not attach a road collision body/shape. Existing tests verify graph connectivity, direction, snapping radius, same-node routing, closed-edge detours and unreachable graph destinations, but do not test physical obstruction or drivable road collision. Therefore GPS remains **PARTIALLY IMPLEMENTED / NOT VERIFIED for physical reachability**, and road collision remains **NOT VERIFIED**. No code was changed because a physics-aware implementation could not be safely validated in this run with Godot/browser execution; do not claim it fixed.
+- **Publication-policy conflict on main:** current main contains merge commit `464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b`, titled “Separate Web Edition build and GitHub Pages deployment jobs” (PR #155). The repository's current Web workflow on main is named “GTA GHIBLI Fresh Web Edition CI (no public build artifact)”, but the main commit history explicitly records a Pages deployment workflow. This conflicts with the current no-publication instruction. This run did not modify main, Pages settings, deployments or workflows. The isolated Web branch workflow inspected here has no deploy job and only ephemeral local export/cleanup.
+- The Web branch is substantially behind current main. No attempt was made to merge or rebase it, since that would violate the isolation/no-merge boundary and could import unrelated legacy changes. Its branch and CI remain independently testable.
+- No gameplay source, scene, data, asset, workflow, repository setting or PR state was changed in this run. This entry records a source-of-truth audit only.
+- Next engineering gate: introduce collision-backed road surfaces and physics-validated endpoint connectors, with deterministic regressions for clear route, building obstruction, terrain/water obstruction, valid detour and fully blocked route. Only then may GPS be described as physically validated.
+
+---
+
 # Daily Web audit — 2026-12-13 (GitHub source-of-truth)
 
 - Repository: `dzdfast-art/GTA-GHIBLI`, public, default branch `main`.
