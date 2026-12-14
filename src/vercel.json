@@ -2,6 +2,9 @@
   "functions": {
     "api/game-asset.js": {
       "maxDuration": 60
+    },
+    "api/blob-live-test.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
