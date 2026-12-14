@@ -1,6 +1,6 @@
 'use strict';
 
-const { fetchWith429Backoff } = require('../test/lib/blob-retry.cjs');
+const { fetchWith429Backoff } = require('./_lib/blob-retry');
 
 const ASSET_PATH = 'gta-ghibli/index.wasm';
 const RANGE_END = 63;
