@@ -1,0 +1,39 @@
+name: Live private Blob acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview_url:
+        description: HTTPS URL of the isolated Vercel Preview built with src as its root
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-private-blob-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live-blob:
+    name: Read a real private Blob object through the deployed route
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Check out the selected branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up the Vercel Node major
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "26.x"
+          package-manager-cache: false
+
+      - name: Test the deployed rewrite, real Blob GET range, and signed HEAD
+        env:
+          GAME_ASSET_LIVE_BASE_URL: \${{ inputs.preview_url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: \${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: node src/test/game-asset-live.test.cjs
