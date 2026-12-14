@@ -34,7 +34,7 @@ function makeHarness(overrides = {}) {
       presignedUrl: EXPECTED_HOST + '/' + path + '?vercel-blob-delegation=delegation&vercel-blob-signature=signature',
     };
   });
-  const handler = createHandler({ issueSignedToken, presignUrl, now: () => NOW, onError: overrides.onError });
+  const handler = createHandler({ issueSignedToken, presignUrl, now: () => NOW, onError: overrides.onError, onLog: overrides.onLog });
   return { handler, calls };
 }
 
@@ -168,6 +168,57 @@ test('the optional live diagnostic observer receives only allowlisted error meta
     code: 'BLOB_AUTH_FAILED',
     status: 401,
   });
+  assert.doesNotMatch(JSON.stringify(observed), /private-token|signed-url/);
+});
+
+test('the Grafana log hook records only the main GET package event and never blocks the redirect', async () => {
+  const observed = [];
+  const { handler } = makeHarness({
+    onLog: async (record) => { observed.push(record); },
+  });
+
+  const wasm = await invoke(handler, 'GET', 'index.wasm');
+  assert.equal(wasm.statusCode, 307);
+  assert.equal(observed.length, 0);
+
+  const packageResponse = await invoke(handler, 'GET', 'index.pck');
+  assert.equal(packageResponse.statusCode, 307);
+  assert.equal(observed.length, 1);
+  assert.equal(observed[0].eventName, 'game_asset.signing_success');
+  assert.equal(observed[0].severityText, 'INFO');
+  assert.equal(observed[0].attributes['asset.name'], 'index.pck');
+  assert.equal(observed[0].attributes['asset.operation'], 'get');
+});
+
+test('Grafana exporter failures never interrupt game asset delivery', async () => {
+  const { handler } = makeHarness({
+    onLog: async () => { throw new Error('private Grafana token must not escape'); },
+  });
+
+  const response = await invoke(handler, 'GET', 'index.pck');
+  assert.equal(response.statusCode, 307);
+  assert.ok(response.headers.location);
+  assert.doesNotMatch(String(response.body), /private Grafana token/);
+});
+
+test('Blob signing failures emit only safe metadata to the Grafana log hook', async () => {
+  let observed;
+  const { handler } = makeHarness({
+    issueSignedToken: async () => {
+      const error = new Error('private-token-and-signed-url-must-not-leak');
+      error.code = 'BLOB_AUTH_FAILED';
+      error.status = 401;
+      throw error;
+    },
+    onLog: async (record) => { observed = record; },
+  });
+
+  const response = await invoke(handler, 'GET', 'index.wasm');
+  assert.equal(response.statusCode, 503);
+  assert.equal(observed.eventName, 'game_asset.signing_failed');
+  assert.equal(observed.severityText, 'ERROR');
+  assert.equal(observed.attributes['error.stage'], 'issueSignedToken');
+  assert.equal(observed.attributes['error.code'], 'BLOB_AUTH_FAILED');
   assert.doesNotMatch(JSON.stringify(observed), /private-token|signed-url/);
 });
 
