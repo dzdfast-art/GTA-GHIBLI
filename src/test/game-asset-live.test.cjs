@@ -69,6 +69,9 @@ async function safeFetch(label, url, options) {
 }
 
 function describeApiFailure(response, method) {
+  if (response.status === 302) {
+    return 'Preview returned HTTP 302 from Vercel Deployment Protection. The route and Blob were not reached; use an existing approved automation-bypass secret or test inside the Vercel Preview build.';
+  }
   if (response.status === 401 || response.status === 403) {
     return 'Preview returned HTTP ' + response.status + '. Vercel Deployment Protection blocked the request; provide an existing Vercel automation-bypass secret to the workflow.';
   }
