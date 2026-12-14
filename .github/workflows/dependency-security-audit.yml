@@ -1,0 +1,115 @@
+name: Dependency and production-source integrity audit
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - ".github/dependabot.yml"
+      - ".github/workflows/dependency-security-audit.yml"
+      - "src/**"
+      - "tools/browser/package.json"
+      - "tools/browser/package-lock.json"
+      - "tools/audio/**"
+      - "tools/security/**"
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-integrity-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    name: Validate tracked dependency manifests and workflow paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Run dependency validator regression tests
+        run: python3 -m unittest discover -s tools/security -p "test_*.py" -v
+
+      - name: Require every tracked dependency manifest to be monitored
+        run: python3 tools/security/validate_dependabot_coverage.py
+
+      - name: Require every pip requirements reference to exist
+        run: python3 -m unittest tools.security.test_workflow_requirement_paths -v
+
+  npm:
+    name: Clean installs and vulnerability audits (Vercel Node major)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up the same Node major configured in Vercel
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "26.x"
+          package-manager-cache: false
+
+      - name: Record toolchain versions and committed Vercel lock fingerprint
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          sha256sum src/package-lock.json
+
+      - name: Install Vercel application from committed lockfile
+        run: npm ci --prefix src --ignore-scripts --no-audit --no-fund
+
+      - name: Audit all Vercel application dependencies
+        run: npm audit --prefix src --audit-level=low
+
+      - name: Verify the resolved Vercel dependency tree
+        run: npm ls --prefix src --all
+
+      - name: Install browser tooling from its committed lockfile
+        run: npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
+
+      - name: Audit browser tooling dependencies
+        run: npm audit --prefix tools/browser --audit-level=low
+
+      - name: Ensure clean installs did not rewrite committed lockfiles
+        run: git diff --exit-code -- src/package-lock.json tools/browser/package-lock.json
+
+  python:
+    name: Install and audit tracked Python dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Install tracked Python dependency manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-input -r tools/audio/requirements.txt
+          python -m pip install --disable-pip-version-check --no-input -r tools/security/requirements.txt
+
+      - name: Audit audio-generation dependencies
+        run: pip-audit --requirement tools/audio/requirements.txt
+
+      - name: Audit security-tool dependencies
+        run: pip-audit --requirement tools/security/requirements.txt
