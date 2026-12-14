@@ -18,10 +18,13 @@ test('the custom 404 page contains the requested Arabic message and right-to-lef
   assert.match(page, /name="robots" content="noindex, nofollow, noarchive"/);
 });
 
-test('the 404 page queues Vercel Web Analytics without third-party trackers', () => {
-  assert.match(page, /window\.vaq/);
-  assert.match(page, /window\.va\('event',\s*\{\s*name:\s*'404'\s*\}\)/);
+test('the 404 page keeps automatic Web Analytics pageviews and sends a privacy-minimal Grafana counter', () => {
+  assert.match(page, /fetch\('\/api\/404-view'/);
+  assert.match(page, /method:\s*'POST'/);
+  assert.match(page, /credentials:\s*'same-origin'/);
+  assert.match(page, /keepalive:\s*true/);
   assert.match(page, /src="\/_vercel\/insights\/script.js"/);
+  assert.doesNotMatch(page, /window\.va\('event'/);
   assert.doesNotMatch(page, /https?:\/\//i);
 });
 
