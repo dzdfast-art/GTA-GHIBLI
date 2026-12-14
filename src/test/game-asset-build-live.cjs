@@ -36,7 +36,10 @@ async function invokeRealHandler(handler, method) {
   await handler(req, res);
 
   if (res.statusCode !== 307) {
-    fail('Real Blob signing through the route handler returned HTTP ' + res.statusCode + '.');
+    const diagnostic = signerDiagnostics
+      ? ' Signing diagnostics: ' + Object.entries(signerDiagnostics).map(([key, value]) => key + '=' + value).join(', ') + '.'
+      : '';
+    fail('Real Blob signing through the route handler returned HTTP ' + res.statusCode + '.' + diagnostic);
   }
 
   const location = res.headers.location;
@@ -96,7 +99,12 @@ async function main() {
 
   const { issueSignedToken, presignUrl } = require('@vercel/blob');
   const { createHandler } = require('../api/game-asset');
-  const handler = createHandler({ issueSignedToken, presignUrl });
+  let signerDiagnostics;
+  const handler = createHandler({
+    issueSignedToken,
+    presignUrl,
+    onError(metadata) { signerDiagnostics = metadata; },
+  });
 
   console.log('[1/2] Creating a real GET-scoped signed URL through the production handler...');
   const getUrl = await invokeRealHandler(handler, 'GET');
@@ -156,8 +164,10 @@ async function main() {
   console.log('LIVE_BLOB_ACCEPTANCE=PASS');
 }
 
-main().catch(() => {
-  // Deliberately avoid printing SDK/provider details, signed URLs, or environment values.
-  console.error('LIVE_BLOB_ACCEPTANCE=FAIL (details withheld to protect signed credentials).');
+main().catch((error) => {
+  // Only print our own allowlisted diagnostic text; never print raw SDK errors.
+  console.error('LIVE_BLOB_ACCEPTANCE=FAIL');
+  const message = error && typeof error.message === 'string' ? error.message : '';
+  console.error(/^[A-Za-z0-9 .,:;=_()\/-]{1,240}$/.test(message) ? message : 'A failure occurred; provider details were withheld.');
   process.exitCode = 1;
 });
