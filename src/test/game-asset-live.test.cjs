@@ -10,7 +10,7 @@ const PRODUCTION_HOSTS = new Set([
 const ASSET = 'index.wasm';
 const EXPECTED_BLOB_PATH = 'gta-ghibli/' + ASSET;
 const RANGE_END = 63;
-const { fetchWith429Backoff } = require('./lib/blob-retry');
+const { fetchWith429Backoff } = require('./lib/blob-retry.cjs');
 
 function fail(message) {
   throw new Error(message);
