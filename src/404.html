@@ -62,10 +62,14 @@
     <p>أعد المحاولة لاحقًا.</p>
   </main>
   <script>
-    window.va = window.va || function () {
-      (window.vaq = window.vaq || []).push(arguments);
-    };
-    window.va('event', { name: '404' });
+    // Record each served custom 404 view in Grafana without sending the path,
+    // query string, IP address, or other visitor data.
+    fetch('/api/404-view', {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      keepalive: true
+    }).catch(() => {});
   </script>
   <script defer src="/_vercel/insights/script.js"></script>
 </body>
