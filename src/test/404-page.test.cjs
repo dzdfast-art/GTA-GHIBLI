@@ -30,6 +30,6 @@ test('live Blob acceptance is opt-in and no longer blocks dependency installatio
   assert.equal(packageJson.scripts['test:blob:live'], 'node test/game-asset-build-live.cjs');
   assert.equal(
     packageJson.scripts.test,
-    'node --test test/game-asset.test.cjs test/404-page.test.cjs'
+    'node --test test/game-asset.test.cjs test/404-page.test.cjs test/grafana-otlp.test.cjs'
   );
 });
