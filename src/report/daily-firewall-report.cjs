@@ -123,7 +123,7 @@ function buildOtlpPayload(report, now = Date.now()) {
   const timestamp = BigInt(Math.trunc(now)) * 1000000n;
   const date = String(report.date);
   const count = Number(report.totalDenied);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isSafeInteger(count) || count < 0) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isSafeInteger(count) || count < 0) {
     throw new TypeError('The daily firewall report is invalid.');
   }
 
