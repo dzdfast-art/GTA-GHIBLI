@@ -1,24 +1,45 @@
-# Dependency management and vulnerability review
+# Dependency and production-source integrity
 
 ## Sources of truth
 
-- `src/package.json` tracks the production Vercel API application's declared npm dependency, mirrored from the current Vercel deployment manifest. It overrides `@vercel/oidc` to patched `4.0.9` because the first audit found an affected transitive Zod chain in the resolved Vercel dependency tree.
-- `src/vercel.json` was recovered byte-for-byte from the current production deployment's file listing/content and tracks the game-asset function duration and static-asset rewrite allowlist.
-- `tools/browser/package.json` tracks Playwright `1.66.0` used by browser acceptance workflows; this is newer than the affected `<1.55.1` range detected in the first audit.
-- `tools/audio/requirements.txt` tracks the Python dependency used by the audio-generation tool.
+- `src/package.json` tracks the production Vercel API application's direct npm dependency, `@vercel/blob@2.9.0`. It pins the transitive `@vercel/oidc` override to `4.0.9`, which was selected by the preceding dependency audit.
+- `src/package-lock.json` is now committed. It was recovered from the GitHub Actions dependency-audit artifact for PR #148, not regenerated from a guessed dependency graph. It is lockfile version 3, contains 32 package records, and its SHA-256 is `eaf14e03ff86724b2d88d3588d7b4b3eb4d32ca8f8faaa86303d10548c054c08`.
+- `src/vercel.json` was recovered from the original Vercel deployment file contents. It preserves the 60-second configuration for `api/game-asset.js` and the eight asset rewrites.
+- `tools/browser/package.json` and `tools/browser/package-lock.json` track Playwright browser-test dependencies.
+- `tools/audio/requirements.txt` tracks NumPy for the audio-generation tool.
 - `tools/security/requirements.txt` tracks the GDScript parser and Python vulnerability scanner.
-- `.github/dependabot.yml` checks GitHub Actions, both npm directories, and the Python standard `requirements.txt` manifests in `/tools/audio` and `/tools/security` weekly. `tools/security/validate_dependabot_coverage.py` checks every tracked supported npm/Python manifest on each PR so future dependency directories cannot silently be omitted.
+- `.github/dependabot.yml` covers GitHub Actions, npm at `/src` and `/tools/browser`, and pip at `/tools/audio` and `/tools/security`, all weekly.
 
-## Vulnerability checks
+## Required installation and audit behavior
 
-The `Dependency vulnerability audit` workflow resolves npm lock data in the ephemeral runner and runs `npm audit --audit-level=low` for both npm manifests, so low, moderate, and high findings fail the job. It installs the tracked Python requirements and runs `pip-audit` against each requirements file. A separate validator enumerates tracked npm/Python dependency manifests and fails if a manifest has no matching weekly Dependabot ecosystem/directory entry, if an entry is unused, or if the schedule is not weekly. It runs for pull requests, dependency-manifest/config pushes, weekly, and manually.
+The `Dependency and production-source integrity audit` workflow validates all tracked supported dependency manifests against the Dependabot ecosystem/directory entries. It also tests that every explicit pip requirements path referenced by a workflow resolves to a tracked file.
 
-Generated npm lock data in CI is temporary; it is not committed by the workflow. Direct dependency declarations are pinned in Git, while transitive dependency resolution is refreshed during each audit. For reproducible production installs, commit the deployment's actual npm lockfile and use `npm ci` whenever the Vercel application is managed from this repository. The current PR does not fabricate a lockfile for a deployment source that is not present in the Git tree.
+For Node, the workflow uses Node `26.x`, matching the Vercel project major version observed during this audit. It runs `npm ci` against the committed Vercel app lockfile and the existing browser-tool lockfile, then runs `npm audit --audit-level=low` for each tree and checks that `npm ci` did not rewrite either lockfile. Python requirements are installed from their tracked files and audited independently with `pip-audit`.
 
-## Vercel source-of-truth limitation
+A clean installation and a zero-finding audit are evidence for the exact commit and toolchain tested. They do not prove that an untracked deployed handler is correct or that a production deployment used these files.
 
-The production deployment inspected during this remediation identifies Git commit `20406acaf606532902e1cf0db0d942aa93fd4372`, but that commit's Git tree does not contain a `src/` directory. The deployment file listing does contain `src/api/game-asset.js`, `src/index.html`, `src/package.json`, and `src/vercel.json`. The exact `package.json` and `vercel.json` were recovered and tracked on this PR branch. The Vercel file-content response truncated the larger `src/api/game-asset.js` and `src/index.html` files; they were not guessed or reconstructed. Therefore the production deployment is not yet fully reproducible from the repository. Recover the complete API handler and HTML entrypoint from the original build/source owner, compare their checksums and security behavior, then add them with tests before claiming the source-to-deployment provenance gap is closed.
+## Production source integrity — still incomplete
 
-## Review policy
+The inspected production Vercel deployment contains these files:
 
-Dependabot pull requests are proposals, not automatic approvals. Review release notes and compatibility, run the relevant application/CI tests, inspect npm and Python audit results, and merge only after all required checks pass. No dependency update is automatically merged by this workflow.
+- `src/index.html`
+- `src/api/game-asset.js`
+- `src/package.json`
+- `src/vercel.json`
+- the generated `out/api/game-asset` function
+
+The exact production HTML is restored on the separate PR #156 branch. This PR restores the exact package manifest, lockfile and Vercel routing configuration. The deployed API handler source is not present in the inspected Git history or in PR #145/PR #148. Vercel's file-content API truncates that source response, and a browser retrieval was blocked by Vercel Security Checkpoint HTTP 429. The handler has therefore not been recreated or guessed. Its full source, checksum, range handling, conditional requests, blob authorization and error behavior remain to be recovered and validated.
+
+The Vercel project currently reports a GitHub link to `dzdfast-art/GTA-GHIBLI`, but the preview created from PR #156 built from repository root `.` and completed in 94 ms without installing the `src/` application. This is not proof of a successful Vercel application build. The correct Vercel root directory/build command and complete API source must be verified before changing project settings or promoting a production deployment.
+
+## Deployment evidence and release gate
+
+At the time of this remediation, the last recorded production deployment references commit `20406acaf606532902e1cf0db0d942aa93fd4372`, while the inspected `main` head is `464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b`. A deployment marked `READY` only proves that Vercel completed that deployment; it does not prove it used the current main commit, the committed lockfile, or a successful browser/runtime test.
+
+Live browser checks currently encounter Vercel's Security Checkpoint HTTP 429 from the automated test environment. This is an access limitation, not proof that the site is down or proof that the application works. Production acceptance remains unverified.
+
+Do not claim the source-to-deployment chain is complete until all of the following are demonstrated on the same approved commit: complete Git source for the HTML and API handler; successful clean npm install and audit from the committed lock; Vercel build logs showing the intended root directory and Node major; production deployment metadata matching the approved commit; production alias pointing to that deployment; and successful browser/API/game-asset acceptance.
+
+## Review and safety
+
+Dependabot updates are proposals, not automatic approvals. Review their changes and run relevant application tests before merging. This remediation is staged on a dedicated branch; it does not directly modify `main`, alter Vercel project settings, rotate environment variables, change aliases, or deploy to production.
