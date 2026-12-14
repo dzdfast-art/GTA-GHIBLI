@@ -44,7 +44,7 @@ function sumDeniedActions(actions) {
     byRule[rule] = (byRule[rule] || 0) + count;
   }
 
-  return { total, byType, byRule };
+  return { total, byType: Object.fromEntries(Object.entries(byType)), byRule: Object.fromEntries(Object.entries(byRule)) };
 }
 
 async function fetchDeniedFirewallActions({
