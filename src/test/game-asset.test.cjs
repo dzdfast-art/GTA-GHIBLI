@@ -151,6 +151,26 @@ test('unexpected redirect hosts, paths, or unsigned URLs fail closed', async () 
   }
 });
 
+test('the optional live diagnostic observer receives only allowlisted error metadata', async () => {
+  let observed;
+  const error = new Error('private-token-and-signed-url-must-not-leak');
+  error.code = 'BLOB_AUTH_FAILED';
+  error.status = 401;
+  const { handler } = makeHarness({
+    issueSignedToken: async () => { throw error; },
+    onError: (metadata) => { observed = metadata; },
+  });
+  const res = await invoke(handler, 'GET', 'index.wasm');
+  assert.equal(res.statusCode, 503);
+  assert.deepEqual(observed, {
+    stage: 'issueSignedToken',
+    name: 'Error',
+    code: 'BLOB_AUTH_FAILED',
+    status: 401,
+  });
+  assert.doesNotMatch(JSON.stringify(observed), /private-token|signed-url/);
+});
+
 test('Blob signing failures return a generic 503 without leaking error details', async () => {
   const { handler } = makeHarness({
     issueSignedToken: async () => {
