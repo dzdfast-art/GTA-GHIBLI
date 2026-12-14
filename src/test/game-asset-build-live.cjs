@@ -7,7 +7,7 @@ const ASSET = 'index.wasm';
 const PATHNAME = 'gta-ghibli/' + ASSET;
 const RANGE_END = 63;
 const { setTimeout: sleep } = require('node:timers/promises');
-const RETRY_DELAYS_MS = [2000, 5000, 10000];
+const RETRY_DELAYS_MS = [2000, 5000, 10000, 20000, 30000];
 
 function fail(message) {
   throw new Error(message);
