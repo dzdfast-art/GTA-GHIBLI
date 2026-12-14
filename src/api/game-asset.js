@@ -41,7 +41,7 @@ function validatePresignedUrl(value, expectedPathname) {
 
   const url = new URL(value);
   const host = url.hostname.toLowerCase();
-  const pathname = decodeURIComponent(url.pathname.replace(/^\\/+/, ''));
+  const pathname = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
 
   if (
     url.protocol !== 'https:' ||
