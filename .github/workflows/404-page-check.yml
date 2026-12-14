@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - fix/404-analytics-build-gate-20261214
+      - fix/observability-eight-issues-20261214
   workflow_dispatch:
 
 permissions:
