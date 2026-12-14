@@ -163,3 +163,33 @@ test('Blob signing failures return a generic 503 without leaking error details',
   assert.equal(res.body, 'Game content is temporarily unavailable.');
   assert.doesNotMatch(String(res.body), /private-token-should-not-leak/);
 });
+
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const SRC_DIR = path.resolve(__dirname, '..');
+
+test('the production homepage is byte-for-byte identical to the recovered Vercel source', () => {
+  const html = fs.readFileSync(path.join(SRC_DIR, 'index.html'));
+  assert.equal(html.length, 5444);
+  assert.equal(
+    createHash('sha1').update(html).digest('hex'),
+    'd5edcb52ed7011f2f12cf09cf8d0f2584e6e7eca',
+  );
+});
+
+test('Vercel rewrites cover exactly the allowlisted assets and preserve the function timeout', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(SRC_DIR, 'vercel.json'), 'utf8'));
+  const actual = config.rewrites
+    .map((rule) => ({ source: rule.source, destination: rule.destination }))
+    .sort((a, b) => a.source.localeCompare(b.source));
+  const expected = ALLOWED_ASSETS
+    .map((asset) => ({
+      source: '/' + asset,
+      destination: '/api/game-asset?asset=' + asset,
+    }))
+    .sort((a, b) => a.source.localeCompare(b.source));
+
+  assert.deepEqual(actual, expected);
+  assert.equal(config.functions['api/game-asset.js'].maxDuration, 60);
+});
