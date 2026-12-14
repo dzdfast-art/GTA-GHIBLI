@@ -6,7 +6,7 @@ const {
   RETRY_DELAYS_MS,
   fetchWith429Backoff,
   retryAfterMs,
-} = require('./lib/blob-retry');
+} = require('./lib/blob-retry.cjs');
 
 function mockResponse(status, retryAfter) {
   return {
