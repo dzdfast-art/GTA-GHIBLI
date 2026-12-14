@@ -8,7 +8,7 @@
 - `tools/browser/package.json` and `tools/browser/package-lock.json` track Playwright browser-test dependencies.
 - `tools/audio/requirements.txt` tracks NumPy for the audio-generation tool.
 - `tools/security/requirements.txt` tracks the GDScript parser and Python vulnerability scanner.
-- `.github/dependabot.yml` covers GitHub Actions, npm at `/src` and `/tools/browser`, and pip at `/tools/audio` and `/tools/security`, all weekly.
+- `.github/dependabot.yml` covers GitHub Actions, npm at `/src` and `/tools/browser`, and pip at `/tools/audio` and `/tools/security`, all weekly with a seven-day version-update cooldown. Dependabot security updates are not delayed by that version-update cooldown.
 
 ## Required installation and audit behavior
 
