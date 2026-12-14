@@ -6,6 +6,8 @@ on:
       - feat/grafana-otlp-preview-logs-20261214
     paths:
       - "src/api/game-asset.js"
+      - "src/api/grafana-otlp-test.js"
+      - "src/grafana-otlp-test.html"
       - "src/api/_lib/**"
       - "src/package.json"
       - "src/test/**"
