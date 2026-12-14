@@ -33,10 +33,9 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "26.x"
-          package-manager-cache: false
 
       - name: Install exact dependencies without lifecycle hooks
         run: npm ci --prefix src --ignore-scripts --no-audit --no-fund
 
-      - name: Run 404 and game asset regression tests
+      - name: Run explicit 404 and game asset unit tests
         run: npm test --prefix src
