@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up the same Node major configured in Vercel
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce5
         with:
           node-version: "26.x"
           package-manager-cache: false
@@ -70,6 +70,9 @@ jobs:
 
       - name: Install Vercel application from committed lockfile
         run: npm ci --prefix src --ignore-scripts --no-audit --no-fund
+
+      - name: Test Vercel API route authorization and response contract
+        run: npm test --prefix src
 
       - name: Audit all Vercel application dependencies
         run: npm audit --prefix src --audit-level=low
