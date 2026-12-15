@@ -92,13 +92,27 @@ jobs:
           grep -Fxq "ARM64_PACKAGE_ID=org.gtaghibli.game" build/android/arm64-apk-badging.txt
           grep -Fxq "X86_64_PACKAGE_ID=org.gtaghibli.game" build/android/x86_64-apk-badging.txt
 
-          unzip -Z1 build/GTA-GHIBLI-debug.apk | grep -Eq '^lib/arm64-v8a/.+\.so
-          unzip -Z1 build/GTA-GHIBLI-x86_64-debug.apk | grep -Eq '^lib/x86_64/.+\.so
+          python3 - <<'PY'
+          import sys
+          import zipfile
 
-          echo "PASS: ARM64 APK package ID and arm64-v8a libraries verified."
-          echo "PASS: x86_64 APK package ID and x86_64 libraries verified."
-          cat build/android/arm64-apk-badging.txt | grep -E '^(package:|native-code:|sdkVersion:|targetSdkVersion:)'
-          cat build/android/x86_64-apk-badging.txt | grep -E '^(package:|native-code:|sdkVersion:|targetSdkVersion:)'
+          checks = [
+              ("build/GTA-GHIBLI-debug.apk", "lib/arm64-v8a/"),
+              ("build/GTA-GHIBLI-x86_64-debug.apk", "lib/x86_64/"),
+          ]
+          for apk_path, prefix in checks:
+              with zipfile.ZipFile(apk_path) as archive:
+                  native_libs = [
+                      name for name in archive.namelist()
+                      if name.startswith(prefix) and name.endswith(".so")
+                  ]
+              if not native_libs:
+                  print(f"FAIL: no native libraries found under {prefix} in {apk_path}", file=sys.stderr)
+                  raise SystemExit(1)
+              print(f"PASS: {apk_path} contains {len(native_libs)} libraries under {prefix}")
+
+          print("PASS: both APK package IDs are org.gtaghibli.game.")
+          PY
 
       - name: Install and launch the game in an Android API 35 emulator
         if: steps.export_apks.outcome == 'success'
