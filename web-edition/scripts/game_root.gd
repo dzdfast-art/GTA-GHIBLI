@@ -66,11 +66,7 @@ func _create_mobile_controls() -> void:
 
 
 func _supports_touch_input() -> bool:
-	if DisplayServer.is_touchscreen_available():
-		return true
-	if OS.has_feature("web"):
-		return bool(JavaScriptBridge.eval("navigator.maxTouchPoints > 0"))
-	return false
+	return DisplayServer.is_touchscreen_available()
 
 
 func _on_mobile_map_requested() -> void:
