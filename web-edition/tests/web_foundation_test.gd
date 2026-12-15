@@ -69,8 +69,19 @@ func _run() -> void:
 	if road_network == null or int(road_network.call("get_node_count")) != 16 or int(road_network.call("get_edge_count")) != 16:
 		_fail("The new data-driven road graph did not load its 16 nodes and 16 edges.")
 		return
-	if world.get_node_or_null("RoadSurface_arterial_harbor_west") == null:
-		_fail("The road graph was loaded but its main-road geometry was not created.")
+	var road_body := world.get_node_or_null("RoadSurface_arterial_harbor_west") as StaticBody3D
+	if road_body == null:
+		_fail("The road graph was loaded but its collision-backed main-road body was not created.")
+		return
+	var road_mesh_instance := road_body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+	var road_collision := road_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if road_mesh_instance == null or road_collision == null or not (road_collision.shape is BoxShape3D):
+		_fail("A road surface is missing its visible mesh or BoxShape3D collider.")
+		return
+	var road_box := road_mesh_instance.mesh as BoxMesh
+	var collision_box := road_collision.shape as BoxShape3D
+	if road_box == null or road_box.size.distance_to(collision_box.size) > 0.001:
+		_fail("Road collision footprint does not match its visible BoxMesh dimensions.")
 		return
 
 	# Exercise directed edges independently of the all-bidirectional production fixture.
