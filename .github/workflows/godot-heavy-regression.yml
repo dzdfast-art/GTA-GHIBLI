@@ -1,6 +1,15 @@
 name: Godot heavy runtime regression tests (isolated)
 
 on:
+  push:
+    branches:
+      - genspark/gta-ghibli-ultimate-engine-20261215
+    paths:
+      - "tests/**"
+      - "scripts/**"
+      - "scenes/**"
+      - "assets/**"
+      - ".github/workflows/godot-heavy-regression.yml"
   pull_request:
     branches: [main]
     paths:
