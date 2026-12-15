@@ -93,6 +93,58 @@ func _run() -> void:
 			_fail("Player body did not travel in the expected " + str(entry.name) + " direction.")
 			return
 
+	# Two-finger gameplay regression: keep the joystick active while looking with
+	# a second finger, matching the intended mobile control layout.
+	var simultaneous_start_position := player.global_position
+	var simultaneous_camera_pitch := float(player.get("_camera_pitch"))
+	var simultaneous_joystick_center := joystick_center
+	var simultaneous_joystick_start := InputEventScreenTouch.new()
+	simultaneous_joystick_start.index = 450
+	simultaneous_joystick_start.pressed = true
+	simultaneous_joystick_start.position = simultaneous_joystick_center
+	controls.call("_input", simultaneous_joystick_start)
+	var simultaneous_joystick_drag := InputEventScreenDrag.new()
+	simultaneous_joystick_drag.index = 450
+	simultaneous_joystick_drag.position = simultaneous_joystick_center + Vector2(55.0, 0.0)
+	simultaneous_joystick_drag.relative = Vector2(55.0, 0.0)
+	controls.call("_input", simultaneous_joystick_drag)
+
+	var simultaneous_camera_start := InputEventScreenTouch.new()
+	simultaneous_camera_start.index = 451
+	simultaneous_camera_start.pressed = true
+	simultaneous_camera_start.position = Vector2(root.get_viewport().get_visible_rect().size.x * 0.82, root.get_viewport().get_visible_rect().size.y * 0.5)
+	player.call("_unhandled_input", simultaneous_camera_start)
+	var simultaneous_camera_drag := InputEventScreenDrag.new()
+	simultaneous_camera_drag.index = 451
+	simultaneous_camera_drag.position = simultaneous_camera_start.position + Vector2(0.0, -28.0)
+	simultaneous_camera_drag.relative = Vector2(0.0, -28.0)
+	player.call("_unhandled_input", simultaneous_camera_drag)
+	if not Input.is_action_pressed(&"move_right"):
+		_fail("The joystick stopped responding while the second finger controlled the camera.")
+		return
+	if float(player.get("_camera_pitch")) <= simultaneous_camera_pitch:
+		_fail("The camera did not respond while the joystick remained active.")
+		return
+	for _frame in range(20):
+		await physics_frame
+	var simultaneous_camera_release := InputEventScreenTouch.new()
+	simultaneous_camera_release.index = 451
+	simultaneous_camera_release.pressed = false
+	simultaneous_camera_release.position = simultaneous_camera_drag.position
+	player.call("_unhandled_input", simultaneous_camera_release)
+	var simultaneous_joystick_release := InputEventScreenTouch.new()
+	simultaneous_joystick_release.index = 450
+	simultaneous_joystick_release.pressed = false
+	simultaneous_joystick_release.position = simultaneous_joystick_drag.position
+	controls.call("_input", simultaneous_joystick_release)
+	if Input.is_action_pressed(&"move_right"):
+		_fail("The simultaneous joystick touch remained stuck after release.")
+		return
+	var simultaneous_travel := player.global_position - simultaneous_start_position
+	if simultaneous_travel.length() < 0.18:
+		_fail("The player did not continue moving while the camera was controlled by a second finger.")
+		return
+
 	var viewport_size: Vector2 = root.get_viewport().get_visible_rect().size
 	var camera_cases := [
 		{"name": "left", "delta": Vector2(-28.0, 0.0), "field": "_camera_yaw", "sign": 1},
