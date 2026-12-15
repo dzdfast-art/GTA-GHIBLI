@@ -55,6 +55,10 @@ func _run() -> void:
 			return
 		touch_id += 1
 
+	if not _test_joystick_touch_ownership(joystick, center, touch_id + 10):
+		_fail("A second finger interfered with the active joystick touch.")
+		return
+
 	var camera := player.get_node_or_null("CameraPivot") as Node3D
 	if camera == null:
 		_fail("Player CameraPivot is missing.")
@@ -73,6 +77,21 @@ func _run() -> void:
 			_fail("Touch camera direction test failed: " + str(entry["name"]))
 			return
 		camera_touch_id += 1
+
+	if not _test_camera_touch_ownership(camera, viewport_size, camera_touch_id + 10):
+		_fail("A secondary finger interfered with the active camera-look touch.")
+		return
+
+	camera.call("_apply_look", Vector2(0.0, -10000.0))
+	var upper_pitch_limit := deg_to_rad(float(camera.get("look_up_limit_degrees")))
+	if float(camera.get("_camera_pitch")) > upper_pitch_limit + 0.0001:
+		_fail("Camera pitch exceeded its configured upward limit.")
+		return
+	camera.call("_apply_look", Vector2(0.0, 10000.0))
+	var lower_pitch_limit := -deg_to_rad(float(camera.get("look_down_limit_degrees")))
+	if float(camera.get("_camera_pitch")) < lower_pitch_limit - 0.0001:
+		_fail("Camera pitch exceeded its configured downward limit.")
+		return
 
 	var stored_world_yaw := camera.global_rotation.y
 	player.rotation.y += PI * 0.5
@@ -124,6 +143,103 @@ func _test_joystick_direction(
 	for action in JOYSTICK_ACTIONS:
 		stuck_action = stuck_action or Input.is_action_pressed(action)
 	return expected_pressed and not opposite_pressed and not orthogonal_pressed and not stuck_action
+
+
+func _test_joystick_touch_ownership(joystick: Control, center: Vector2, touch_id: int) -> bool:
+	var primary_start := InputEventScreenTouch.new()
+	primary_start.index = touch_id
+	primary_start.pressed = true
+	primary_start.position = center
+	joystick.call("_input", primary_start)
+
+	var primary_drag := InputEventScreenDrag.new()
+	primary_drag.index = touch_id
+	primary_drag.position = center + Vector2(55.0, 0.0)
+	primary_drag.relative = Vector2(55.0, 0.0)
+	joystick.call("_input", primary_drag)
+	if not Input.is_action_pressed(&"ui_right"):
+		return false
+
+	var secondary_start := InputEventScreenTouch.new()
+	secondary_start.index = touch_id + 1
+	secondary_start.pressed = true
+	secondary_start.position = center
+	joystick.call("_input", secondary_start)
+	var secondary_drag := InputEventScreenDrag.new()
+	secondary_drag.index = touch_id + 1
+	secondary_drag.position = center + Vector2(-55.0, 0.0)
+	secondary_drag.relative = Vector2(-55.0, 0.0)
+	joystick.call("_input", secondary_drag)
+	if not Input.is_action_pressed(&"ui_right") or Input.is_action_pressed(&"ui_left"):
+		return false
+
+	var secondary_release := InputEventScreenTouch.new()
+	secondary_release.index = touch_id + 1
+	secondary_release.pressed = false
+	secondary_release.position = secondary_drag.position
+	joystick.call("_input", secondary_release)
+	if not Input.is_action_pressed(&"ui_right"):
+		return false
+
+	var primary_release := InputEventScreenTouch.new()
+	primary_release.index = touch_id
+	primary_release.pressed = false
+	primary_release.position = primary_drag.position
+	joystick.call("_input", primary_release)
+	for action in JOYSTICK_ACTIONS:
+		if Input.is_action_pressed(action):
+			return false
+	return true
+
+
+func _test_camera_touch_ownership(camera: Node3D, viewport_size: Vector2, touch_id: int) -> bool:
+	var position := Vector2(viewport_size.x * 0.82, viewport_size.y * 0.5)
+	var primary_start := InputEventScreenTouch.new()
+	primary_start.index = touch_id
+	primary_start.pressed = true
+	primary_start.position = position
+	camera.call("_unhandled_input", primary_start)
+	if int(camera.get("_active_touch_index")) != touch_id:
+		return false
+
+	var yaw_before_secondary := float(camera.get("_camera_yaw"))
+	var secondary_start := InputEventScreenTouch.new()
+	secondary_start.index = touch_id + 1
+	secondary_start.pressed = true
+	secondary_start.position = Vector2(viewport_size.x * 0.90, viewport_size.y * 0.5)
+	camera.call("_unhandled_input", secondary_start)
+	var secondary_drag := InputEventScreenDrag.new()
+	secondary_drag.index = touch_id + 1
+	secondary_drag.position = secondary_start.position + Vector2(40.0, 0.0)
+	secondary_drag.relative = Vector2(40.0, 0.0)
+	camera.call("_unhandled_input", secondary_drag)
+	if not is_equal_approx(float(camera.get("_camera_yaw")), yaw_before_secondary):
+		return false
+	if int(camera.get("_active_touch_index")) != touch_id:
+		return false
+
+	var secondary_release := InputEventScreenTouch.new()
+	secondary_release.index = touch_id + 1
+	secondary_release.pressed = false
+	secondary_release.position = secondary_drag.position
+	camera.call("_unhandled_input", secondary_release)
+	if int(camera.get("_active_touch_index")) != touch_id:
+		return false
+
+	var primary_drag := InputEventScreenDrag.new()
+	primary_drag.index = touch_id
+	primary_drag.position = position + Vector2(24.0, 0.0)
+	primary_drag.relative = Vector2(24.0, 0.0)
+	camera.call("_unhandled_input", primary_drag)
+	if is_equal_approx(float(camera.get("_camera_yaw")), yaw_before_secondary):
+		return false
+
+	var primary_release := InputEventScreenTouch.new()
+	primary_release.index = touch_id
+	primary_release.pressed = false
+	primary_release.position = primary_drag.position
+	camera.call("_unhandled_input", primary_release)
+	return int(camera.get("_active_touch_index")) == -1
 
 
 func _test_camera_direction(

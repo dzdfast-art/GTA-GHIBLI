@@ -11,6 +11,7 @@ on:
       - "data/**"
       - "scenes/**"
       - "scripts/**"
+      - "tests/**"
       - ".github/workflows/godot-android-export.yml"
   workflow_dispatch:
 
