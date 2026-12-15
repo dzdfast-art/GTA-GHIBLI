@@ -26,7 +26,7 @@ jobs:
   android-arm64:
     name: Godot 4.7.2 Android ARM64 export and APK inspection
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - name: Check out selected branch without write credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -43,7 +43,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 build-tools;36.0.0"
 
       - name: Install Godot 4.7.2 and Android export templates
         uses: solarlabyrinth/action-setup-godot@d9f6c080367bc8e35dd623433be29e9f59f53a87
@@ -58,33 +58,106 @@ jobs:
           mkdir -p build/android
           godot --headless --editor --path . --quit
 
-      - name: Export ARM64 debug APK
+      - name: Export ARM64 and x86_64 debug APKs
+        id: export_apks
         shell: bash
         run: |
           set -euo pipefail
-          apk="build/GTA-GHIBLI-debug.apk"
-          godot --headless --path . --export-debug "Android Debug (ARM64)" "$apk"
-          test -s "$apk"
-          echo "APK_BYTES=$(stat -c '%s' "$apk")"
-          sha256sum "$apk"
+          arm64_apk="build/GTA-GHIBLI-debug.apk"
+          x86_apk="build/GTA-GHIBLI-x86_64-debug.apk"
 
-      - name: Verify APK package metadata
+          godot --headless --path . --export-debug "Android Debug (ARM64)" "$arm64_apk"
+          test -s "$arm64_apk"
+          echo "ARM64_APK_BYTES=$(stat -c '%s' "$arm64_apk")"
+          sha256sum "$arm64_apk"
+
+          godot --headless --path . --export-debug "Android Debug (x86_64)" "$x86_apk"
+          test -s "$x86_apk"
+          echo "X86_64_APK_BYTES=$(stat -c '%s' "$x86_apk")"
+          sha256sum "$x86_apk"
+
+      - name: Verify APK package IDs and native ABI contents
+        if: steps.export_apks.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
-          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           test -x "$aapt"
-          "$aapt" dump badging build/GTA-GHIBLI-debug.apk | tee build/android/apk-badging.txt
-          grep -Fq "package: name='org.gtaghibli.game'" build/android/apk-badging.txt
-          echo "PASS: ARM64 APK exists and package ID is org.gtaghibli.game."
 
-      - name: Upload verified debug APK and build evidence
-        if: success()
+          "$aapt" dump badging build/GTA-GHIBLI-debug.apk > build/android/arm64-apk-badging.txt
+          "$aapt" dump badging build/GTA-GHIBLI-x86_64-debug.apk > build/android/x86_64-apk-badging.txt
+
+          grep -Fq "package: name='org.gtaghibli.game'" build/android/arm64-apk-badging.txt
+          grep -Fq "package: name='org.gtaghibli.game'" build/android/x86_64-apk-badging.txt
+
+          unzip -Z1 build/GTA-GHIBLI-debug.apk | grep -Eq '^lib/arm64-v8a/.+\.so
+          unzip -Z1 build/GTA-GHIBLI-x86_64-debug.apk | grep -Eq '^lib/x86_64/.+\.so
+
+          echo "PASS: ARM64 APK package ID and arm64-v8a libraries verified."
+          echo "PASS: x86_64 APK package ID and x86_64 libraries verified."
+          cat build/android/arm64-apk-badging.txt | grep -E '^(package:|native-code:|sdkVersion:|targetSdkVersion:)'
+          cat build/android/x86_64-apk-badging.txt | grep -E '^(package:|native-code:|sdkVersion:|targetSdkVersion:)'
+
+      - name: Install and launch the game in an Android API 35 emulator
+        if: steps.export_apks.outcome == 'success'
+        uses: ReactiveCircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim"
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            adb install -r build/GTA-GHIBLI-x86_64-debug.apk
+            adb logcat -c
+            adb shell monkey -p org.gtaghibli.game -c android.intent.category.LAUNCHER 1
+            sleep 20
+
+            pid="$(adb shell pidof org.gtaghibli.game | tr -d '\r')"
+            test -n "$pid" || { echo "FAIL: game process exited after launch."; exit 1; }
+            echo "PASS: game process is running in the Android API 35 emulator (pid=$pid)."
+
+            resolution="$(adb shell wm size | tail -n 1 | awk -F': ' '{print $2}')"
+            width="$(echo "$resolution" | cut -d'x' -f1)"
+            height="$(echo "$resolution" | cut -d'x' -f2)"
+            test -n "$width" && test -n "$height"
+
+            adb shell screencap -p /sdcard/gta-ghibli-before-touch.png
+            adb pull /sdcard/gta-ghibli-before-touch.png build/android/emulator-before-touch.png
+
+            left_x="$((width * 10 / 100))"
+            left_y="$((height * 84 / 100))"
+            right_x="$((width * 84 / 100))"
+            right_y="$((height * 55 / 100))"
+            adb shell input swipe "$left_x" "$left_y" "$((left_x + width * 6 / 100))" "$left_y" 600
+            adb shell input swipe "$right_x" "$right_y" "$((right_x + width * 7 / 100))" "$right_y" 600
+            sleep 4
+
+            pid_after="$(adb shell pidof org.gtaghibli.game | tr -d '\r')"
+            test -n "$pid_after" || { echo "FAIL: game process exited after touch gesture injection."; exit 1; }
+            adb shell screencap -p /sdcard/gta-ghibli-after-touch.png
+            adb pull /sdcard/gta-ghibli-after-touch.png build/android/emulator-after-touch.png
+
+            adb logcat -d -t 5000 > build/android/emulator-logcat.txt
+            if grep -Ei 'FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT' build/android/emulator-logcat.txt; then
+              echo "FAIL: Android runtime crash signature detected."
+              exit 1
+            fi
+            echo "PASS: app stayed alive after left/right touch gesture injection."
+            echo "NOTE: emulator input injection is not a physical-phone acceptance test."
+
+      - name: Upload APKs and Android runtime evidence
+        if: always() && steps.export_apks.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: GTA-GHIBLI-Android-ARM64-debug
+          name: GTA-GHIBLI-Android-ARM64-and-emulator-evidence
           path: |
             build/GTA-GHIBLI-debug.apk
-            build/android/apk-badging.txt
+            build/GTA-GHIBLI-x86_64-debug.apk
+            build/android/
           if-no-files-found: error
           retention-days: 7
