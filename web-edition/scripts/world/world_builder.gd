@@ -129,15 +129,28 @@ func _create_road_segment(segment: Dictionary) -> void:
 	shoulder.material_override = _make_material(Color(0.48, 0.43, 0.34))
 	add_child(shoulder)
 
-	var road := MeshInstance3D.new()
+	# The visible road and its collider share one transform so vehicle and
+	# character physics use the same footprint as the rendered drivable surface.
+	var road := StaticBody3D.new()
 	road.name = "RoadSurface_" + edge_id
-	var road_mesh := BoxMesh.new()
-	road_mesh.size = Vector3(road_width, 0.08, segment_length)
-	road.mesh = road_mesh
 	road.position = Vector3(midpoint.x, 0.06, midpoint.z)
 	road.rotation.y = road_rotation
+	road.collision_layer = 1
+	road.collision_mask = 1
+
+	var road_mesh_instance := MeshInstance3D.new()
+	var road_mesh := BoxMesh.new()
+	road_mesh.size = Vector3(road_width, 0.08, segment_length)
+	road_mesh_instance.mesh = road_mesh
 	var road_color := Color(0.12, 0.14, 0.15) if road_type == "arterial" else Color(0.16, 0.17, 0.17)
-	road.material_override = _make_material(road_color)
+	road_mesh_instance.material_override = _make_material(road_color)
+	road.add_child(road_mesh_instance)
+
+	var road_collision := CollisionShape3D.new()
+	var road_shape := BoxShape3D.new()
+	road_shape.size = road_mesh.size
+	road_collision.shape = road_shape
+	road.add_child(road_collision)
 	add_child(road)
 
 	if road_type == "arterial":
