@@ -73,8 +73,13 @@ func _run() -> void:
 	if road_body == null:
 		_fail("The road graph was loaded but its collision-backed main-road body was not created.")
 		return
-	var road_mesh_instance := road_body.get_node_or_null("MeshInstance3D") as MeshInstance3D
-	var road_collision := road_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var road_mesh_instance: MeshInstance3D
+	var road_collision: CollisionShape3D
+	for road_child in road_body.get_children():
+		if road_child is MeshInstance3D:
+			road_mesh_instance = road_child
+		elif road_child is CollisionShape3D:
+			road_collision = road_child
 	if road_mesh_instance == null or road_collision == null or not (road_collision.shape is BoxShape3D):
 		_fail("A road surface is missing its visible mesh or BoxShape3D collider.")
 		return
