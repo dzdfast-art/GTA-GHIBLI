@@ -1,3 +1,21 @@
+# Daily Web engineering update — 2026-12-15
+
+- Repository: `dzdfast-art/GTA-GHIBLI`; main read-only SHA: `464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b`.
+- Development branch: `web/standalone-from-empty-2026-11-22`; starting SHA: `26d620a35558dd00230edc9b03b75792cf53d06d`.
+- Historical PR #35 remains CLOSED and MERGED (merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`). No PR state, main ref, repository settings or publication settings were changed.
+- Changes on the Web branch:
+  - `web-edition/scripts/world/world_builder.gd`: each generated road surface is now a `StaticBody3D`; the visible `BoxMesh` is paired with a `CollisionShape3D` using a `BoxShape3D` with identical dimensions and transform. This adds physical road collision geometry; it does **not** yet prove collision-safe GPS endpoint connectors, road continuity at junctions, or vehicle traversal across every edge.
+  - `web-edition/tests/web_foundation_test.gd`: regression assertions require the main arterial road to be a `StaticBody3D`, contain both its visible mesh and a `BoxShape3D` collider, and match mesh/collider dimensions.
+- Commits: source `7e828be6fc7b4f219997dd294d2eb812012ec7c9`; regression test / branch head `ad12bc5a5c3b683736bbc3ea52c72c2238c13001`.
+- CI: [Web CI run #49513107398](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/49513107398) was triggered for exact head `ad12bc5a5c3b683736bbc3ea52c72c2238c13001`. At the time of this entry it was still in progress; no pass/fail conclusion, browser evidence, export size or hash is claimed yet. The immediately preceding source-only run was cancelled by the workflow concurrency policy when the regression-test commit arrived.
+- Validation status for this change: **NOT VERIFIED pending run #49513107398**. Godot 4.7 import, GDScript parse, foundation regression, Web export and Chromium/WebGL 2 must all pass on this exact head before this change is called tested.
+- Existing route planning still uses graph Dijkstra and bounded nearest-node snapping. Collision-aware start/destination connectors and physics obstruction tests for buildings/water/terrain remain **PLANNED / NOT VERIFIED**. Road body collision geometry is implemented in source but its in-engine behavior remains pending CI.
+- The 4 GB genuine unique-content milestone remains **NOT ACHIEVED**. No source-size or export-size measurement is claimed for this new head yet.
+- Main still contains a Pages-related merge in its history; this branch update creates no deployment and does not alter Pages settings/workflows on main.
+- Next gate: obtain the exact-head CI result, then add deterministic physics-space tests for unobstructed and obstructed route connectors before describing GPS as physically reachable.
+
+---
+
 # Daily Web audit — 2026-12-14 (GitHub source-of-truth)
 
 - Repository: `dzdfast-art/GTA-GHIBLI`, public; default branch `main`.
