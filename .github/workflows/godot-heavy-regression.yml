@@ -1,0 +1,79 @@
+name: Godot heavy runtime regression tests (isolated)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "project.godot"
+      - "tests/**"
+      - "scenes/**"
+      - "scripts/**"
+      - "assets/**"
+      - ".github/workflows/godot-heavy-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-heavy-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  heavy-regression:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - name: Graphics quality runtime
+            script: tests/graphics_quality_pass_test.gd
+          - name: Main scene runtime smoke
+            script: tests/main_scene_runtime_smoke_test.gd
+          - name: Terrain expansion runtime
+            script: tests/terrain_expansion_runtime_test.gd
+          - name: Video reference world flow
+            script: tests/video_reference_world_flow_test.gd
+    steps:
+      - name: Check out the selected branch without write credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+
+      - name: Install Godot 4.7.2
+        uses: solarlabyrinth/action-setup-godot@d9f6c080367bc8e35dd623433be29e9f59f53a87
+        with:
+          version: 4.7.2-stable
+          export-templates: false
+
+      - name: Import project resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/test-logs
+          godot --headless --editor --path . --quit 2>&1 | tee build/test-logs/import.log
+          if grep -q "ERROR:" build/test-logs/import.log; then
+            echo "Resource import emitted an ERROR."
+            exit 1
+          fi
+
+      - name: Run one heavy test in an isolated runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="build/test-logs/${{ matrix.script }}.log"
+          mkdir -p "$(dirname "$log")"
+          godot --headless --path . --script "res://${{ matrix.script }}" 2>&1 | tee "$log"
+
+      - name: Upload complete test log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: godot-heavy-${{ matrix.script }}
+          path: build/test-logs/
+          if-no-files-found: warn
+          retention-days: 7

@@ -168,6 +168,9 @@ jobs:
       - name: Test mobile joystick, player movement, and camera touch isolation
         run: godot --headless --path . --script res://tests/mobile_controls_regression_test.gd
 
+      - name: Test four-direction joystick and touch camera matrix
+        run: godot --headless --path . --script res://tests/joystick_camera_four_direction_test.gd
+
       - name: Test first mission objective flow
         run: godot --headless --path . --script res://tests/mission_manager_test.gd
 
