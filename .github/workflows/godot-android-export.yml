@@ -81,14 +81,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
-          test -x "$aapt"
+          apkanalyzer="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -print -quit)"
+          test -x "$apkanalyzer"
 
-          "$aapt" dump badging build/GTA-GHIBLI-debug.apk > build/android/arm64-apk-badging.txt
-          "$aapt" dump badging build/GTA-GHIBLI-x86_64-debug.apk > build/android/x86_64-apk-badging.txt
+          arm64_package="$("$apkanalyzer" manifest application-id build/GTA-GHIBLI-debug.apk)"
+          x86_package="$("$apkanalyzer" manifest application-id build/GTA-GHIBLI-x86_64-debug.apk)"
+          printf 'ARM64_PACKAGE_ID=%s\n' "$arm64_package" | tee build/android/arm64-apk-badging.txt
+          printf 'X86_64_PACKAGE_ID=%s\n' "$x86_package" | tee build/android/x86_64-apk-badging.txt
 
-          grep -Fq "package: name='org.gtaghibli.game'" build/android/arm64-apk-badging.txt
-          grep -Fq "package: name='org.gtaghibli.game'" build/android/x86_64-apk-badging.txt
+          grep -Fxq "ARM64_PACKAGE_ID=org.gtaghibli.game" build/android/arm64-apk-badging.txt
+          grep -Fxq "X86_64_PACKAGE_ID=org.gtaghibli.game" build/android/x86_64-apk-badging.txt
 
           unzip -Z1 build/GTA-GHIBLI-debug.apk | grep -Eq '^lib/arm64-v8a/.+\.so
           unzip -Z1 build/GTA-GHIBLI-x86_64-debug.apk | grep -Eq '^lib/x86_64/.+\.so
