@@ -1,30 +1,34 @@
-# Genspark branch recovery record
+# Web-first recovery and validation record
 
 Date: 2026-12-15
 
-## Independently verified
+## Acceptance scope
 
-- The requested branch name was absent from GitHub before recovery.
-- The claimed local Genspark commit 965e8dd430700da216d533a7d903d8faf01c765d was not present in GitHub.
-- The repository default branch was main at 464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b.
-- The connected GitHub integration has push permission.
+GTA-GHIBLI is being validated as a browser-first game. Android APK exports, Android emulators, and physical-phone testing are not acceptance requirements and are intentionally excluded from this remediation branch.
 
-## Recovery action
+## Verified baseline before this remediation
 
-The requested branch name was recreated from the verified main commit. This restores the remote branch name, not the missing local Genspark Git object.
+- Godot project import and validation passed.
+- Four isolated heavy runtime tests passed.
+- Root Web export rendered a 1280x720 WebGL 2 canvas with 18,624 draw calls, 249 sampled colors, and 532 sampled pixels different from the corner.
+- Root Web mobile viewport measured 360x806 with no page-level horizontal overflow.
+- Standalone Web Edition foundation test passed for player movement, vehicle use, missions, minimap and world entities.
+- The previous standalone Web Edition browser smoke test covered keyboard/mouse events and rendering, but did not test touch. Its player controller did not implement touchscreen movement or touch-camera input.
 
-The exact historical commit SHA cannot be recreated from its SHA string. A Git commit hash is derived from its tree, parent(s), author, committer, timestamps, and message. The Genspark workspace archive URL supplied in the conversation was not accessible to this execution environment, so its exact 273-file tree cannot be recovered from that unavailable local checkout.
+## Remediation added in this branch
 
-A new replacement commit is therefore created on the same branch. It must not be described as the original Genspark commit.
+- Add a visible virtual joystick and action buttons to the standalone Web Edition on touch-capable browsers.
+- Support player movement in all four directions via actual Input actions.
+- Support touch camera look from the right side of the viewport.
+- Keep camera world yaw and pitch independent of the player body's facing rotation.
+- Add an automated Godot runtime regression test for actual player travel in all four directions, camera look in four axes, and jump-button press/release.
+- Extend Chromium smoke coverage to a touch-enabled context, deliver joystick/camera gestures, and check the 360x806 mobile page layout.
+- Remove the Android APK/emulator workflow from this branch.
 
-## Replacement scope
+## Recovery/provenance limitations
 
-- Add an all-direction joystick and touch-camera regression test.
-- Run four high-memory runtime tests independently on GitHub-hosted runners.
-- Add a Godot 4.7.2 Android ARM64 export and APK metadata workflow.
-- Add browser render instrumentation and desktop/mobile screenshots to the temporary Web preview workflow.
-- Preserve main unchanged; no merge and no production deployment.
+The requested historical commit 965e8dd430700da216d533a7d903d8faf01c765d was not found in GitHub. Its SHA string alone cannot recreate the original Git object. The exact external Genspark 70-file archive was not accessible to this execution environment; the original file tree is therefore not claimed as restored.
 
-## Acceptance limits
+## Safety
 
-A passing export workflow proves only the scoped build/test. It does not prove physical-device gameplay. Browser screenshot and WebGL draw-call evidence apply only to the export tested by that CI run; they do not prove every public hosting target or a Vercel-protected deployment is available.
+All modifications are confined to the isolated recovery branch and Draft PR #159. The main branch is not modified, no merge is performed, and no public Vercel deployment or production setting is changed.

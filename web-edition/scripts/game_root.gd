@@ -4,11 +4,13 @@ const WORLD_SCRIPT = preload("res://scripts/world/world_builder.gd")
 const PLAYER_SCRIPT = preload("res://scripts/player/player_controller.gd")
 const MISSION_SCRIPT = preload("res://scripts/systems/mission_manager.gd")
 const HUD_SCRIPT = preload("res://scripts/ui/game_hud.gd")
+const MOBILE_CONTROLS_SCRIPT = preload("res://scripts/ui/mobile_controls.gd")
 
 var _world: Node3D
 var _player: CharacterBody3D
 var _missions: Node
 var _hud: CanvasLayer
+var _mobile_controls: CanvasLayer
 var _location_elapsed: float = 0.0
 var _minimap_elapsed: float = 0.0
 
@@ -34,6 +36,7 @@ func _ready() -> void:
 	_hud.name = "GameplayHUD"
 	add_child(_hud)
 
+	_create_mobile_controls()
 	_connect_gameplay_signals()
 	_hud.call("set_objective", _missions.call("get_objective"))
 	_hud.call("set_wallet", _missions.call("get_wallet"))
@@ -50,6 +53,29 @@ func _process(delta: float) -> void:
 	if _minimap_elapsed >= 0.12 and _player != null and _hud != null:
 		_minimap_elapsed = 0.0
 		_hud.call("update_minimap", _player.global_position, _player.global_rotation.y)
+
+
+func _create_mobile_controls() -> void:
+	if not _supports_touch_input():
+		return
+	_mobile_controls = MOBILE_CONTROLS_SCRIPT.new() as CanvasLayer
+	_mobile_controls.name = "MobileControls"
+	add_child(_mobile_controls)
+	_mobile_controls.interaction_requested.connect(_player._try_interact)
+	_mobile_controls.map_requested.connect(_on_mobile_map_requested)
+
+
+func _supports_touch_input() -> bool:
+	if DisplayServer.is_touchscreen_available():
+		return true
+	if OS.has_feature("web"):
+		return bool(JavaScriptBridge.eval("navigator.maxTouchPoints > 0"))
+	return false
+
+
+func _on_mobile_map_requested() -> void:
+	if _player != null:
+		_player.map_toggled.emit()
 
 
 func _connect_gameplay_signals() -> void:
