@@ -62,6 +62,9 @@ jobs:
       - name: Run gameplay foundation regression test
         run: godot --headless --path web-edition --script res://tests/web_foundation_test.gd
 
+      - name: Run four-direction mobile gameplay regression test
+        run: godot --headless --path web-edition --script res://tests/mobile_web_controls_test.gd
+
       - name: Export WebAssembly game to the ephemeral runner
         run: |
           mkdir -p web-edition/build/web

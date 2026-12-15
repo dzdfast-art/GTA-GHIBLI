@@ -14,9 +14,12 @@ var _camera_pivot: Node3D
 var _spring_arm: SpringArm3D
 var _visual: MeshInstance3D
 var _orbiting: bool = false
+var _camera_touch_index: int = -1
 var _current_target: Node3D
 var _driven_vehicle: Node3D
 var _camera_sensitivity: float = 0.0045
+var _camera_yaw: float = 0.0
+var _camera_pitch: float = -0.16
 
 
 func _ready() -> void:
@@ -28,6 +31,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_sync_camera_pivot()
 	if _driven_vehicle != null:
 		prompt_changed.emit("E — Exit vehicle")
 		return
@@ -78,7 +82,24 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			var screen_width := get_viewport().get_visible_rect().size.x
+			if _camera_touch_index == -1 and touch.position.x >= screen_width * 0.60:
+				_camera_touch_index = touch.index
+				get_viewport().set_input_as_handled()
+		elif touch.index == _camera_touch_index:
+			_camera_touch_index = -1
+			get_viewport().set_input_as_handled()
+
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if drag.index == _camera_touch_index:
+			_apply_camera_look(drag.relative)
+			get_viewport().set_input_as_handled()
+
+	elif event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
 		if mouse_button.button_index == MOUSE_BUTTON_RIGHT:
 			_orbiting = mouse_button.pressed
@@ -87,21 +108,31 @@ func _unhandled_input(event: InputEvent) -> void:
 			_spring_arm.spring_length = maxf(3.0, _spring_arm.spring_length - 0.5)
 		elif mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN and mouse_button.pressed:
 			_spring_arm.spring_length = minf(10.0, _spring_arm.spring_length + 0.5)
+
 	elif event is InputEventMouseMotion and _orbiting:
 		var motion := event as InputEventMouseMotion
-		_camera_pivot.rotate_y(-motion.relative.x * _camera_sensitivity)
-		_camera_pivot.rotation.x = clampf(
-			_camera_pivot.rotation.x - motion.relative.y * _camera_sensitivity,
-			-0.72,
-			0.32
-		)
+		_apply_camera_look(motion.relative)
 		get_viewport().set_input_as_handled()
+
 	elif event.is_action_pressed("interact"):
 		_try_interact()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("toggle_map"):
 		map_toggled.emit()
 		get_viewport().set_input_as_handled()
+
+
+func _apply_camera_look(pointer_delta: Vector2) -> void:
+	_camera_yaw = wrapf(_camera_yaw - pointer_delta.x * _camera_sensitivity, -PI, PI)
+	_camera_pitch = clampf(_camera_pitch - pointer_delta.y * _camera_sensitivity, -0.72, 0.32)
+	_sync_camera_pivot()
+
+
+func _sync_camera_pivot() -> void:
+	if not is_instance_valid(_camera_pivot):
+		return
+	_camera_pivot.global_position = global_position + Vector3(0.0, 1.55, 0.0)
+	_camera_pivot.global_rotation = Vector3(_camera_pitch, _camera_yaw, 0.0)
 
 
 func _try_interact() -> void:
@@ -207,11 +238,12 @@ func _create_character() -> void:
 
 
 func _create_camera() -> void:
+	_camera_yaw = global_rotation.y
+	_camera_pitch = -0.16
 	_camera_pivot = Node3D.new()
 	_camera_pivot.name = "CameraPivot"
-	_camera_pivot.position = Vector3(0.0, 1.55, 0.0)
-	_camera_pivot.rotation.x = -0.16
 	add_child(_camera_pivot)
+	_camera_pivot.top_level = true
 
 	_spring_arm = SpringArm3D.new()
 	_spring_arm.spring_length = 6.5
@@ -223,6 +255,7 @@ func _create_camera() -> void:
 	camera.current = true
 	camera.fov = 68.0
 	_spring_arm.add_child(camera)
+	_sync_camera_pivot()
 
 
 func _make_material(color: Color) -> StandardMaterial3D:

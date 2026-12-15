@@ -115,7 +115,81 @@ async function main() {
     await page.mouse.move(645, 350, { steps: 4 });
     await page.mouse.up({ button: "right" });
     await page.keyboard.press("m");
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(350);
+
+    // Open a separate Chromium context with touch support enabled. The exported
+    // Godot Web build must detect touch and accept joystick + camera gestures.
+    const touchContext = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      hasTouch: true,
+      deviceScaleFactor: 1
+    });
+    const touchPage = await touchContext.newPage();
+    const touchErrors = [];
+    touchPage.on("pageerror", error => touchErrors.push(error.message));
+    touchPage.on("console", message => {
+      if (message.type() === "error") touchErrors.push(message.text());
+    });
+    const touchResponse = await touchPage.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
+    assert.equal(touchResponse && touchResponse.status(), 200, "Touch Web game did not return HTTP 200");
+    await touchPage.waitForSelector("canvas", { state: "visible", timeout: 90000 });
+    await touchPage.waitForFunction(() => {
+      const canvas = document.querySelector("canvas");
+      return !!canvas && canvas.width > 0 && canvas.height > 0;
+    }, { timeout: 30000 });
+    await touchPage.waitForTimeout(7000);
+
+    const touchState = await touchPage.evaluate(() => {
+      const rect = document.querySelector("canvas").getBoundingClientRect();
+      return {
+        maxTouchPoints: navigator.maxTouchPoints,
+        canvasRect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+      };
+    });
+    assert.ok(touchState.maxTouchPoints > 0, "Chromium touch emulation was not enabled");
+    const touchSession = await touchContext.newCDPSession(touchPage);
+    const box = touchState.canvasRect;
+    const dispatchTouch = async (type, id, x, y) => {
+      const touchPoints = type === "touchEnd"
+        ? []
+        : [{ id, x, y, radiusX: 1, radiusY: 1, force: 1 }];
+      await touchSession.send("Input.dispatchTouchEvent", { type, touchPoints });
+    };
+
+    // Move the left virtual stick upward, then drag the camera on the right.
+    const stickX = box.x + box.width * 0.078;
+    const stickY = box.y + box.height * 0.86;
+    await dispatchTouch("touchStart", 1, stickX, stickY);
+    await dispatchTouch("touchMove", 1, stickX, stickY - box.height * 0.075);
+    await touchPage.waitForTimeout(350);
+    await dispatchTouch("touchEnd", 1, stickX, stickY - box.height * 0.075);
+
+    const cameraX = box.x + box.width * 0.82;
+    const cameraY = box.y + box.height * 0.48;
+    await dispatchTouch("touchStart", 2, cameraX, cameraY);
+    await dispatchTouch("touchMove", 2, cameraX + box.width * 0.035, cameraY - box.height * 0.025);
+    await touchPage.waitForTimeout(350);
+    await dispatchTouch("touchEnd", 2, cameraX + box.width * 0.035, cameraY - box.height * 0.025);
+
+    await touchPage.setViewportSize({ width: 360, height: 806 });
+    await touchPage.waitForTimeout(500);
+    const mobileLayout = await touchPage.evaluate(() => ({
+      clientWidth: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      clientHeight: document.documentElement.clientHeight,
+      scrollHeight: document.documentElement.scrollHeight
+    }));
+    assert.ok(
+      mobileLayout.scrollWidth <= mobileLayout.clientWidth + 1,
+      "Unintended page-level horizontal overflow at 360x806: " + JSON.stringify(mobileLayout)
+    );
+
+    assert.deepEqual(touchErrors, [], "The touch browser reported JavaScript/runtime errors");
+    await touchPage.screenshot({ path: "/tmp/gta-ghibli-web-edition-touch.png" });
+    console.log("PASS: Chromium touch context detected " + touchState.maxTouchPoints + " touch points.");
+    console.log("PASS: touchscreen joystick and camera drag gestures were delivered.");
+    console.log("PASS: 360x806 mobile viewport has no page-level horizontal overflow: " + JSON.stringify(mobileLayout));
+    await touchContext.close();
 
     assert.deepEqual(externalRequests, [], "The game requested an external network resource");
     assert.deepEqual(runtimeErrors, [], "The browser reported JavaScript/runtime errors");
