@@ -185,22 +185,25 @@ jobs:
           set -euo pipefail
           sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$sdk_root"
-          aapt="$sdk_root/build-tools/36.0.0/aapt"
+          aapt2="$sdk_root/build-tools/36.0.0/aapt2"
+          test -x "$aapt2"
           for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-x86_64-debug.apk; do
             test -s "$apk"
             unzip -tq "$apk"
-            "$aapt" dump badging "$apk" > "$apk.badging.txt"
-            "$aapt" dump permissions "$apk" > "$apk.permissions.txt"
-            grep -Fq "package: name='org.gtaghibli.game'" "$apk.badging.txt"
-            if grep -Eiq 'android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' "$apk.permissions.txt"; then
+            "$aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$apk.manifest.txt"
+            if ! grep -Fq 'package="org.gtaghibli.game"' "$apk.manifest.txt"; then
+              echo "Unexpected or missing Android package ID in $apk."
+              grep -n 'package=' "$apk.manifest.txt" || true
+              exit 1
+            fi
+            if grep -Eiq 'android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' "$apk.manifest.txt"; then
               echo "Unexpected sensitive Android permission found in $apk."
+              grep -Ei 'android[.]permission[.]' "$apk.manifest.txt" || true
               exit 1
             fi
           done
-          cp build/GTA-GHIBLI-debug.apk.badging.txt build/arm64-apk-badging.txt
-          cp build/GTA-GHIBLI-debug.apk.permissions.txt build/arm64-apk-permissions.txt
-          cp build/GTA-GHIBLI-x86_64-debug.apk.badging.txt build/x86_64-apk-badging.txt
-          cp build/GTA-GHIBLI-x86_64-debug.apk.permissions.txt build/x86_64-apk-permissions.txt
+          cp build/GTA-GHIBLI-debug.apk.manifest.txt build/arm64-apk-manifest.txt
+          cp build/GTA-GHIBLI-x86_64-debug.apk.manifest.txt build/x86_64-apk-manifest.txt
 
       - name: Record APK sizes and SHA-256 digests
         shell: bash
