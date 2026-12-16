@@ -146,21 +146,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          ANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/apkanalyzer' -perm -u+x | sort -V | tail -n 1)"
+          if [[ -z "$ANALYZER" ]]; then
+            echo "apkanalyzer was not found in the installed Android command-line tools."
+            exit 1
+          fi
           for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-qa-x86_64.apk; do
             test -s "$apk"
             unzip -tq "$apk"
-            "$AAPT" dump badging "$apk" > "$apk.badging.txt"
-            "$AAPT" dump permissions "$apk" > "$apk.permissions.txt"
-            grep -Fq "package: name='org.gtaghibli.game'" "$apk.badging.txt"
-            if grep -Eiq 'android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' "$apk.permissions.txt"; then
+            "$ANALYZER" apk summary "$apk" > "$apk.summary.txt"
+            "$ANALYZER" manifest application-id "$apk" > "$apk.application-id.txt"
+            "$ANALYZER" manifest permissions "$apk" > "$apk.permissions.txt"
+            grep -Fxq "org.gtaghibli.game" "$apk.application-id.txt"
+            if grep -Eiq '^android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)$' "$apk.permissions.txt"; then
               echo "Unexpected sensitive Android permission found in $apk."
+              grep -Ei '^android[.]permission[.]' "$apk.permissions.txt" || true
               exit 1
             fi
           done
-          cp build/GTA-GHIBLI-debug.apk.badging.txt build/apk-badging.txt
+          cp build/GTA-GHIBLI-debug.apk.summary.txt build/apk-summary.txt
           cp build/GTA-GHIBLI-debug.apk.permissions.txt build/apk-permissions.txt
-          cp build/GTA-GHIBLI-qa-x86_64.apk.badging.txt build/qa-apk-badging.txt
+          cp build/GTA-GHIBLI-qa-x86_64.apk.summary.txt build/qa-apk-summary.txt
           cp build/GTA-GHIBLI-qa-x86_64.apk.permissions.txt build/qa-apk-permissions.txt
 
       - name: Record exact ARM64 APK size and SHA-256
@@ -186,9 +192,9 @@ jobs:
           path: |
             build/GTA-GHIBLI-debug.apk
             build/GTA-GHIBLI-qa-x86_64.apk
-            build/apk-badging.txt
+            build/apk-summary.txt
             build/apk-permissions.txt
-            build/qa-apk-badging.txt
+            build/qa-apk-summary.txt
             build/qa-apk-permissions.txt
             build/apk-size.txt
             build/apk-sha256.txt
