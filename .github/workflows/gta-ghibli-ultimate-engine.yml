@@ -32,7 +32,7 @@ permissions:
 
 concurrency:
   group: gta-ghibli-ultimate-engine-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   diagnose-and-godot:
@@ -102,7 +102,7 @@ jobs:
   web-build-and-chromium:
     name: Export Web, verify integrity, and launch in Chromium
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     needs: diagnose-and-godot
     steps:
       - name: Checkout without persisted credentials
