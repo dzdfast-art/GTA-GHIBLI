@@ -119,6 +119,11 @@ for elapsed in $(seq 1 "$OBSERVATION_SECONDS"); do
   fi
   if (( elapsed % 15 == 0 )); then
     printf 'PROCESS_ALIVE_AT_SECOND=%s\n' "$elapsed" >> "$OUTPUT_DIR/process.txt"
+    {
+      printf '\nELAPSED_SECONDS=%s\n' "$elapsed"
+      adb shell dumpsys meminfo "$PACKAGE_NAME" 2>&1 || true
+    } >> "$OUTPUT_DIR/app-memory-profile.txt"
+    adb shell cat /proc/meminfo > "$OUTPUT_DIR/device-meminfo-\${elapsed}s.txt" 2>/dev/null || true
   fi
   sleep 1
 done
