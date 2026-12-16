@@ -37,7 +37,7 @@ function safeHeader(response, name) {
 
 function retryDelayMs(response, fallbackMs, now = Date.now) {
   const raw = response && response.headers && response.headers.get('retry-after');
-  if (raw && /^[0-9]+(?:\\.[0-9]+)?$/.test(raw)) {
+  if (raw && /^[0-9]+(?:\.[0-9]+)?$/.test(raw)) {
     const seconds = Number(raw);
     if (Number.isFinite(seconds)) {
       return Math.min(MAX_RETRY_AFTER_MS, Math.max(1000, Math.ceil(seconds * 1000)));
@@ -130,7 +130,7 @@ async function invokeRealHandler(handler, method) {
   }
 
   const host = url.hostname.toLowerCase();
-  const path = decodeURIComponent(url.pathname.replace(/^\\/+/, ''));
+  const path = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
   if (
     url.protocol !== 'https:' ||
     url.username ||
@@ -194,7 +194,7 @@ async function main() {
   }
 
   const contentRange = getResponse.headers.get('content-range') || '';
-  const match = /^bytes 0-63\\/([0-9]+)$/i.exec(contentRange);
+  const match = /^bytes 0-63\/([0-9]+)$/i.exec(contentRange);
   if (!match || Number(match[1]) <= RANGE_END) {
     try { await getResponse.body?.cancel(); } catch {}
     fail('The private Blob GET returned an invalid Content-Range.');
@@ -216,7 +216,7 @@ if (require.main === module) {
   main().catch((error) => {
     console.error('LIVE_BLOB_ACCEPTANCE=FAIL');
     const message = error && typeof error.message === 'string' ? error.message : '';
-    console.error(/^[A-Za-z0-9 .,:;=_()\\/-]{1,240}$/.test(message)
+    console.error(/^[A-Za-z0-9 .,:;=_()\/-]{1,240}$/.test(message)
       ? message
       : 'A failure occurred; provider details were withheld.');
     process.exitCode = 1;
