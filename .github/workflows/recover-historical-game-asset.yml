@@ -19,24 +19,18 @@ jobs:
       - name: Checkout recovery branch
         uses: actions/checkout@v4
 
-      - name: Validate required secrets
+      - name: Validate Vercel credential
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          RECOVERY_ARCHIVE_PASSWORD: ${{ secrets.RECOVERY_ARCHIVE_PASSWORD }}
         run: |
           set -euo pipefail
           if [[ -z "${VERCEL_TOKEN:-}" ]]; then
-            echo "::error::Repository secret VERCEL_TOKEN is missing."
-            exit 1
-          fi
-          if [[ -z "${RECOVERY_ARCHIVE_PASSWORD:-}" ]]; then
-            echo "::error::Repository secret RECOVERY_ARCHIVE_PASSWORD is missing."
+            echo "::error::Repository secret VERCEL_TOKEN is missing. No source was retrieved."
             exit 1
           fi
           echo "::add-mask::$VERCEL_TOKEN"
-          echo "::add-mask::$RECOVERY_ARCHIVE_PASSWORD"
-          echo "Required secrets are configured."
+          echo "Vercel credential is configured."
 
       - name: Retrieve four Vercel deployment copies and verify SHA-1
         shell: bash
@@ -44,25 +38,24 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: bash tools/recovery/recover-game-asset-ci.sh
 
-      - name: Encrypt recovered files and manifest
+      - name: Encrypt recovered files for the owner
         shell: bash
-        env:
-          RECOVERY_ARCHIVE_PASSWORD: ${{ secrets.RECOVERY_ARCHIVE_PASSWORD }}
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz"
-          encrypted="$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.enc"
+          encrypted="$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.gpg"
           cleanup() {
             rm -rf vercel-game-asset-recovery
             rm -f "$archive"
           }
           trap cleanup EXIT
+          gpg --batch --import tools/recovery/recovery-public-key.asc
           tar -C vercel-game-asset-recovery -czf "$archive" .
-          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
-            -in "$archive" -out "$encrypted" \
-            -pass env:RECOVERY_ARCHIVE_PASSWORD
+          gpg --batch --yes --trust-model always \
+            --recipient A0703E974A442B10E283632A80F4B1492329D9C1 \
+            --output "$encrypted" --encrypt "$archive"
           test -s "$encrypted"
-          sha256sum "$encrypted" > "$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.enc.sha256"
+          sha256sum "$encrypted" > "$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.gpg.sha256"
           echo "Encrypted archive created; plaintext source directory and archive are removed from runner workspace."
 
       - name: Upload encrypted recovery package (1-day retention)
@@ -70,7 +63,7 @@ jobs:
         with:
           name: gta-ghibli-game-asset-recovery-encrypted
           path: |
-            ${{ runner.temp }}/gta-ghibli-game-asset-recovery.tar.gz.enc
-            ${{ runner.temp }}/gta-ghibli-game-asset-recovery.tar.gz.enc.sha256
+            ${{ runner.temp }}/gta-ghibli-game-asset-recovery.tar.gz.gpg
+            ${{ runner.temp }}/gta-ghibli-game-asset-recovery.tar.gz.gpg.sha256
           if-no-files-found: error
           retention-days: 1
