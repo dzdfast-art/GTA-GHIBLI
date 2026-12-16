@@ -22,14 +22,14 @@ def capture_screenshot(page, destination: Path) -> dict:
     try:
         result = session.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True})
         data = base64.b64decode(result["data"], validate=True)
-        if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise RuntimeError("Chromium returned data without a valid PNG signature")
         if len(data) < 1024:
             raise RuntimeError(f"Chromium screenshot is unexpectedly small ({len(data)} bytes)")
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(data)
         saved = destination.read_bytes()
-        if saved != data or not saved.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if saved != data or not saved.startswith(b"\x89PNG\r\n\x1a\n"):
             raise RuntimeError("Saved screenshot failed its read-back integrity check")
         return {"path": str(destination), "size_bytes": len(saved), "format": "png", "verified": True}
     finally:
