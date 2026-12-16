@@ -101,7 +101,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;36.0.0"
           # setup-android has already accepted installed SDK licenses; avoid a yes|sdkmanager broken pipe under pipefail.
 
       - name: Install Godot 4.7 and Android export templates
@@ -185,7 +185,7 @@ jobs:
           set -euo pipefail
           sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$sdk_root"
-          aapt="$sdk_root/build-tools/35.0.1/aapt"
+          aapt="$sdk_root/build-tools/36.0.0/aapt"
           for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-x86_64-debug.apk; do
             test -s "$apk"
             unzip -tq "$apk"
