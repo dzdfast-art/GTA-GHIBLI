@@ -27,15 +27,15 @@ def _known_hwui_egl_success(line: str) -> bool:
 def classify_log(text: str, package: str = "org.gtaghibli.game") -> dict[str, Any]:
     package_re = re.escape(package)
     fatal_patterns: list[tuple[str, re.Pattern[str]]] = [
-        ("android_fatal_exception", re.compile(r"\\bFATAL EXCEPTION\\b", re.IGNORECASE)),
-        ("android_fatal_signal", re.compile(r"\\bFatal signal\\b|\\bSIGSEGV\\b|\\bSIGABRT\\b", re.IGNORECASE)),
-        ("application_not_responding", re.compile(rf"\\bANR in\\s+{package_re}\\b", re.IGNORECASE)),
-        ("android_process_died", re.compile(rf"\\bProcess\\s+{package_re}\\b.*\\bhas died\\b", re.IGNORECASE)),
-        ("godot_script_error", re.compile(r"\\bSCRIPT ERROR:", re.IGNORECASE)),
-        ("godot_parser_error", re.compile(r"\\bParser Error:", re.IGNORECASE)),
+        ("android_fatal_exception", re.compile(r"\bFATAL EXCEPTION\b", re.IGNORECASE)),
+        ("android_fatal_signal", re.compile(r"\bFatal signal\b|\bSIGSEGV\b|\bSIGABRT\b", re.IGNORECASE)),
+        ("application_not_responding", re.compile(rf"\bANR in\s+{package_re}\b", re.IGNORECASE)),
+        ("android_process_died", re.compile(rf"\bProcess\s+{package_re}\b.*\bhas died\b", re.IGNORECASE)),
+        ("godot_script_error", re.compile(r"\bSCRIPT ERROR:", re.IGNORECASE)),
+        ("godot_parser_error", re.compile(r"\bParser Error:", re.IGNORECASE)),
         ("godot_startup_failure", re.compile(r"Unable to instantiate|Unable to create DisplayServer", re.IGNORECASE)),
-        ("shader_failure", re.compile(r"SceneShaderGLES3: Program linking failed|\\bshader\\b.*\\b(?:failed|failure|error)\\b", re.IGNORECASE)),
-        ("egl_hard_failure", re.compile(r"\\bEGL_BAD_(?:ALLOC|MATCH|CONTEXT|DISPLAY|SURFACE)\\b|\\bGL_OUT_OF_MEMORY\\b", re.IGNORECASE)),
+        ("shader_failure", re.compile(r"SceneShaderGLES3: Program linking failed|\bshader\b.*\b(?:failed|failure|error)\b", re.IGNORECASE)),
+        ("egl_hard_failure", re.compile(r"\bEGL_BAD_(?:ALLOC|MATCH|CONTEXT|DISPLAY|SURFACE)\b|\bGL_OUT_OF_MEMORY\b", re.IGNORECASE)),
     ]
 
     fatal_matches: list[dict[str, str]] = []
