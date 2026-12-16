@@ -1,0 +1,72 @@
+name: Recover historical game-asset.js (encrypted)
+
+on:
+  push:
+    branches:
+      - recovery/game-asset-source-actions-20261217
+    paths:
+      - 'recovery-trigger/START.txt'
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    name: Retrieve, verify, and encrypt historical source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout recovery branch
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RECOVERY_ARCHIVE_PASSWORD: ${{ secrets.RECOVERY_ARCHIVE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${VERCEL_TOKEN:-}" ]]; then
+            echo "::error::Repository secret VERCEL_TOKEN is missing."
+            exit 1
+          fi
+          if [[ -z "${RECOVERY_ARCHIVE_PASSWORD:-}" ]]; then
+            echo "::error::Repository secret RECOVERY_ARCHIVE_PASSWORD is missing."
+            exit 1
+          fi
+          echo "::add-mask::$VERCEL_TOKEN"
+          echo "::add-mask::$RECOVERY_ARCHIVE_PASSWORD"
+          echo "Required secrets are configured."
+
+      - name: Retrieve four Vercel deployment copies and verify SHA-1
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: bash tools/recovery/recover-game-asset-ci.sh
+
+      - name: Encrypt recovered files and manifest
+        shell: bash
+        env:
+          RECOVERY_ARCHIVE_PASSWORD: ${{ secrets.RECOVERY_ARCHIVE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz"
+          encrypted="$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.enc"
+          tar -C vercel-game-asset-recovery -czf "$archive" .
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in "$archive" -out "$encrypted" \
+            -pass env:RECOVERY_ARCHIVE_PASSWORD
+          test -s "$encrypted"
+          sha256sum "$encrypted" > "$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.enc.sha256"
+          rm -f "$archive"
+          echo "Encrypted archive created; plaintext archive removed from runner workspace."
+
+      - name: Upload encrypted recovery package (1-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta-ghibli-game-asset-recovery-encrypted
+          path: |
+            ${{ runner.temp }}/gta-ghibli-game-asset-recovery.tar.gz.enc
+            ${{ runner.temp }}/gta-ghibli-game-asset-recovery.tar.gz.enc.sha256
+          if-no-files-found: error
+          retention-days: 1
