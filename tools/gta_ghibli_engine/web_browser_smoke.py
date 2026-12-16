@@ -16,12 +16,22 @@ REQUIRED_ASSETS = {"index.js", "index.wasm", "index.pck"}
 VOICE_GUARD_PATH = "scripts/web/voice_fetch_redirect_guard.js"
 
 
-def capture_screenshot(page, destination: Path) -> None:
-    """Capture Chromium without Playwright screenshot font-wait behavior."""
+def capture_screenshot(page, destination: Path) -> dict:
+    """Capture and verify a real PNG from Chromium's DevTools protocol."""
     session = page.context.new_cdp_session(page)
     try:
         result = session.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True})
-        destination.write_bytes(base64.b64decode(result["data"]))
+        data = base64.b64decode(result["data"], validate=True)
+        if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+            raise RuntimeError("Chromium returned data without a valid PNG signature")
+        if len(data) < 1024:
+            raise RuntimeError(f"Chromium screenshot is unexpectedly small ({len(data)} bytes)")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(data)
+        saved = destination.read_bytes()
+        if saved != data or not saved.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+            raise RuntimeError("Saved screenshot failed its read-back integrity check")
+        return {"path": str(destination), "size_bytes": len(saved), "format": "png", "verified": True}
     finally:
         session.detach()
 
@@ -33,6 +43,7 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
     console_errors: list[str] = []
     failed_requests: list[str] = []
     browser_state: dict[str, object] = {}
+    screenshot_evidence: dict[str, object] = {"verified": False}
     evidence_dir.mkdir(parents=True, exist_ok=True)
 
     class WebHandler(SimpleHTTPRequestHandler):
@@ -130,10 +141,9 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
                 }"""
             )
             try:
-                capture_screenshot(page, evidence_dir / "web-preview.png")
+                screenshot_evidence = capture_screenshot(page, evidence_dir / "web-preview.png")
             except Exception as screenshot_exc:
-                # Screenshot is supplementary; the runtime checks remain authoritative.
-                console_errors.append(f"Screenshot capture warning: {screenshot_exc}")
+                errors.append(f"Screenshot capture or verification failed: {type(screenshot_exc).__name__}: {screenshot_exc}")
 
             if browser_state["title"] != "GTA GHIBLI":
                 errors.append(f"Unexpected browser title: {browser_state['title']!r}")
@@ -175,7 +185,7 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
                         bodyText: document.body ? document.body.innerText.slice(0, 1000) : ""
                     })"""
                 )
-                capture_screenshot(page, evidence_dir / "web-preview-failure.png")
+                screenshot_evidence = capture_screenshot(page, evidence_dir / "web-preview-failure.png")
             except Exception as diagnostic_exc:
                 errors.append(f"Failure diagnostics unavailable: {diagnostic_exc}")
     finally:
@@ -190,6 +200,7 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
         "url": url,
         "browser": "Chromium (headless)",
         "browser_state": browser_state,
+        "screenshot": screenshot_evidence,
         "asset_responses": responses,
         "javascript_errors": page_errors,
         "console_errors": console_errors,
