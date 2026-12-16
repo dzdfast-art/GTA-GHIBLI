@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test test/game-asset.test.cjs",
-    "postinstall": "node test/game-asset-build-live.cjs"
+    "test": "node --test test/game-asset.test.cjs test/package-lifecycle.test.cjs",
+    "test:blob:live": "node test/game-asset-build-live.cjs"
   },
   "dependencies": {
     "@vercel/blob": "2.9.0"
