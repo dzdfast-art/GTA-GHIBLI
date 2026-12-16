@@ -1,0 +1,222 @@
+name: GTA-GHIBLI Ultimate Engine
+
+on:
+  push:
+    branches: [feat/gta-ghibli-free-engineering-agent, "agent/repair-*"]
+    paths:
+      - ".github/workflows/gta-ghibli-ultimate-engine.yml"
+      - "tools/gta_ghibli_engine/**"
+      - "tests/test_gta_ghibli_engine.py"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scripts/**"
+      - "scenes/**"
+      - "tests/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/gta-ghibli-ultimate-engine.yml"
+      - "tools/gta_ghibli_engine/**"
+      - "tests/test_gta_ghibli_engine.py"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scripts/**"
+      - "scenes/**"
+      - "tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gta-ghibli-ultimate-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diagnose-and-godot:
+    name: Diagnostics, import, and Godot regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run offline engine unit tests
+        run: python3 -m unittest discover -s tests -p 'test_gta_ghibli_engine.py' -v
+
+      - name: Audit Android privacy permissions
+        run: python3 tools/privacy_audit.py
+
+      - name: Audit OBJ surface budgets
+        run: python3 tools/validate_obj_surface_counts.py
+
+      - name: Install Godot 4.7
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: false
+
+      - name: Import project resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/agent-evidence
+          godot --headless --editor --path . --quit 2>&1 | tee build/agent-evidence/godot-import.log
+          if grep -q 'ERROR:' build/agent-evidence/godot-import.log; then
+            echo 'Godot import reported errors.'
+            exit 1
+          fi
+
+      - name: Run mobile controls and camera regression test
+        run: godot --headless --path . --script res://tests/mobile_controls_regression_test.gd
+
+      - name: Run graphics quality regression test
+        run: godot --headless --path . --script res://tests/graphics_quality_pass_test.gd
+
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta-ghibli-engine-godot-evidence
+          path: build/agent-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  android-build-and-emulator:
+    name: Build ARM64 and x86_64, install and launch on emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: diagnose-and-godot
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android platform and build tools
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          yes | sdkmanager --licenses >/dev/null
+
+      - name: Install Godot 4.7 Android export templates
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: true
+
+      - name: Configure Godot Android SDK paths
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          python3 - <<'PY'
+          import json, os
+          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+          if not sdk:
+              raise SystemExit("Android SDK path was not provided by setup-android")
+          with open(os.path.expanduser("~/.config/godot/editor_settings-4.tres"), "w") as f:
+              f.write('[gd_resource type="EditorSettings" format=3]\\n[resource]\\n')
+              f.write("export/android/android_sdk_path = " + json.dumps(sdk) + "\\n")
+              f.write("export/android/java_sdk_path = " + json.dumps(os.environ["JAVA_HOME"]) + "\\n")
+          PY
+
+      - name: Import project resources
+        run: godot --headless --editor --path . --quit
+
+      - name: Export ARM64 debug APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android Debug (ARM64)" build/GTA-GHIBLI-debug.apk
+
+      - name: Export x86_64 emulator APK
+        run: godot --headless --path . --export-debug "Android Debug (x86_64)" build/GTA-GHIBLI-x86_64-debug.apk
+
+      - name: Verify APK identity and archive integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-x86_64-debug.apk; do
+            test -s "$apk"
+            unzip -tq "$apk"
+            "$AAPT" dump badging "$apk" > "$apk.badging.txt"
+            grep -Fq "package: name='org.gtaghibli.game'" "$apk.badging.txt"
+            sha256sum "$apk"
+          done
+
+      - name: Upload installable APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta-ghibli-agent-apks
+          path: |
+            build/GTA-GHIBLI-debug.apk
+            build/GTA-GHIBLI-x86_64-debug.apk
+            build/*.badging.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Enable KVM or use TCG
+        shell: bash
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+            sudo udevadm control --reload-rules || true
+            sudo udevadm trigger --name-match=kvm || true
+          fi
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install, launch, and observe Android x86_64 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: true
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu auto -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          emulator-boot-timeout: 1200
+          script: bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-x86_64-debug.apk org.gtaghibli.game build/android-smoke
+
+      - name: Upload emulator screenshot, logcat, and result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta-ghibli-agent-emulator-evidence
+          path: build/android-smoke/
+          if-no-files-found: warn
+          retention-days: 14
+
+  report:
+    name: Publish evidence summary
+    if: always()
+    needs: [diagnose-and-godot, android-build-and-emulator]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Write run summary
+        env:
+          GODOT_RESULT: ${{ needs.diagnose-and-godot.result }}
+          ANDROID_RESULT: ${{ needs.android-build-and-emulator.result }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          {
+            echo "## GTA-GHIBLI Ultimate Engine"
+            echo "- Commit: $SHA"
+            echo "- Ref: $REF"
+            echo "- Godot diagnostics/import/tests: **$GODOT_RESULT**"
+            echo "- Android export/emulator gate: **$ANDROID_RESULT**"
+            echo "- Human review is required before any repair is merged."
+          } >> "$GITHUB_STEP_SUMMARY"
