@@ -116,6 +116,12 @@ jobs:
           mkdir -p build/web
           godot --headless --path . --export-release "Web Preview" build/web/index.html
 
+      - name: Package Web-only security sidecar
+        run: |
+          set -euo pipefail
+          mkdir -p build/web/scripts/web
+          install -m 0644 scripts/web/voice_fetch_redirect_guard.js build/web/scripts/web/voice_fetch_redirect_guard.js
+
       - name: Verify Web identity and archive integrity
         run: |
           python3 tools/gta_ghibli_engine/verify_web_export.py \
