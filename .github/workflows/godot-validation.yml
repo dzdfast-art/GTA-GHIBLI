@@ -168,6 +168,27 @@ jobs:
       - name: Test mobile joystick, player movement, and camera touch isolation
         run: godot --headless --path . --script res://tests/mobile_controls_regression_test.gd
 
+      - name: Verify the mobile camera regression test rejects deliberate drift
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          set +e
+          GTA_GHIBLI_TEST_MUTATE_CAMERA=1 godot --headless --path . --script res://tests/mobile_controls_regression_test.gd > build/mobile-camera-mutation.log 2>&1
+          mutation_status=$?
+          set -e
+          if [ "$mutation_status" -eq 0 ]; then
+            echo "FAIL: the regression test accepted an intentional camera-drift mutation."
+            cat build/mobile-camera-mutation.log
+            exit 1
+          fi
+          if ! grep -Fq "The camera rotated while the player walked using the left joystick." build/mobile-camera-mutation.log; then
+            echo "FAIL: the mutation test failed for an unexpected reason."
+            cat build/mobile-camera-mutation.log
+            exit 1
+          fi
+          echo "PASS: the 8-degree camera drift was detected by the expected assertion."
+
       - name: Test first mission objective flow
         run: godot --headless --path . --script res://tests/mission_manager_test.gd
 
