@@ -206,7 +206,9 @@ if unrecognized:
     )
     raise SystemExit("FAIL: An unrecognized graphics shader error was detected.")
 
+# EGL_SUCCESS is recorded as a benign success enum, never treated as a fatal runtime error.
 graphics_status = "known_swiftshader_261_uniform_limit_warning" if known_backend_limit else "clean"
+egl_status = "observed_nonfatal" if "EGL_SUCCESS" in text else "not_observed"
 Path(result_path).write_text(
     "RESULT=PASS\n"
     f"PACKAGE={package}\n"
@@ -216,6 +218,7 @@ Path(result_path).write_text(
     "OBSERVATION_SECONDS=120\n"
     "FATAL_CRASH_SIGNATURES=none\n"
     f"GRAPHICS_SHADER_STATUS={graphics_status}\n"
+    f"EGL_SUCCESS_STATUS={egl_status}\n"
     "SCREENSHOT=screenshot.png\n",
     encoding="utf-8",
 )
