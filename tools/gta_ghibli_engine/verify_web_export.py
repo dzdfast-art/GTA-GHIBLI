@@ -31,18 +31,18 @@ def verify_web_export(web_dir: Path) -> dict:
     index_path = web_dir / "index.html"
     if index_path.is_file():
         source = index_path.read_text(encoding="utf-8", errors="replace")
-        title_match = re.search(r"<title\\b[^>]*>(.*?)</title\\s*>", source, re.I | re.S)
+        title_match = re.search(r"<title\b[^>]*>(.*?)</title\s*>", source, re.I | re.S)
         title = html.unescape(title_match.group(1).strip()) if title_match else ""
         if title != EXPECTED_TITLE:
             errors.append(f"Unexpected Web title: {title!r}; expected {EXPECTED_TITLE!r}")
-        if not re.search(r"<canvas\\b[^>]*\\bid=[\\\"']canvas[\\\"']", source, re.I):
+        if not re.search(r"""<canvas\b[^>]*\bid=["']canvas["']""", source, re.I):
             errors.append("Godot Web canvas with id='canvas' was not found in index.html")
-        if not re.search(r"<script\\b[^>]*\\bsrc=[\\\"'][^\\\"']*index\\.js", source, re.I):
+        if not re.search(r"""<script\b[^>]*\bsrc=["'][^"']*index\.js""", source, re.I):
             errors.append("Godot Web loader index.js is not referenced by index.html")
 
     wasm_path = web_dir / "index.wasm"
     if wasm_path.is_file() and wasm_path.stat().st_size:
-        if wasm_path.read_bytes()[:8] != b"\\x00asm\\x01\\x00\\x00\\x00":
+        if wasm_path.read_bytes()[:8] != b"\x00asm\x01\x00\x00\x00":
             errors.append("index.wasm does not have the valid WebAssembly binary header")
 
     pck_path = web_dir / "index.pck"
@@ -70,7 +70,7 @@ def main() -> int:
     print(rendered)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(rendered + "\\n", encoding="utf-8")
+        args.output.write_text(rendered + "\n", encoding="utf-8")
     return 0 if report["status"] == "PASS" else 1
 
 
