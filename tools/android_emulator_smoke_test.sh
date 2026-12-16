@@ -14,6 +14,10 @@ capture_failure_evidence() {
   if [[ "$status" -ne 0 ]]; then
     adb logcat -d -v threadtime > "$OUTPUT_DIR/logcat-failure.txt" 2>/dev/null || true
     adb shell dumpsys activity activities > "$OUTPUT_DIR/activities-failure.txt" 2>/dev/null || true
+    adb shell dumpsys meminfo "$PACKAGE_NAME" > "$OUTPUT_DIR/app-meminfo-failure.txt" 2>/dev/null || true
+    adb shell cat /proc/meminfo > "$OUTPUT_DIR/device-meminfo-failure.txt" 2>/dev/null || true
+    adb shell screencap -p /sdcard/gta-ghibli-failure.png >/dev/null 2>&1 || true
+    adb pull /sdcard/gta-ghibli-failure.png "$OUTPUT_DIR/screenshot-failure.png" >/dev/null 2>&1 || true
   fi
   return "$status"
 }
