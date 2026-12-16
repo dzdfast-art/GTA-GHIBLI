@@ -68,11 +68,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/agent-evidence
-          godot --headless --editor --path . --quit 2>&1 | tee build/agent-evidence/godot-import.log
+          set +e
+          timeout --signal=TERM --kill-after=30s 300s godot --headless --path . --import --verbose 2>&1 | tee build/agent-evidence/godot-import.log
+          import_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$import_status" -ne 0 ]; then
+            echo "Godot resource import failed or exceeded 300 seconds (exit: $import_status)."
+            tail -n 120 build/agent-evidence/godot-import.log
+            exit "$import_status"
+          fi
           if grep -q 'ERROR:' build/agent-evidence/godot-import.log; then
-            echo 'Godot import reported errors.'
+            echo 'Godot import log contains ERROR entries.'
+            tail -n 120 build/agent-evidence/godot-import.log
             exit 1
           fi
+          echo 'PASS: Godot completed project resource import.'
 
       - name: Run mobile controls and camera regression test
         run: godot --headless --path . --script res://tests/mobile_controls_regression_test.gd
@@ -107,7 +117,25 @@ jobs:
           export-templates: true
 
       - name: Import project resources
-        run: godot --headless --editor --path . --quit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/web-evidence
+          set +e
+          timeout --signal=TERM --kill-after=30s 300s godot --headless --path . --import --verbose 2>&1 | tee build/web-evidence/godot-import.log
+          import_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$import_status" -ne 0 ]; then
+            echo "Godot Web resource import failed or exceeded 300 seconds (exit: $import_status)."
+            tail -n 120 build/web-evidence/godot-import.log
+            exit "$import_status"
+          fi
+          if grep -q 'ERROR:' build/web-evidence/godot-import.log; then
+            echo 'Godot Web import log contains ERROR entries.'
+            tail -n 120 build/web-evidence/godot-import.log
+            exit 1
+          fi
+          echo 'PASS: Godot completed Web resource import.'
 
       - name: Export Godot Web Preview
         shell: bash
