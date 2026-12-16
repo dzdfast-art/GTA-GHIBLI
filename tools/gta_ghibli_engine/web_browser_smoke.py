@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +13,17 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 REQUIRED_ASSETS = {"index.js", "index.wasm", "index.pck"}
+VOICE_GUARD_PATH = "scripts/web/voice_fetch_redirect_guard.js"
+
+
+def capture_screenshot(page, destination: Path) -> None:
+    """Capture Chromium without Playwright screenshot font-wait behavior."""
+    session = page.context.new_cdp_session(page)
+    try:
+        result = session.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True})
+        destination.write_bytes(base64.b64decode(result["data"]))
+    finally:
+        session.detach()
 
 
 def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
@@ -73,9 +85,15 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
             )
 
             def record_response(response):
-                name = Path(urlparse(response.url).path).name
+                response_path = urlparse(response.url).path.lstrip("/")
+                name = Path(response_path).name
                 if name in REQUIRED_ASSETS:
                     responses[name] = {
+                        "status": response.status,
+                        "content_type": response.headers.get("content-type", ""),
+                    }
+                if response_path == VOICE_GUARD_PATH:
+                    responses[VOICE_GUARD_PATH] = {
                         "status": response.status,
                         "content_type": response.headers.get("content-type", ""),
                     }
@@ -112,17 +130,9 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
                 }"""
             )
             try:
-                page.screenshot(
-                    path=str(evidence_dir / "web-preview.png"),
-                    full_page=True,
-                    timeout=10000,
-                    animations="disabled",
-                    caret="hide",
-                    wait_for_fonts=False,
-                )
+                capture_screenshot(page, evidence_dir / "web-preview.png")
             except Exception as screenshot_exc:
-                # Screenshot is supplementary evidence; a font/rendering stall must
-                # not invalidate a successful browser runtime and asset-load check.
+                # Screenshot is supplementary; the runtime checks remain authoritative.
                 console_errors.append(f"Screenshot capture warning: {screenshot_exc}")
 
             if browser_state["title"] != "GTA GHIBLI":
@@ -145,6 +155,13 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
             wasm_type = responses.get("index.wasm", {}).get("content_type", "")
             if "application/wasm" not in wasm_type:
                 errors.append(f"index.wasm has an incorrect MIME type: {wasm_type!r}")
+            guard = responses.get(VOICE_GUARD_PATH)
+            if not guard:
+                errors.append(f"Web security sidecar was not requested: {VOICE_GUARD_PATH}")
+            elif guard["status"] != 200:
+                errors.append(f"Web security sidecar returned HTTP {guard['status']}")
+            if any(VOICE_GUARD_PATH in item for item in failed_requests):
+                errors.append("Web security sidecar request failed")
 
     except Exception as exc:
         errors.append(f"{type(exc).__name__}: {exc}")
@@ -158,20 +175,12 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
                         bodyText: document.body ? document.body.innerText.slice(0, 1000) : ""
                     })"""
                 )
-                page.screenshot(
-                    path=str(evidence_dir / "web-preview-failure.png"),
-                    full_page=True,
-                    timeout=5000,
-                    wait_for_fonts=False,
-                )
+                capture_screenshot(page, evidence_dir / "web-preview-failure.png")
             except Exception as diagnostic_exc:
                 errors.append(f"Failure diagnostics unavailable: {diagnostic_exc}")
     finally:
-        if browser is not None:
-            try:
-                browser.close()
-            except Exception as close_exc:
-                errors.append(f"Browser cleanup failed: {close_exc}")
+        # The sync_playwright context manager owns browser shutdown. Closing a
+        # browser after that context exits triggers an event-loop-closed error.
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
