@@ -1,3 +1,36 @@
+# Daily Web engineering update — 2026-12-16
+
+## Source-of-truth reconciliation
+
+- Repository: `dzdfast-art/GTA-GHIBLI`; repository visibility is still **public**. No visibility or repository setting was changed.
+- Current `main` SHA read directly from GitHub: `464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b`. No write to `main`.
+- Web branch: `web/standalone-from-empty-2026-11-22`; exact head at audit time: `ab9977c10baf2f134a21af270118a1c5c0638a8c`.
+- Historical PR #35 is **CLOSED and MERGED**, merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`, merged 2026-11-22. It is not Draft/open; no PR state change was attempted.
+- The branch's latest commits are `7e828be6fc7b4f219997dd294d2eb812012ec7c9` (road collision source), `ad12bc5a5c3b683736bbc3ea52c72c2238c13001` (initial collision regression), `154d8ae249f816518f46e09daf85e64caf1fd514` (test lookup corrected), and `ab9977c10baf2f134a21af270118a1c5c0638a8c` (documentation evidence correction).
+- Road surfaces are authored as `StaticBody3D` with a `BoxShape3D` collider matching the visible `BoxMesh` dimensions. The foundation test locates the mesh by node type and checks the collider geometry. This proves structural scene setup under the regression test, not vehicle traversal over every road or collision-aware GPS endpoint connectors.
+
+## Exact-head CI evidence
+
+- Web CI run [#49513425779](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/49513425779) tested exact head `ab9977c10baf2f134a21af270118a1c5c0638a8c` and concluded **SUCCESS** on 2026-12-15.
+- Its job [Godot 4.7 Web export and Chromium validation](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/49513425779/job/152433850271) passed JSON validation, research/helper validation, Godot import, gameplay foundation regression, WebAssembly export, export-file verification, Chromium localhost/WebGL 2 smoke, and temporary size/hash measurement/cleanup steps.
+- The prior failure [#49513107398](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/49513107398) was on older exact head `ad12bc5a5c3b683736bbc3ea52c72c2238c13001`; its test incorrectly assumed a default mesh child name. The corrected lookup was committed in `154d8ae249f816518f46e09daf85e64caf1fd514`. The successful #49513425779 run supersedes that failure for the current head.
+- Actions artifacts for #49513425779: **0**. The workflow records export measurement and cleanup; no public download artifact was uploaded. The numeric export size and ZIP SHA-256 were not present in the API evidence retrieved during this audit, so no new size/hash is asserted here.
+- CI success is a Web smoke/regression result, not full-game acceptance or proof of manually reviewed visuals. Chromium only; Firefox/Safari remain NOT VERIFIED.
+
+## Current status and blockers
+
+- Road surface collision geometry: **IMPLEMENTED**; regression and Godot/Web/Chromium pipeline: **TESTED** at exact head `ab9977c10baf2f134a21af270118a1c5c0638a8c`.
+- GPS road-graph routing: **PARTIALLY IMPLEMENTED**. Dijkstra, directed-edge handling, bounded endpoint snapping, detours and unreachable destinations are covered by the foundation regression. Physics-space obstruction checks for start/destination connectors against buildings, terrain and water are **NOT VERIFIED / PLANNED**.
+- Full detailed four-region world, interiors, terrain transitions/bridges/streaming, final character rigs/animations, campaign, unified process-restart persistence, expanded vehicle classes, combat, pedestrian/traffic/police AI, weather, complete menus and Arabic RTL, bundled original audio and human Arabic voice acting remain **PLANNED / PARTIALLY IMPLEMENTED** as applicable; the project remains an early playable blockout foundation.
+- Genuine 4 GB unique-content target: **NOT ACHIEVED**. Do not inflate with filler or duplicates; no current exact-head numeric size/hash is claimed.
+- Publication-policy conflict remains: `main` includes PR #155's Pages-related workflow history, and the repository is public. This run did not deploy, change Pages settings, modify workflows, or alter repository visibility. Keep future exports ephemeral/local-only as instructed.
+
+## Next engineering gate
+
+Add deterministic physics-space tests for route endpoint connectors: clear road access, building obstruction, terrain/water obstruction, valid detour and fully blocked destination. Do not call GPS physically reachable until these tests pass. No main, PR, publication or repository-setting changes were made in this audit.
+
+---
+
 # Daily Web engineering update — 2026-12-15
 
 - Repository: `dzdfast-art/GTA-GHIBLI`; main read-only SHA: `464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b`.
