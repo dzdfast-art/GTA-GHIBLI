@@ -1,0 +1,47 @@
+name: Private Blob 429 retry tests
+
+on:
+  push:
+    branches:
+      - fix/blob-429-retry-acceptance-20261216
+  pull_request:
+    branches:
+      - fix/404-grafana-verified-preview-20261216
+    paths:
+      - "src/test/game-asset-build-live.cjs"
+      - "src/test/game-asset-build-live-retry.test.cjs"
+      - "src/package.json"
+      - ".github/workflows/blob-429-retry-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blob-429-retry-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Verify private Blob backoff without live credentials
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "26.x"
+
+      - name: Install pinned app dependencies without lifecycle scripts
+        run: npm ci --prefix src --ignore-scripts --no-audit --no-fund
+
+      - name: Run full app suite including deterministic 429 retry cases
+        run: npm test --prefix src
+
+      - name: Verify live probe syntax only (no Blob network calls)
+        run: node --check src/test/game-asset-build-live.cjs
