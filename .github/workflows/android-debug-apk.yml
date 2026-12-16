@@ -146,23 +146,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/apkanalyzer' -perm -u+x | sort -V | tail -n 1)"
-          if [[ -z "$ANALYZER" ]]; then
-            echo "apkanalyzer was not found in the installed Android command-line tools."
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -type f -path '*/aapt2' -perm -u+x | sort -V | tail -n 1)"
+          if [[ -z "$AAPT2" ]]; then
+            echo "aapt2 was not found in the installed Android build-tools."
             exit 1
           fi
           for apk in build/GTA-GHIBLI-debug.apk build/GTA-GHIBLI-qa-x86_64.apk; do
             test -s "$apk"
             unzip -tq "$apk"
-            "$ANALYZER" apk summary "$apk" > "$apk.summary.txt"
-            "$ANALYZER" manifest application-id "$apk" > "$apk.application-id.txt"
-            "$ANALYZER" manifest permissions "$apk" > "$apk.permissions.txt"
-            grep -Fxq "org.gtaghibli.game" "$apk.application-id.txt"
-            if grep -Eiq '^android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)$' "$apk.permissions.txt"; then
+            "$AAPT2" dump packagename "$apk" > "$apk.application-id.txt"
+            "$AAPT2" dump permissions "$apk" > "$apk.permissions.txt"
+            grep -Fq "org.gtaghibli.game" "$apk.application-id.txt"
+            if grep -Eiq 'android[.]permission[.](CAMERA|RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CALL_LOG|WRITE_CALL_LOG|READ_PHONE_STATE|CALL_PHONE)' "$apk.permissions.txt"; then
               echo "Unexpected sensitive Android permission found in $apk."
-              grep -Ei '^android[.]permission[.]' "$apk.permissions.txt" || true
+              cat "$apk.permissions.txt"
               exit 1
             fi
+            {
+              echo "APK=$apk"
+              printf "APPLICATION_ID="
+              cat "$apk.application-id.txt"
+              echo
+              echo "REQUESTED_PERMISSIONS:"
+              cat "$apk.permissions.txt"
+            } > "$apk.summary.txt"
           done
           cp build/GTA-GHIBLI-debug.apk.summary.txt build/apk-summary.txt
           cp build/GTA-GHIBLI-debug.apk.permissions.txt build/apk-permissions.txt
