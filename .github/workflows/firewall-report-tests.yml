@@ -1,0 +1,41 @@
+name: Daily firewall report unit tests
+
+on:
+  push:
+    branches:
+      - fix/firewall-daily-report-preview-20261216
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/report/daily-firewall-report.cjs"
+      - "src/test/daily-firewall-report.test.cjs"
+      - ".github/workflows/daily-firewall-report.yml"
+      - ".github/workflows/firewall-report-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firewall-report-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Validate daily firewall report logic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "26.x"
+
+      - name: Run isolated firewall report tests (no secrets or network calls)
+        run: node --test src/test/daily-firewall-report.test.cjs
