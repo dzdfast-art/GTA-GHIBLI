@@ -1,13 +1,15 @@
 'use strict';
 
-// Runs inside a Vercel Preview build and uses the project's actual Blob credentials.
-// This is read-only: it downloads at most 64 bytes and performs one HEAD request.
+// Read-only Preview acceptance for the real private Blob asset route.
+// The probe downloads only 64 bytes and never prints signed URLs or credentials.
 
 const ASSET = 'index.wasm';
 const PATHNAME = 'gta-ghibli/' + ASSET;
 const RANGE_END = 63;
 const { setTimeout: sleep } = require('node:timers/promises');
-const RETRY_DELAYS_MS = [2000, 5000, 10000];
+const RETRY_DELAYS_MS = Object.freeze([2000, 5000, 10000]);
+const MAX_RETRY_AFTER_MS = 30000;
+const REQUEST_TIMEOUT_MS = 20000;
 
 function fail(message) {
   throw new Error(message);
@@ -28,43 +30,70 @@ function makeResponse() {
 }
 
 function safeHeader(response, name) {
-  const value = response.headers.get(name);
+  const value = response && response.headers && response.headers.get(name);
   if (!value) return 'unavailable';
   return /^[A-Za-z0-9_.:/, -]{1,120}$/.test(value) ? value : 'unavailable';
 }
 
-function retryDelayMs(response, fallbackMs) {
-  const raw = response.headers.get('retry-after');
-  if (raw && /^[0-9]+(?:\.[0-9]+)?$/.test(raw)) {
-    return Math.min(30000, Math.max(1000, Math.ceil(Number(raw) * 1000)));
+function retryDelayMs(response, fallbackMs, now = Date.now) {
+  const raw = response && response.headers && response.headers.get('retry-after');
+  if (raw && /^[0-9]+(?:\\.[0-9]+)?$/.test(raw)) {
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds)) {
+      return Math.min(MAX_RETRY_AFTER_MS, Math.max(1000, Math.ceil(seconds * 1000)));
+    }
   }
   if (raw) {
     const timestamp = Date.parse(raw);
     if (Number.isFinite(timestamp)) {
-      return Math.min(30000, Math.max(1000, timestamp - Date.now()));
+      return Math.min(MAX_RETRY_AFTER_MS, Math.max(1000, timestamp - now()));
     }
   }
   return fallbackMs;
 }
 
-async function fetchBlobWithBackoff(label, url, options) {
+async function fetchBlobWithBackoff(label, url, options, dependencies = {}) {
+  const fetchImpl = dependencies.fetchImpl || globalThis.fetch;
+  const sleepImpl = dependencies.sleepImpl || sleep;
+  const now = typeof dependencies.now === 'function' ? dependencies.now : Date.now;
+  const timeoutMs = Number.isInteger(dependencies.timeoutMs) && dependencies.timeoutMs >= 100
+    ? dependencies.timeoutMs
+    : REQUEST_TIMEOUT_MS;
+
+  if (typeof fetchImpl !== 'function') fail('The Vercel build runner has no Fetch implementation.');
+  if (typeof sleepImpl !== 'function') fail('The Vercel build runner has no retry-delay implementation.');
+
   let lastResponse;
-  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
-    const response = await fetchWithoutFollowingRedirect(url, options);
-    if (response.status !== 429) return response;
+  let attempts = 0;
+
+  for (let retryIndex = 0; retryIndex <= RETRY_DELAYS_MS.length; retryIndex += 1) {
+    attempts += 1;
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        ...options,
+        redirect: 'manual',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch {
+      fail('The Vercel build runner could not reach the private Blob endpoint.');
+    }
+
+    if (!response || response.status !== 429) return response;
 
     lastResponse = response;
     try { await response.body?.cancel(); } catch {}
 
-    if (attempt < RETRY_DELAYS_MS.length) {
-      const delayMs = retryDelayMs(response, RETRY_DELAYS_MS[attempt]);
-      console.log('[RETRY] ' + label + ' received HTTP 429; retry ' + (attempt + 1) + '/' +
-        RETRY_DELAYS_MS.length + ' after ' + delayMs + 'ms.');
-      await sleep(delayMs);
+    if (retryIndex < RETRY_DELAYS_MS.length) {
+      const delayMs = retryDelayMs(response, RETRY_DELAYS_MS[retryIndex], now);
+      console.log('[RETRY] ' + label + ' received HTTP 429; retry ' +
+        (retryIndex + 1) + '/' + RETRY_DELAYS_MS.length + ' after ' + delayMs + 'ms.');
+      await sleepImpl(delayMs);
     }
   }
 
-  fail(label + ' remained HTTP 429 after ' + (RETRY_DELAYS_MS.length + 1) +
+  fail(label + ' remained HTTP 429 after ' + attempts +
     ' attempts. Retry-After=' + safeHeader(lastResponse, 'retry-after') +
     '; X-Vercel-Id=' + safeHeader(lastResponse, 'x-vercel-id') +
     '; Content-Type=' + safeHeader(lastResponse, 'content-type') + '.');
@@ -91,9 +120,7 @@ async function invokeRealHandler(handler, method) {
   }
 
   const location = res.headers.location;
-  if (!location) {
-    fail('The route handler returned no signed Blob Location.');
-  }
+  if (!location) fail('The route handler returned no signed Blob Location.');
 
   let url;
   try {
@@ -103,7 +130,7 @@ async function invokeRealHandler(handler, method) {
   }
 
   const host = url.hostname.toLowerCase();
-  const path = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+  const path = decodeURIComponent(url.pathname.replace(/^\\/+/, ''));
   if (
     url.protocol !== 'https:' ||
     url.username ||
@@ -118,19 +145,6 @@ async function invokeRealHandler(handler, method) {
   }
 
   return url;
-}
-
-async function fetchWithoutFollowingRedirect(url, options) {
-  try {
-    return await fetch(url, {
-      ...options,
-      redirect: 'manual',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
-    });
-  } catch {
-    fail('The Vercel build runner could not reach the private Blob endpoint.');
-  }
 }
 
 async function main() {
@@ -154,8 +168,8 @@ async function main() {
   console.log('[1/2] Testing a real HEAD-scoped signed URL and private Blob metadata...');
   const headUrl = await invokeRealHandler(handler, 'HEAD');
   const headResponse = await fetchBlobWithBackoff('Private Blob HEAD', headUrl, { method: 'HEAD' });
-  if (headResponse.status !== 200) {
-    fail('The private Blob HEAD returned HTTP ' + headResponse.status + '; expected 200.');
+  if (!headResponse || headResponse.status !== 200) {
+    fail('The private Blob HEAD returned HTTP ' + (headResponse && headResponse.status || 0) + '; expected 200.');
   }
 
   const contentLength = Number(headResponse.headers.get('content-length'));
@@ -174,13 +188,13 @@ async function main() {
     method: 'GET',
     headers: { Range: 'bytes=0-' + RANGE_END },
   });
-  if (getResponse.status !== 206) {
-    try { await getResponse.body?.cancel(); } catch {}
-    fail('The private Blob GET returned HTTP ' + getResponse.status + '; expected 206 for a 64-byte range.');
+  if (!getResponse || getResponse.status !== 206) {
+    try { await getResponse?.body?.cancel(); } catch {}
+    fail('The private Blob GET returned HTTP ' + (getResponse && getResponse.status || 0) + '; expected 206 for a 64-byte range.');
   }
 
   const contentRange = getResponse.headers.get('content-range') || '';
-  const match = /^bytes 0-63\/([0-9]+)$/i.exec(contentRange);
+  const match = /^bytes 0-63\\/([0-9]+)$/i.exec(contentRange);
   if (!match || Number(match[1]) <= RANGE_END) {
     try { await getResponse.body?.cancel(); } catch {}
     fail('The private Blob GET returned an invalid Content-Range.');
@@ -198,11 +212,21 @@ async function main() {
   console.log('LIVE_BLOB_ACCEPTANCE=PASS');
 }
 
-main().catch((error) => {
-  console.error('LIVE_BLOB_ACCEPTANCE=FAIL');
-  const message = error && typeof error.message === 'string' ? error.message : '';
-  console.error(/^[A-Za-z0-9 .,:;=_()\/-]{1,240}$/.test(message)
-    ? message
-    : 'A failure occurred; provider details were withheld.');
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('LIVE_BLOB_ACCEPTANCE=FAIL');
+    const message = error && typeof error.message === 'string' ? error.message : '';
+    console.error(/^[A-Za-z0-9 .,:;=_()\\/-]{1,240}$/.test(message)
+      ? message
+      : 'A failure occurred; provider details were withheld.');
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {
+  MAX_RETRY_AFTER_MS,
+  RETRY_DELAYS_MS,
+  fetchBlobWithBackoff,
+  retryDelayMs,
+  safeHeader,
+};
