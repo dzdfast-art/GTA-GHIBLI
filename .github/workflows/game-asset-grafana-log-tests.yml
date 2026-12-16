@@ -1,0 +1,44 @@
+name: Game asset Grafana runtime log tests
+
+on:
+  push:
+    branches:
+      - fix/game-asset-grafana-logs-20261216
+  pull_request:
+    branches:
+      - fix/404-grafana-verified-preview-20261216
+    paths:
+      - "src/api/game-asset.js"
+      - "src/api/_lib/grafana-otlp.js"
+      - "src/test/game-asset.test.cjs"
+      - ".github/workflows/game-asset-grafana-log-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-asset-grafana-log-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Verify safe Grafana game asset telemetry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "26.x"
+
+      - name: Install exact app dependencies without lifecycle scripts
+        run: npm ci --prefix src --ignore-scripts --no-audit --no-fund
+
+      - name: Run app unit tests without live credentials
+        run: npm test --prefix src

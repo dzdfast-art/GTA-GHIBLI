@@ -79,7 +79,16 @@ function collectSafeErrorMetadata(error, stage) {
   return Object.fromEntries(Object.entries(values).filter((entry) => entry[1] !== undefined));
 }
 
-function createHandler({ issueSignedToken, presignUrl, now = Date.now, onError } = {}) {
+async function emitLog(onLog, record) {
+  if (typeof onLog !== 'function') return;
+  try {
+    await onLog(record);
+  } catch {
+    // Telemetry is best-effort and must never change the game asset response.
+  }
+}
+
+function createHandler({ issueSignedToken, presignUrl, now = Date.now, onError, onLog } = {}) {
   if (typeof issueSignedToken !== 'function' || typeof presignUrl !== 'function') {
     throw new TypeError('Blob signing functions are required.');
   }
@@ -88,6 +97,9 @@ function createHandler({ issueSignedToken, presignUrl, now = Date.now, onError }
   }
   if (onError !== undefined && typeof onError !== 'function') {
     throw new TypeError('Error observer must be a function.');
+  }
+  if (onLog !== undefined && typeof onLog !== 'function') {
+    throw new TypeError('Log exporter must be a function.');
   }
 
   return async function gameAssetHandler(req, res) {
@@ -132,19 +144,53 @@ function createHandler({ issueSignedToken, presignUrl, now = Date.now, onError }
       });
 
       const location = validatePresignedUrl(signed && signed.presignedUrl, pathname);
+
+      // Log one bounded event for the main startup package; never include signed URLs or visitor data.
+      if (requestedAsset === 'index.pck' && operation === 'get') {
+        await emitLog(onLog, {
+          eventName: 'game_asset.signing_success',
+          severityNumber: 9,
+          severityText: 'INFO',
+          message: 'The private game startup package was signed successfully.',
+          attributes: {
+            'asset.name': requestedAsset,
+            'asset.operation': operation,
+            'http.response.status_code': 307,
+          },
+        });
+      }
+
       res.statusCode = 307;
       res.setHeader('Location', location);
       res.end();
     } catch (_error) {
-      // An explicitly supplied test observer receives only a strict metadata allowlist.
+      const metadata = collectSafeErrorMetadata(_error, signingStage);
+
+      // Test-only diagnostics and production telemetry receive only allowlisted metadata.
       // Never pass error messages, request URLs, tokens, or provider response bodies.
       if (onError) {
         try {
-          onError(collectSafeErrorMetadata(_error, signingStage));
+          onError(metadata);
         } catch (_observerError) {
           // Diagnostics must never change the route's fail-closed response.
         }
       }
+
+      await emitLog(onLog, {
+        eventName: 'game_asset.signing_failed',
+        severityNumber: 17,
+        severityText: 'ERROR',
+        message: 'A private game asset URL could not be signed.',
+        attributes: {
+          'error.stage': metadata.stage,
+          'error.name': metadata.name,
+          'error.code': metadata.code,
+          'error.status_code': metadata.statusCode || metadata.status,
+          'asset.name': requestedAsset,
+          'asset.operation': operation,
+        },
+      });
+
       console.error('Unable to create a signed URL for an approved game asset.');
       sendText(res, 503, 'Game content is temporarily unavailable.');
     }
@@ -156,7 +202,12 @@ async function handler(req, res) {
   if (!defaultHandler) {
     // Lazy loading keeps the factory testable without loading production secrets.
     const { issueSignedToken, presignUrl } = require('@vercel/blob');
-    defaultHandler = createHandler({ issueSignedToken, presignUrl });
+    const { sendGrafanaLog } = require('./_lib/grafana-otlp');
+    defaultHandler = createHandler({
+      issueSignedToken,
+      presignUrl,
+      onLog: sendGrafanaLog,
+    });
   }
   return defaultHandler(req, res);
 }
