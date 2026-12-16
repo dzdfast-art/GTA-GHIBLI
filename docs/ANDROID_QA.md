@@ -1,6 +1,6 @@
 # Android QA acceptance gate
 
-This workflow is intentionally isolated on feature/repair branches. It restores Android build and emulator acceptance without adding an Android workflow to `main`, publishing GitHub Releases, changing Pages, or using write permissions.
+When this workflow file is included in `main`, it runs for matching pull requests targeting `main` and for pushes to isolated `fix/android-qa-*` repair branches. It deliberately has no push trigger for `main`. It does not publish GitHub Releases, change Pages, or request repository write permissions. Build and emulator evidence remains in short-lived Actions artifacts.
 
 ## Automated gates
 
@@ -16,4 +16,4 @@ This workflow is intentionally isolated on feature/repair branches. It restores 
 - A successful x86_64 emulator run is not proof of ARM64 execution on a physical phone.
 - A 120-second smoke test is not a long-duration stability, thermal, battery, or touch/GPU test on Infinix SMART 8.
 - Artifacts are retained for 14 days and are not published as public releases.
-- The workflow has `contents: read` only. It does not merge pull requests or modify `main`.
+- The workflow has `contents: read` only. It does not merge pull requests or modify repository branches.
