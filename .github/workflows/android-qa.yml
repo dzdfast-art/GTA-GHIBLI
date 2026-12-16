@@ -272,11 +272,17 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
-          target: google_apis
+          # Use the lean AOSP image instead of Google APIs: the previous image
+          # exhausted guest swap while the game was loading its world assets.
+          target: default
           arch: x86_64
           profile: pixel_5
+          ram-size: 4096M
+          heap-size: 512M
           force-avd-creation: true
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu auto -noaudio -no-boot-anim -camera-back none -camera-front none
+          # SwiftShader is deterministic in headless CI; avoid auto selecting
+          # the Vulkan/ANGLE path that emitted host ColorBuffer failures.
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           emulator-boot-timeout: 1200
           script: bash tools/android_emulator_smoke_test.sh build/GTA-GHIBLI-x86_64-debug.apk org.gtaghibli.game build/android-smoke
