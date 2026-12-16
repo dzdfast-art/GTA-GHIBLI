@@ -207,7 +207,7 @@ test('main game startup package signing success emits one privacy-minimal Grafan
     'asset.operation': 'get',
     'http.response.status_code': 307,
   });
-  assert.doesNotMatch(JSON.stringify(records), /private\\.blob|vercel-blob-signature|delegation|203\\.0\\.113/);
+  assert.doesNotMatch(JSON.stringify(records), /private\.blob|vercel-blob-signature|delegation|203\.0\.113/);
 });
 
 test('game asset signing failure emits only safe diagnostic metadata to Grafana', async () => {
@@ -235,7 +235,7 @@ test('game asset signing failure emits only safe diagnostic metadata to Grafana'
     'asset.name': 'index.wasm',
     'asset.operation': 'get',
   });
-  assert.doesNotMatch(JSON.stringify(records), /secret-token|signed-url|private\\.blob|vercel-blob-signature/);
+  assert.doesNotMatch(JSON.stringify(records), /secret-token|signed-url|private\.blob|vercel-blob-signature/);
 });
 
 test('Grafana export failures never change successful game asset responses', async () => {
@@ -244,7 +244,7 @@ test('Grafana export failures never change successful game asset responses', asy
   });
   const res = await invoke(handler, 'GET', 'index.pck');
   assert.equal(res.statusCode, 307);
-  assert.match(res.headers.location, /private\\.blob\\.vercel-storage\\.com/);
+  assert.match(res.headers.location, /private\.blob\.vercel-storage\.com/);
 });
 
 const { createHash } = require('node:crypto');
