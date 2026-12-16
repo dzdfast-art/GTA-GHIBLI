@@ -11,7 +11,6 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
 
-
 REQUIRED_ASSETS = {"index.js", "index.wasm", "index.pck"}
 
 
@@ -19,6 +18,9 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
     errors: list[str] = []
     responses: dict[str, dict[str, object]] = {}
     page_errors: list[str] = []
+    console_errors: list[str] = []
+    failed_requests: list[str] = []
+    browser_state: dict[str, object] = {}
     evidence_dir.mkdir(parents=True, exist_ok=True)
 
     class WebHandler(SimpleHTTPRequestHandler):
@@ -37,11 +39,14 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}/index.html"
+    browser = None
+    page = None
 
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(
                 headless=True,
+                timeout=30000,
                 args=[
                     "--no-sandbox",
                     "--disable-dev-shm-usage",
@@ -53,7 +58,19 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
                 ],
             )
             page = browser.new_page(viewport={"width": 1280, "height": 720})
+            page.set_default_timeout(30000)
             page.on("pageerror", lambda error: page_errors.append(str(error)))
+            page.on(
+                "console",
+                lambda message: console_errors.append(message.text)
+                if message.type == "error" else None,
+            )
+            page.on(
+                "requestfailed",
+                lambda request: failed_requests.append(
+                    f"{request.url}: {request.failure}"
+                ),
+            )
 
             def record_response(response):
                 name = Path(urlparse(response.url).path).name
@@ -64,19 +81,21 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
                     }
 
             page.on("response", record_response)
-            response = page.goto(url, wait_until="domcontentloaded", timeout=90000)
+            response = page.goto(
+                url, wait_until="domcontentloaded", timeout=45000
+            )
             if response is None or response.status != 200:
                 errors.append("Web index.html did not return HTTP 200")
 
-            page.wait_for_selector("canvas#canvas", timeout=90000)
+            page.wait_for_selector("canvas#canvas", timeout=30000)
             page.wait_for_function(
                 """() => {
                     const canvas = document.querySelector("canvas#canvas");
                     return !!canvas && canvas.width > 0 && canvas.height > 0;
                 }""",
-                timeout=90000,
+                timeout=30000,
             )
-            page.wait_for_timeout(12000)
+            page.wait_for_timeout(5000)
 
             browser_state = page.evaluate(
                 """() => {
@@ -86,12 +105,13 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
                         canvasWidth: canvas ? canvas.width : 0,
                         canvasHeight: canvas ? canvas.height : 0,
                         webgl2: !!(canvas && canvas.getContext("webgl2")),
-                        wasmAvailable: typeof WebAssembly === "object"
+                        wasmAvailable: typeof WebAssembly === "object",
+                        readyState: document.readyState,
+                        bodyText: document.body ? document.body.innerText.slice(0, 1000) : ""
                     };
                 }"""
             )
             page.screenshot(path=str(evidence_dir / "web-preview.png"), full_page=True)
-            browser.close()
 
             if browser_state["title"] != "GTA GHIBLI":
                 errors.append(f"Unexpected browser title: {browser_state['title']!r}")
@@ -101,6 +121,8 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
                 errors.append("WebAssembly is unavailable in Chromium")
             if page_errors:
                 errors.append("JavaScript runtime exceptions were reported")
+            if console_errors:
+                errors.append("Browser console errors were reported")
 
             missing_assets = sorted(REQUIRED_ASSETS - set(responses))
             if missing_assets:
@@ -112,29 +134,42 @@ def run_smoke_test(web_dir: Path, evidence_dir: Path) -> dict:
             if "application/wasm" not in wasm_type:
                 errors.append(f"index.wasm has an incorrect MIME type: {wasm_type!r}")
 
-            report = {
-                "status": "FAIL" if errors else "PASS",
-                "url": url,
-                "browser": "Chromium (headless)",
-                "browser_state": browser_state,
-                "asset_responses": responses,
-                "javascript_errors": page_errors,
-                "errors": errors,
-            }
     except Exception as exc:
-        report = {
-            "status": "FAIL",
-            "url": url,
-            "browser": "Chromium (headless)",
-            "asset_responses": responses,
-            "javascript_errors": page_errors,
-            "errors": errors + [f"{type(exc).__name__}: {exc}"],
-        }
+        errors.append(f"{type(exc).__name__}: {exc}")
+        if page is not None:
+            try:
+                browser_state = page.evaluate(
+                    """() => ({
+                        title: document.title,
+                        readyState: document.readyState,
+                        canvasPresent: !!document.querySelector("canvas#canvas"),
+                        bodyText: document.body ? document.body.innerText.slice(0, 1000) : ""
+                    })"""
+                )
+                page.screenshot(path=str(evidence_dir / "web-preview-failure.png"), full_page=True)
+            except Exception as diagnostic_exc:
+                errors.append(f"Failure diagnostics unavailable: {diagnostic_exc}")
     finally:
+        if browser is not None:
+            try:
+                browser.close()
+            except Exception as close_exc:
+                errors.append(f"Browser cleanup failed: {close_exc}")
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
 
+    report = {
+        "status": "FAIL" if errors else "PASS",
+        "url": url,
+        "browser": "Chromium (headless)",
+        "browser_state": browser_state,
+        "asset_responses": responses,
+        "javascript_errors": page_errors,
+        "console_errors": console_errors,
+        "failed_requests": failed_requests,
+        "errors": errors,
+    }
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     (evidence_dir / "web-browser-smoke.json").write_text(rendered + "\n", encoding="utf-8")
     print(rendered)
