@@ -123,7 +123,7 @@ for elapsed in $(seq 1 "$OBSERVATION_SECONDS"); do
       printf '\nELAPSED_SECONDS=%s\n' "$elapsed"
       adb shell dumpsys meminfo "$PACKAGE_NAME" 2>&1 || true
     } >> "$OUTPUT_DIR/app-memory-profile.txt"
-    adb shell cat /proc/meminfo > "$OUTPUT_DIR/device-meminfo-\${elapsed}s.txt" 2>/dev/null || true
+    adb shell cat /proc/meminfo > "$OUTPUT_DIR/device-meminfo-${elapsed}s.txt" 2>/dev/null || true
   fi
   sleep 1
 done
