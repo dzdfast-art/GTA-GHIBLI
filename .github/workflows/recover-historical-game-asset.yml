@@ -52,14 +52,18 @@ jobs:
           set -euo pipefail
           archive="$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz"
           encrypted="$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.enc"
+          cleanup() {
+            rm -rf vercel-game-asset-recovery
+            rm -f "$archive"
+          }
+          trap cleanup EXIT
           tar -C vercel-game-asset-recovery -czf "$archive" .
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
             -in "$archive" -out "$encrypted" \
             -pass env:RECOVERY_ARCHIVE_PASSWORD
           test -s "$encrypted"
           sha256sum "$encrypted" > "$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.enc.sha256"
-          rm -f "$archive"
-          echo "Encrypted archive created; plaintext archive removed from runner workspace."
+          echo "Encrypted archive created; plaintext source directory and archive are removed from runner workspace."
 
       - name: Upload encrypted recovery package (1-day retention)
         uses: actions/upload-artifact@v4
