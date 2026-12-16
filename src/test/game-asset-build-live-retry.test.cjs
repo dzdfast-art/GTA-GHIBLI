@@ -64,7 +64,6 @@ test('persistent HTTP 429 fails after exactly four requests and does not disclos
       fetchImpl: async () => {
         calls += 1;
         return response(429, {
-          'retry-after': '1',
           'x-vercel-id': 'iad1::safe-id',
           'content-type': 'text/plain',
         });
@@ -73,7 +72,7 @@ test('persistent HTTP 429 fails after exactly four requests and does not disclos
     }),
     (error) => {
       assert.match(error.message, /after 4 attempts/);
-      assert.match(error.message, /Retry-After=1/);
+      assert.match(error.message, /Retry-After=unavailable/);
       assert.doesNotMatch(error.message, /signature=secret|blob.example|private-token/);
       return true;
     },
