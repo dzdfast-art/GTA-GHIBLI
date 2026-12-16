@@ -92,7 +92,7 @@ jobs:
   web-build-and-chromium:
     name: Export Web, verify integrity, and launch in Chromium
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 10
     needs: diagnose-and-godot
     steps:
       - name: Checkout without persisted credentials
@@ -129,7 +129,7 @@ jobs:
 
       - name: Launch exported game in headless Chromium
         run: |
-          python3 tools/gta_ghibli_engine/web_browser_smoke.py \
+          timeout 240s python3 tools/gta_ghibli_engine/web_browser_smoke.py \
             --web-dir build/web \
             --evidence-dir build/web-evidence
 
