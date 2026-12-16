@@ -31,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gta-ghibli-ultimate-engine-\${{ github.ref }}
+  group: gta-ghibli-ultimate-engine-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -152,10 +152,10 @@ jobs:
     steps:
       - name: Write run summary
         env:
-          GODOT_RESULT: \${{ needs.diagnose-and-godot.result }}
-          WEB_RESULT: \${{ needs.web-build-and-chromium.result }}
-          SHA: \${{ github.sha }}
-          REF: \${{ github.ref }}
+          GODOT_RESULT: ${{ needs.diagnose-and-godot.result }}
+          WEB_RESULT: ${{ needs.web-build-and-chromium.result }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
         run: |
           {
             echo "## GTA-GHIBLI Ultimate Engine — Web Gate"
