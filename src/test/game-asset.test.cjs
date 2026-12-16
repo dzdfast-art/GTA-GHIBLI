@@ -34,7 +34,13 @@ function makeHarness(overrides = {}) {
       presignedUrl: EXPECTED_HOST + '/' + path + '?vercel-blob-delegation=delegation&vercel-blob-signature=signature',
     };
   });
-  const handler = createHandler({ issueSignedToken, presignUrl, now: () => NOW, onError: overrides.onError });
+  const handler = createHandler({
+    issueSignedToken,
+    presignUrl,
+    now: () => NOW,
+    onError: overrides.onError,
+    onLog: overrides.onLog,
+  });
   return { handler, calls };
 }
 
@@ -182,6 +188,63 @@ test('Blob signing failures return a generic 503 without leaking error details',
   assert.equal(res.statusCode, 503);
   assert.equal(res.body, 'Game content is temporarily unavailable.');
   assert.doesNotMatch(String(res.body), /private-token-should-not-leak/);
+});
+
+
+test('main game startup package signing success emits one privacy-minimal Grafana event', async () => {
+  const records = [];
+  const { handler } = makeHarness({
+    onLog: async (record) => { records.push(record); },
+  });
+  const res = await invoke(handler, 'GET', 'index.pck');
+
+  assert.equal(res.statusCode, 307);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].eventName, 'game_asset.signing_success');
+  assert.equal(records[0].severityText, 'INFO');
+  assert.deepEqual(records[0].attributes, {
+    'asset.name': 'index.pck',
+    'asset.operation': 'get',
+    'http.response.status_code': 307,
+  });
+  assert.doesNotMatch(JSON.stringify(records), /private\\.blob|vercel-blob-signature|delegation|203\\.0\\.113/);
+});
+
+test('game asset signing failure emits only safe diagnostic metadata to Grafana', async () => {
+  const records = [];
+  const { handler } = makeHarness({
+    issueSignedToken: async () => {
+      const error = new Error('secret-token-and-signed-url-must-not-leak');
+      error.code = 'BLOB_RATE_LIMITED';
+      error.status = 429;
+      throw error;
+    },
+    onLog: async (record) => { records.push(record); },
+  });
+  const res = await invoke(handler, 'GET', 'index.wasm');
+
+  assert.equal(res.statusCode, 503);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].eventName, 'game_asset.signing_failed');
+  assert.equal(records[0].severityText, 'ERROR');
+  assert.deepEqual(records[0].attributes, {
+    'error.stage': 'issueSignedToken',
+    'error.name': 'Error',
+    'error.code': 'BLOB_RATE_LIMITED',
+    'error.status_code': 429,
+    'asset.name': 'index.wasm',
+    'asset.operation': 'get',
+  });
+  assert.doesNotMatch(JSON.stringify(records), /secret-token|signed-url|private\\.blob|vercel-blob-signature/);
+});
+
+test('Grafana export failures never change successful game asset responses', async () => {
+  const { handler } = makeHarness({
+    onLog: async () => { throw new Error('secret provider error'); },
+  });
+  const res = await invoke(handler, 'GET', 'index.pck');
+  assert.equal(res.statusCode, 307);
+  assert.match(res.headers.location, /private\\.blob\\.vercel-storage\\.com/);
 });
 
 const { createHash } = require('node:crypto');
