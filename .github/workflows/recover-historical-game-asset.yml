@@ -52,7 +52,7 @@ jobs:
           gpg --batch --import tools/recovery/recovery-public-key.asc
           tar -C vercel-game-asset-recovery -czf "$archive" .
           gpg --batch --yes --trust-model always \
-            --recipient A0703E974A442B10E283632A80F4B1492329D9C1 \
+            --recipient 3970F058361F1F3C83F6CFA1A099DD97E0A6C957 \
             --output "$encrypted" --encrypt "$archive"
           test -s "$encrypted"
           sha256sum "$encrypted" > "$RUNNER_TEMP/gta-ghibli-game-asset-recovery.tar.gz.gpg.sha256"
