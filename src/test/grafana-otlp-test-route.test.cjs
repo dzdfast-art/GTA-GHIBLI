@@ -14,6 +14,10 @@ function response() {
   };
 }
 
+function createTestHandler(options = {}) {
+  return createTestHandler({ isAuthenticated: () => true, ...options });
+}
+
 function request(method = 'POST', origin = 'https://gta-ghibli-preview.vercel.app') {
   return {
     method,
@@ -34,9 +38,25 @@ test('acceptance endpoint is restricted to same-origin HTTPS Vercel Preview requ
   assert.equal(hasValidPreviewOrigin(request(), { VERCEL_ENV: 'production' }), false);
 });
 
-test('non-POST requests are rejected without attempting export', async () => {
+test('unauthenticated visitors cannot send Grafana connectivity events', async () => {
   let called = false;
   const handler = createHandler({
+    env: { VERCEL_ENV: 'preview' },
+    isAuthenticated: () => false,
+    sendLog: async () => { called = true; return { sent: true, status: 200 }; },
+  });
+  const res = response();
+
+  await handler(request(), res);
+
+  assert.equal(res.statusCode, 404);
+  assert.equal(JSON.parse(res.body).reason, 'not_found');
+  assert.equal(called, false);
+});
+
+test('non-POST requests are rejected without attempting export', async () => {
+  let called = false;
+  const handler = createTestHandler({
     env: { VERCEL_ENV: 'preview' },
     sendLog: async () => { called = true; return { sent: true, status: 200 }; },
     idFactory: () => 'test-id',
@@ -56,7 +76,7 @@ test('accepted test log returns a correlation marker but never credentials', asy
     GRAFANA_LOKI_TOKEN: secret,
     GRAFANA_OTLP_USER: 'instance-id',
   };
-  const handler = createHandler({
+  const handler = createTestHandler({
     env,
     idFactory: () => 'fixed-correlation-id',
     sendLog: async (record, options) => {
@@ -79,7 +99,7 @@ test('accepted test log returns a correlation marker but never credentials', asy
 });
 
 test('missing Preview credentials return 503 and no false success', async () => {
-  const handler = createHandler({
+  const handler = createTestHandler({
     env: { VERCEL_ENV: 'preview' },
     idFactory: () => 'not-configured',
     sendLog: async () => ({ sent: false, reason: 'not_configured' }),
@@ -91,7 +111,7 @@ test('missing Preview credentials return 503 and no false success', async () => 
 });
 
 test('Grafana receiver rejection returns 502 and does not claim acceptance', async () => {
-  const handler = createHandler({
+  const handler = createTestHandler({
     env: { VERCEL_ENV: 'preview' },
     idFactory: () => 'rejected',
     sendLog: async () => ({ sent: false, status: 401 }),
@@ -104,7 +124,7 @@ test('Grafana receiver rejection returns 502 and does not claim acceptance', asy
 });
 
 test('cross-origin and production calls are hidden behind a 404', async () => {
-  const handler = createHandler({ env: { VERCEL_ENV: 'production' }, sendLog: async () => ({ sent: true }) });
+  const handler = createTestHandler({ env: { VERCEL_ENV: 'production' }, sendLog: async () => ({ sent: true }) });
   const res = response();
   await handler(request(), res);
   assert.equal(res.statusCode, 404);
