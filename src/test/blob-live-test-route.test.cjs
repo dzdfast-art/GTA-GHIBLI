@@ -32,7 +32,7 @@ function req(method = 'POST', origin = 'https://' + HOST) {
 }
 
 function createTestHandler(options = {}) {
-  return createTestHandler({ isAuthenticated: () => true, ...options });
+  return createHandler({ isAuthenticated: () => true, ...options });
 }
 
 function sdk() {
