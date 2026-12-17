@@ -34,7 +34,7 @@ function makeHarness(overrides = {}) {
       presignedUrl: EXPECTED_HOST + '/' + path + '?vercel-blob-delegation=delegation&vercel-blob-signature=signature',
     };
   });
-  const handler = createHandler({ issueSignedToken, presignUrl, now: () => NOW, onError: overrides.onError, onLog: overrides.onLog });
+  const handler = createHandler({ issueSignedToken, presignUrl, now: () => NOW, onError: overrides.onError, onLog: overrides.onLog, isAuthenticated: overrides.isAuthenticated || (() => true) });
   return { handler, calls };
 }
 
@@ -87,6 +87,15 @@ test('unknown, array-valued, and traversal asset names are rejected', async () =
     assert.equal(res.body, 'Not found');
   }
   assert.equal(calls.issue.length, 0);
+});
+
+test('unauthenticated visitors receive 404 before any private Blob signing operation', async () => {
+  const { handler, calls } = makeHarness({ isAuthenticated: () => false });
+  const res = await invoke(handler, 'GET', 'index.pck');
+  assert.equal(res.statusCode, 404);
+  assert.equal(res.body, 'Not found');
+  assert.equal(calls.issue.length, 0);
+  assert.equal(calls.presign.length, 0);
 });
 
 test('GET returns a short-lived URL scoped to the exact private Blob object', async () => {
