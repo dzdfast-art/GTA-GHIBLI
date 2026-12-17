@@ -9,6 +9,10 @@
   },
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/api/site-gate"
+    },
+    {
       "source": "/index.pck",
       "destination": "/api/game-asset?asset=index.pck"
     },
