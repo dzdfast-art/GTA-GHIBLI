@@ -62,8 +62,14 @@ jobs:
           mkdir -p "$work" "$gpg_home" "$extracted"
           chmod 700 "$work" "$gpg_home"
           cleanup() {
+            status=$?
+            trap - EXIT
             rm -rf "$work"
+            if [[ "$status" -ne 0 ]]; then
+              rm -rf "$RUNNER_TEMP/gta-ghibli-publish"
+            fi
             unset RECOVERY_PGP_PRIVATE_KEY RECOVERY_PGP_PASSPHRASE
+            exit "$status"
           }
           trap cleanup EXIT
 
@@ -136,6 +142,8 @@ jobs:
         run: |
           set -euo pipefail
           publish_dir="$RUNNER_TEMP/gta-ghibli-publish"
+          cleanup_publish() { rm -rf "$publish_dir"; }
+          trap cleanup_publish EXIT
           test -s "$publish_dir/README.md"
 
           put_file() {
