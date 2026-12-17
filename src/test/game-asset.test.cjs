@@ -250,14 +250,13 @@ const SRC_DIR = path.resolve(__dirname, '..');
 
 test('the homepage checks for an authenticated session before loading Godot', () => {
   const html = fs.readFileSync(path.join(SRC_DIR, 'index.html'), 'utf8');
-  assert.doesNotMatch(html, /<script src="index\\.js"><\\/script>/);
+  assert.equal(html.includes('<script src="index.js"></script>'), false);
   const sessionCheck = html.indexOf("fetch('/api/access'");
   const gameLoader = html.indexOf("loader.src = 'index.js'");
   assert.ok(sessionCheck >= 0);
   assert.ok(gameLoader > sessionCheck);
-  assert.match(html, /window\\.location\\.replace\\('\\/404\\.html'\\)/);
+  assert.equal(html.includes("window.location.replace('/404.html')"), true);
 });
-
 test('Vercel routes all allowlisted assets through the session-protected game-asset API', () => {
   const config = JSON.parse(fs.readFileSync(path.join(SRC_DIR, 'vercel.json'), 'utf8'));
   assert.equal(config.routes[0].src, '^/$');
