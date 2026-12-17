@@ -14,35 +14,35 @@
       "override": true
     },
     {
-      "src": "^/index\\\\.pck$",
+      "src": "^/index\\.pck$",
       "dest": "/api/game-asset?asset=index.pck"
     },
     {
-      "src": "^/index\\\\.wasm$",
+      "src": "^/index\\.wasm$",
       "dest": "/api/game-asset?asset=index.wasm"
     },
     {
-      "src": "^/index\\\\.js$",
+      "src": "^/index\\.js$",
       "dest": "/api/game-asset?asset=index.js"
     },
     {
-      "src": "^/index\\\\.png$",
+      "src": "^/index\\.png$",
       "dest": "/api/game-asset?asset=index.png"
     },
     {
-      "src": "^/index\\\\.icon\\\\.png$",
+      "src": "^/index\\.icon\\.png$",
       "dest": "/api/game-asset?asset=index.icon.png"
     },
     {
-      "src": "^/index\\\\.apple-touch-icon\\\\.png$",
+      "src": "^/index\\.apple-touch-icon\\.png$",
       "dest": "/api/game-asset?asset=index.apple-touch-icon.png"
     },
     {
-      "src": "^/index\\\\.audio\\\\.worklet\\\\.js$",
+      "src": "^/index\\.audio\\.worklet\\.js$",
       "dest": "/api/game-asset?asset=index.audio.worklet.js"
     },
     {
-      "src": "^/index\\\\.audio\\\\.position\\\\.worklet\\\\.js$",
+      "src": "^/index\\.audio\\.position\\.worklet\\.js$",
       "dest": "/api/game-asset?asset=index.audio.position.worklet.js"
     }
   ]
