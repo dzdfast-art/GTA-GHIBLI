@@ -34,7 +34,9 @@ test('session cookies are signed, tamper-resistant and expire after the configur
   assert.equal(hasValidSession(req, { GTA_GHIBLI_SESSION_SECRET: SECRET }, now), true);
   assert.equal(hasValidSession(req, { GTA_GHIBLI_SESSION_SECRET: SECRET }, now + 6 * 60 * 60 * 1000 + 1000), false);
 
-  const tampered = { headers: { cookie: 'gta_ghibli_session=' + token.slice(0, -1) + 'x' } };
+  const signaturePart = token.split('.')[1];
+  const alteredSignature = (signaturePart[0] === 'A' ? 'B' : 'A') + signaturePart.slice(1);
+  const tampered = { headers: { cookie: 'gta_ghibli_session=' + token.split('.')[0] + '.' + alteredSignature } };
   assert.equal(hasValidSession(tampered, { GTA_GHIBLI_SESSION_SECRET: SECRET }, now), false);
   assert.equal(hasValidSession(req, {}, now), false);
 });
