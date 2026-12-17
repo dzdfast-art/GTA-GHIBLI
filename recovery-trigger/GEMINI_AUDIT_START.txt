@@ -1,0 +1,9 @@
+Gemini CLI audit trigger marker.
+
+This file is watched only by .github/workflows/gemini-recovery-audit.yml on:
+recovery/game-asset-source-actions-20261217
+
+The workflow grants contents:read only, uses GEMINI_API_KEY, and restricts Gemini
+to read-only repository inspection tools. It does not receive VERCEL_TOKEN or a
+PGP private key. Change this marker in a new commit on the same branch to trigger
+another audit. Do not add secret values here.
