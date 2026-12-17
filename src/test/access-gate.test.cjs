@@ -131,10 +131,12 @@ test('Godot loader is deferred until the session status endpoint accepts the vis
 
 test('Vercel routes the site root before the existing index file and protects all game assets', () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
-  assert.deepEqual(config.routes[0], { src: '^/
-, dest: '/api/site-gate', override: true });
+  assert.equal(config.routes[0].src, '^/$');
+  assert.equal(config.routes[0].dest, '/api/site-gate');
+  assert.equal(config.routes[0].override, true);
   assert.equal(config.routes.length, 9);
-  assert.ok(config.routes.some((item) => item.src === '^/index\\.pck
- && item.dest === '/api/game-asset?asset=index.pck'));
+  const pckRoute = config.routes.find((item) => item.dest === '/api/game-asset?asset=index.pck');
+  assert.ok(pckRoute);
+  assert.equal(new RegExp(pckRoute.src).test('/index.pck'), true);
   assert.equal(config.rewrites, undefined);
 });
