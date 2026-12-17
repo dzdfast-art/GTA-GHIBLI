@@ -31,6 +31,10 @@ function req(method = 'POST', origin = 'https://' + HOST) {
   return { method, headers: { host: HOST, origin } };
 }
 
+function createTestHandler(options = {}) {
+  return createTestHandler({ isAuthenticated: () => true, ...options });
+}
+
 function sdk() {
   return {
     async issueSignedToken(args) { return { token: 'delegation', args }; },
@@ -61,7 +65,7 @@ test('live probe confirms real private Blob HEAD and 64-byte ranged GET', async 
   const calls = [];
   const wasm = new Uint8Array(64);
   wasm.set([0x00, 0x61, 0x73, 0x6d]);
-  const handler = createHandler({
+  const handler = createTestHandler({
     env,
     loadBlobSdk: sdk,
     fetchImpl: async (url, options) => {
@@ -91,7 +95,7 @@ test('live probe confirms real private Blob HEAD and 64-byte ranged GET', async 
 test('live probe retries 429 and succeeds on the next HEAD response', async () => {
   const env = { VERCEL_ENV: 'preview', BLOB_READ_WRITE_TOKEN: 'test-only-token' };
   const calls = { head: 0, get: 0 };
-  const handler = createHandler({
+  const handler = createTestHandler({
     env,
     loadBlobSdk: sdk,
     fetchImpl: async (_url, options) => {
@@ -118,9 +122,25 @@ test('live probe retries 429 and succeeds on the next HEAD response', async () =
   assert.equal(result.attempts.head, 2);
 });
 
-test('missing Blob token returns 503 without attempting network requests', async () => {
+test('unauthenticated visitors cannot invoke the Blob diagnostic or mint signed test URLs', async () => {
   let called = false;
   const handler = createHandler({
+    env: { VERCEL_ENV: 'preview', BLOB_READ_WRITE_TOKEN: 'test-only-token' },
+    isAuthenticated: () => false,
+    loadBlobSdk: () => { called = true; return sdk(); },
+  });
+  const res = resHarness();
+
+  await handler(req(), res);
+
+  assert.equal(res.statusCode, 404);
+  assert.equal(JSON.parse(res.body).reason, 'not_found');
+  assert.equal(called, false);
+});
+
+test('missing Blob token returns 503 without attempting network requests', async () => {
+  let called = false;
+  const handler = createTestHandler({
     env: { VERCEL_ENV: 'preview' },
     loadBlobSdk: sdk,
     fetchImpl: async () => { called = true; return response(200); },
@@ -136,7 +156,7 @@ test('missing Blob token returns 503 without attempting network requests', async
 
 test('cross-origin, non-Preview and unsupported method requests do not reach Blob', async () => {
   let called = false;
-  const handler = createHandler({
+  const handler = createTestHandler({
     env: { VERCEL_ENV: 'preview', BLOB_READ_WRITE_TOKEN: 'test-only-token' },
     loadBlobSdk: () => { called = true; return sdk(); },
   });
@@ -146,7 +166,7 @@ test('cross-origin, non-Preview and unsupported method requests do not reach Blo
   assert.equal(cross.statusCode, 404);
 
   const production = resHarness();
-  await createHandler({ env: { VERCEL_ENV: 'production', BLOB_READ_WRITE_TOKEN: 'test-only-token' }, loadBlobSdk: () => { called = true; return sdk(); } })(req(), production);
+  await createTestHandler({ env: { VERCEL_ENV: 'production', BLOB_READ_WRITE_TOKEN: 'test-only-token' }, loadBlobSdk: () => { called = true; return sdk(); } })(req(), production);
   assert.equal(production.statusCode, 404);
 
   const method = resHarness();
