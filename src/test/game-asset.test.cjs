@@ -244,32 +244,35 @@ test('Blob signing failures return a generic 503 without leaking error details',
   assert.doesNotMatch(String(res.body), /private-token-should-not-leak/);
 });
 
-const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const SRC_DIR = path.resolve(__dirname, '..');
 
-test('the production homepage is byte-for-byte identical to the recovered Vercel source', () => {
-  const html = fs.readFileSync(path.join(SRC_DIR, 'index.html'));
-  assert.equal(html.length, 5444);
-  assert.equal(
-    createHash('sha1').update(html).digest('hex'),
-    'd5edcb52ed7011f2f12cf09cf8d0f2584e6e7eca',
-  );
+test('the homepage checks for an authenticated session before loading Godot', () => {
+  const html = fs.readFileSync(path.join(SRC_DIR, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /<script src="index\\.js"><\\/script>/);
+  const sessionCheck = html.indexOf("fetch('/api/access'");
+  const gameLoader = html.indexOf("loader.src = 'index.js'");
+  assert.ok(sessionCheck >= 0);
+  assert.ok(gameLoader > sessionCheck);
+  assert.match(html, /window\\.location\\.replace\\('\\/404\\.html'\\)/);
 });
 
-test('Vercel rewrites cover exactly the allowlisted assets and preserve the function timeout', () => {
+test('Vercel routes all allowlisted assets through the session-protected game-asset API', () => {
   const config = JSON.parse(fs.readFileSync(path.join(SRC_DIR, 'vercel.json'), 'utf8'));
-  const actual = config.rewrites
-    .map((rule) => ({ source: rule.source, destination: rule.destination }))
-    .sort((a, b) => a.source.localeCompare(b.source));
-  const expected = ALLOWED_ASSETS
-    .map((asset) => ({
-      source: '/' + asset,
-      destination: '/api/game-asset?asset=' + asset,
-    }))
-    .sort((a, b) => a.source.localeCompare(b.source));
+  assert.equal(config.routes[0].src, '^/$');
+  assert.equal(config.routes[0].dest, '/api/site-gate');
+  assert.equal(config.routes[0].override, true);
 
-  assert.deepEqual(actual, expected);
+  const assetRoutes = config.routes.filter((route) =>
+    typeof route.dest === 'string' && route.dest.startsWith('/api/game-asset?asset='));
+  assert.equal(assetRoutes.length, ALLOWED_ASSETS.length);
+
+  for (const asset of ALLOWED_ASSETS) {
+    const route = assetRoutes.find((item) => item.dest === '/api/game-asset?asset=' + asset);
+    assert.ok(route, 'missing protected route for ' + asset);
+    assert.equal(new RegExp(route.src).test('/' + asset), true, 'route did not match ' + asset);
+  }
+
   assert.equal(config.functions['api/game-asset.js'].maxDuration, 60);
 });
