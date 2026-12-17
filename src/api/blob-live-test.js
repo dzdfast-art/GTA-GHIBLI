@@ -1,6 +1,7 @@
 'use strict';
 
 const { fetchWith429Backoff } = require('./_lib/blob-retry');
+const { hasValidSession } = require('./_lib/access-session');
 
 const ASSET_PATH = 'gta-ghibli/index.wasm';
 const RANGE_END = 63;
@@ -79,6 +80,7 @@ function createHandler({
   loadBlobSdk = () => require('@vercel/blob'),
   fetchImpl = globalThis.fetch,
   sleepImpl,
+  isAuthenticated = hasValidSession,
 } = {}) {
   return async function blobLiveTest(req, res) {
     if (req.method !== 'POST') {
@@ -88,6 +90,11 @@ function createHandler({
     }
 
     if (!sameOriginPreview(req, env)) {
+      respond(res, 404, { ok: false, reason: 'not_found' });
+      return;
+    }
+
+    if (!isAuthenticated(req, env)) {
       respond(res, 404, { ok: false, reason: 'not_found' });
       return;
     }
