@@ -15,7 +15,7 @@ function response() {
 }
 
 function createTestHandler(options = {}) {
-  return createTestHandler({ isAuthenticated: () => true, ...options });
+  return createHandler({ isAuthenticated: () => true, ...options });
 }
 
 function request(method = 'POST', origin = 'https://gta-ghibli-preview.vercel.app') {
