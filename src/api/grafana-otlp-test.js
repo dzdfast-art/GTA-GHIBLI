@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { sendGrafanaLog } = require('./_lib/grafana-otlp');
+const { hasValidSession } = require('./_lib/access-session');
 
 function sendJson(res, statusCode, payload) {
   res.statusCode = statusCode;
@@ -29,7 +30,7 @@ function hasValidPreviewOrigin(req, env) {
   }
 }
 
-function createHandler({ sendLog = sendGrafanaLog, env = process.env, idFactory = randomUUID } = {}) {
+function createHandler({ sendLog = sendGrafanaLog, env = process.env, idFactory = randomUUID, isAuthenticated = hasValidSession } = {}) {
   if (typeof sendLog !== 'function' || typeof idFactory !== 'function') {
     throw new TypeError('A log sender and ID factory are required.');
   }
@@ -43,6 +44,11 @@ function createHandler({ sendLog = sendGrafanaLog, env = process.env, idFactory 
 
     if (!hasValidPreviewOrigin(req, env)) {
       sendJson(res, 404, { ok: false, reason: 'preview_only' });
+      return;
+    }
+
+    if (!isAuthenticated(req, env)) {
+      sendJson(res, 404, { ok: false, reason: 'not_found' });
       return;
     }
 
