@@ -598,3 +598,40 @@ Implement collision-aware road projection/endpoint connectors and segment valida
 3. Add deterministic positive/negative fixtures for clear road access and blocked building/water/cliff access, plus alternate reachable projection.
 4. Run the full Godot 4.7 + Web export + Chromium CI against the resulting exact branch SHA, inspect job logs, and only then promote collision-aware GPS from PLANNED / NOT VERIFIED.
 5. Review the 23-ahead/46-behind branch divergence separately; do not merge or rebase the old PR branch automatically.
+
+
+---
+
+# Daily Web repository audit — 2026-12-17
+
+## Authoritative repository state
+- Read directly from GitHub at 2026-12-17 10:46 Africa/Algiers.
+- `main`: `464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b`.
+- Isolated Web branch `web/standalone-from-empty-2026-11-22`: `cb352fedcf09e03db81908eec5439b93dfba5a9a`.
+- GitHub compare: **34 commits ahead / 110 behind**, diverged; merge base `fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c`. No merge, rebase, reset, cherry-pick or force-push was performed. The branch is materially stale relative to main; do not integrate automatically because main contains unrelated legacy and publication history.
+- PR #35 is **CLOSED and MERGED** at `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf` (2026-11-22). No attempt was made to reopen or alter it. Continue work only on the named branch; a future delivery needs a new reviewed PR after the divergence/isolation decision is resolved.
+- Repository visibility remains public. No repository settings, Pages settings, PR state or main ref were changed.
+
+## Exact Web branch CI evidence
+- Latest Web Edition workflow run for the named branch is [#49768604974](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/49768604974), exact tested SHA `cb352fedcf09e03db81908eec5439b93dfba5a9a`, completed **SUCCESS** on 2026-12-16.
+- The previous gameplay validation run [#49513425779](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/49513425779) tested exact SHA `ab9977c10baf2f134a21af270118a1c5c0638a8c`; all 12 substantive steps passed, including Godot 4.7 import, JSON/research validation, foundation regression, Web export, HTML/JS/WASM/PCK checks, Chromium localhost/WebGL 2 smoke and temporary package cleanup. It had zero artifacts. This older run must not be attributed to the newer documentation-only commit as a fresh gameplay test.
+- Run #49768604974 is the branch-head workflow result. It validates the workflow on the documentation commit; it does not add new gameplay feature coverage. No new numeric export size/hash is claimed for this run.
+- The branch workflow inspected at this audit exports to the temporary runner, serves only localhost, calculates package size/hash and deletes export/ZIP; it does not upload an artifact or contain a deploy step.
+
+## Navigation and game status
+- `road_graph.json` still explicitly defines nearest-node straight endpoint connectors as a prototype policy, not obstacle-aware pedestrian navigation. It has 16 nodes and 16 edges. No physics-space connector validation is present in the inspected graph contract.
+- Road surfaces have `StaticBody3D` / `BoxShape3D` geometry in the world builder and matching structural regression assertions. This does not prove vehicle traversal across all edges or obstacle-free GPS connectors.
+- Four regions remain blockout-scale. Interiors, detailed terrain/bridges/streaming, finished character rigs/animations, full campaign, unified process-restart save model, expanded vehicle classes, combat, NPC/traffic/police AI, weather, complete Arabic RTL UI, original bundled audio and expressive human Arabic voice acting remain incomplete.
+- 4 GB unique useful authored-content target: **NOT ACHIEVED**. No filler/duplicate data is acceptable. Current exact-head numeric source/export measurements were not available in the retrieved run evidence, so no new size/hash is asserted.
+
+## Repository-wide policy observations (not changes made here)
+- Current main history includes the Pages-related PR #155 merge. This conflicts with the user's no-publication boundary. This audit did not change main or Pages configuration.
+- Recent repository-wide Actions artifacts include outputs from other branches/workflows, including a 260 MB Web/browser evidence artifact on `feat/gta-ghibli-free-engineering-agent` and Android artifacts on Android branches. They are **not** artifacts from the isolated Web branch's CI. No artifact was created or deleted in this audit. Future work on the named Web branch must retain the no-upload rule.
+- The repository's newest push at audit time is on a separate `recovery/game-asset-source-actions-20261217` branch and runs a historical-source recovery workflow. It is not the standalone Web delivery and is not evidence for this game's Web state; no recovery artifact was accessed.
+
+## Next engineering gate
+1. Do not merge the 110-commit divergence or use PR #31/legacy project files as a base.
+2. Before new navigation code, inspect world collision layers and road geometry in the isolated project, then design bounded road-edge projection and physics-validated endpoint connectors.
+3. Add deterministic clear-road, building-blocked, water/terrain-blocked, alternate-detour and fully-unreachable tests.
+4. Run Godot 4.7 import/regression/export and Chromium/WebGL 2 against the exact resulting SHA; inspect all job steps and confirm no artifact upload.
+5. Keep this branch's master spec/status/asset provenance synchronized. No gameplay code or assets were changed in this audit because the branch divergence and lack of a safe local Godot execution environment make an unvalidated physics rewrite inappropriate.
