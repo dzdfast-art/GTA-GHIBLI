@@ -1,0 +1,163 @@
+name: Decrypt historical game-asset.js recovery (private branch)
+
+on:
+  push:
+    branches:
+      - recovery/browser-decrypt-20261217
+    paths:
+      - 'recovery-browser/RUN.txt'
+
+permissions:
+  contents: write
+
+jobs:
+  decrypt-and-commit:
+    if: contains(github.event.head_commit.message, '[decrypt-now]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout recovery branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Require private repository and recovery secrets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_PGP_PRIVATE_KEY: ${{ secrets.RECOVERY_PGP_PRIVATE_KEY }}
+          RECOVERY_PGP_PASSPHRASE: ${{ secrets.RECOVERY_PGP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" != "recovery/browser-decrypt-20261217" ]]; then
+            echo "::error::This workflow is restricted to the dedicated recovery branch."
+            exit 1
+          fi
+          is_private="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')"
+          if [[ "$is_private" != "true" ]]; then
+            echo "::error::Repository is public. Change GTA-GHIBLI to private before decrypting; no key was imported and no source was written."
+            exit 1
+          fi
+          if [[ -z "${RECOVERY_PGP_PRIVATE_KEY:-}" || -z "${RECOVERY_PGP_PASSPHRASE:-}" ]]; then
+            echo "::error::Missing RECOVERY_PGP_PRIVATE_KEY or RECOVERY_PGP_PASSPHRASE repository secret."
+            exit 1
+          fi
+          echo "Private repository confirmed. Required secrets are present."
+
+      - name: Verify encrypted payload, decrypt, and validate four variants
+        shell: bash
+        env:
+          RECOVERY_PGP_PRIVATE_KEY: ${{ secrets.RECOVERY_PGP_PRIVATE_KEY }}
+          RECOVERY_PGP_PASSPHRASE: ${{ secrets.RECOVERY_PGP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/gta-ghibli-browser-recovery"
+          gpg_home="$work/gnupg"
+          private_key="$work/recovery-private-key.asc"
+          passphrase_file="$work/passphrase"
+          encrypted="$work/recovery.tar.gz.gpg"
+          archive="$work/recovery.tar.gz"
+          extracted="$work/extracted"
+          mkdir -p "$work" "$gpg_home" "$extracted"
+          chmod 700 "$work" "$gpg_home"
+          cleanup() {
+            rm -rf "$work"
+            unset RECOVERY_PGP_PRIVATE_KEY RECOVERY_PGP_PASSPHRASE
+          }
+          trap cleanup EXIT
+
+          printf '%s' "$RECOVERY_PGP_PRIVATE_KEY" > "$private_key"
+          printf '%s' "$RECOVERY_PGP_PASSPHRASE" > "$passphrase_file"
+          chmod 600 "$private_key" "$passphrase_file"
+          unset RECOVERY_PGP_PRIVATE_KEY RECOVERY_PGP_PASSPHRASE
+
+          base64 --decode recovery-browser/encrypted-source.tar.gz.gpg.b64 > "$encrypted"
+          printf '%s  %s\n' "c87aa8929fd59f482f65baf53d62df1874074a27f3be374eb1c863474d548bea" "$encrypted" | sha256sum --check -
+
+          gpg --homedir "$gpg_home" --batch --import "$private_key" >/dev/null 2>&1
+          fingerprint="$(gpg --homedir "$gpg_home" --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
+          if [[ "$fingerprint" != "3970F058361F1F3C83F6CFA1A099DD97E0A6C957" ]]; then
+            echo "::error::The imported private key fingerprint does not match the recovery public key."
+            exit 1
+          fi
+
+          gpg --homedir "$gpg_home" --batch --yes --pinentry-mode loopback \
+            --passphrase-file "$passphrase_file" \
+            --output "$archive" --decrypt "$encrypted" >/dev/null 2>&1
+
+          tar -tzf "$archive" > "$work/archive-list.txt"
+          if grep -E '(^/|(^|/)\.\.(/|$))' "$work/archive-list.txt"; then
+            echo "::error::Unsafe path detected in recovery archive."
+            exit 1
+          fi
+          tar -xzf "$archive" -C "$extracted"
+
+          expected=(
+            "game-asset-earliest-signed-url.js"
+            "game-asset-streaming-get-v2.js"
+            "game-asset-streaming-get-v3.js"
+            "game-asset-production-current.js"
+            "recovery-manifest.csv"
+          )
+          for name in "${expected[@]}"; do
+            if [[ ! -s "$extracted/$name" ]]; then
+              echo "::error::Required recovered file is missing or empty: $name"
+              exit 1
+            fi
+          done
+
+          mkdir -p "$RUNNER_TEMP/gta-ghibli-publish"
+          cp "$extracted/"*.js "$RUNNER_TEMP/gta-ghibli-publish/"
+          cp "$extracted/recovery-manifest.csv" "$RUNNER_TEMP/gta-ghibli-publish/"
+          {
+            echo "# Recovered historical game-asset.js variants"
+            echo
+            echo "Recovered and SHA-1-verified from the four Vercel deployment file IDs."
+            echo "These are candidates for review; none has been promoted to src/api/game-asset.js."
+            echo
+            echo "| File | Bytes | SHA-256 |"
+            echo "|---|---:|---|"
+            for file in "$RUNNER_TEMP/gta-ghibli-publish/"*.js; do
+              printf '| %s | %s | %s |\n' \
+                "$(basename "$file")" \
+                "$(wc -c < "$file" | tr -d '[:space:]')" \
+                "$(sha256sum "$file" | awk '{print $1}')"
+            done
+          } > "$RUNNER_TEMP/gta-ghibli-publish/README.md"
+
+          echo "All four historical candidates and the recovery manifest passed presence and non-empty checks."
+          echo "Plaintext remains in the temporary runner directory until the publish step completes."
+
+      - name: Publish candidates as viewable files on this recovery branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          publish_dir="$RUNNER_TEMP/gta-ghibli-publish"
+          test -s "$publish_dir/README.md"
+
+          put_file() {
+            local source="$1"
+            local destination="recovered/game-asset-variants/$(basename "$source")"
+            local endpoint="repos/$GITHUB_REPOSITORY/contents/$destination"
+            local encoded existing_sha
+            encoded="$(base64 --wrap=0 "$source")"
+            local args=(--method PUT "$endpoint"
+              -f "message=Recovery: publish verified historical candidate files"
+              -f "content=$encoded"
+              -f "branch=$GITHUB_REF_NAME")
+            if existing_sha="$(gh api "$endpoint?ref=$GITHUB_REF_NAME" --jq '.sha' 2>/dev/null)"; then
+              args+=(-f "sha=$existing_sha")
+            fi
+            gh api "${args[@]}" --jq '.commit.sha' >/dev/null
+            echo "Published $destination"
+          }
+
+          for source in "$publish_dir/"*.js "$publish_dir/recovery-manifest.csv" "$publish_dir/README.md"; do
+            test -s "$source"
+            put_file "$source"
+          done
+          rm -rf "$publish_dir"
+          echo "Completed. Open the recovered/game-asset-variants folder on the recovery branch to inspect the files.";
