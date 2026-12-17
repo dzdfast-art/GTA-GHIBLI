@@ -1,1 +1,3 @@
 Start the read-only encrypted recovery of the four historical Vercel source copies. No production deployment or main-branch changes.
+
+Recovery authorized after owner confirmed safe storage of the matching PGP private key. Trigger encrypted recovery now.
