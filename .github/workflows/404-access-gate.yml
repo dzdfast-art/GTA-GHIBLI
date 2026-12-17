@@ -1,0 +1,30 @@
+name: GTA-GHIBLI 404 access gate
+
+on:
+  push:
+    branches:
+      - security/404-public-preview-session-20261217
+    paths:
+      - "src/**"
+      - ".github/workflows/404-access-gate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-security-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: security/404-public-preview-session-20261217
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run GTA-GHIBLI source tests
+        working-directory: src
+        run: npm test
