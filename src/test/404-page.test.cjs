@@ -16,6 +16,7 @@ test('the custom 404 page contains the requested Arabic message and right-to-lef
   assert.match(page, /عذرًا، الصفحة التي تبحث عنها غير متاحة\./);
   assert.match(page, /أعد المحاولة لاحقًا\./);
   assert.match(page, /name="robots" content="noindex, nofollow, noarchive"/);
+  assert.match(page, /<a href="\/">العودة إلى الصفحة الرئيسية<\/a>/);
 });
 
 test('the 404 page keeps automatic Web Analytics pageviews and sends a privacy-minimal Grafana counter', () => {
