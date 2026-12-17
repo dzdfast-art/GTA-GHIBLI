@@ -1,0 +1,3 @@
+WAITING
+
+After the repository is Private and both recovery secrets are configured, replace this file with RUN and commit using a message containing [decrypt-now].
