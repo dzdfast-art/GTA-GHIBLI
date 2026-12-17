@@ -15,6 +15,7 @@ const ALLOWED_ASSETS = Object.freeze([
   'index.audio.position.worklet.js',
 ]);
 const ASSET_SET = new Set(ALLOWED_ASSETS);
+const { hasValidSession } = require('./_lib/access-session');
 
 function setCommonHeaders(res) {
   res.setHeader('Cache-Control', 'private, no-store, max-age=0');
@@ -88,7 +89,7 @@ async function emitLog(onLog, record) {
   }
 }
 
-function createHandler({ issueSignedToken, presignUrl, now = Date.now, onError, onLog } = {}) {
+function createHandler({ issueSignedToken, presignUrl, now = Date.now, onError, onLog, env = process.env, isAuthenticated = hasValidSession } = {}) {
   if (typeof issueSignedToken !== 'function' || typeof presignUrl !== 'function') {
     throw new TypeError('Blob signing functions are required.');
   }
@@ -100,6 +101,9 @@ function createHandler({ issueSignedToken, presignUrl, now = Date.now, onError, 
   }
   if (onLog !== undefined && typeof onLog !== 'function') {
     throw new TypeError('Log exporter must be a function.');
+  }
+  if (typeof isAuthenticated !== 'function') {
+    throw new TypeError('Session validator must be a function.');
   }
 
   return async function gameAssetHandler(req, res) {
@@ -114,6 +118,11 @@ function createHandler({ issueSignedToken, presignUrl, now = Date.now, onError, 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.setHeader('Allow', 'GET, HEAD, OPTIONS');
       sendText(res, 405, 'Method not allowed');
+      return;
+    }
+
+    if (!isAuthenticated(req, env)) {
+      sendText(res, 404, 'Not found');
       return;
     }
 
