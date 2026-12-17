@@ -13,6 +13,7 @@ on:
     branches:
       - fix/404-analytics-build-gate-20261214
       - fix/observability-eight-issues-20261214
+      - recovery/browser-404-decrypt-20261217
   workflow_dispatch:
 
 permissions:
