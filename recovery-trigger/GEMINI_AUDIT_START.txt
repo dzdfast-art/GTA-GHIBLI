@@ -7,3 +7,4 @@ The workflow grants contents:read only, uses GEMINI_API_KEY, and restricts Gemin
 to read-only repository inspection tools. It does not receive VERCEL_TOKEN or a
 PGP private key. Change this marker in a new commit on the same branch to trigger
 another audit. Do not add secret values here.
+Start Gemini audit
