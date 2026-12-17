@@ -1,0 +1,135 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const {
+  createSessionToken,
+  hasValidSession,
+  sessionCookie,
+} = require('../api/_lib/access-session');
+const { createHandler: createAccessHandler } = require('../api/access');
+const { createHandler: createSiteGate } = require('../api/site-gate');
+
+const SECRET = 'unit-test-session-secret-that-is-long-enough';
+const PASSWORD = 'unit-test-access-password-0123456789';
+
+function response() {
+  return {
+    headers: {},
+    statusCode: 0,
+    body: '',
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
+    end(body) { this.body = body || ''; },
+  };
+}
+
+test('session cookies are signed, tamper-resistant and expire after the configured lifetime', () => {
+  const now = 1_800_000_000_000;
+  const token = createSessionToken(SECRET, now);
+  const req = { headers: { cookie: sessionCookie(token).split(';')[0] } };
+
+  assert.equal(hasValidSession(req, { GTA_GHIBLI_SESSION_SECRET: SECRET }, now), true);
+  assert.equal(hasValidSession(req, { GTA_GHIBLI_SESSION_SECRET: SECRET }, now + 6 * 60 * 60 * 1000 + 1000), false);
+
+  const tampered = { headers: { cookie: 'gta_ghibli_session=' + token.slice(0, -1) + 'x' } };
+  assert.equal(hasValidSession(tampered, { GTA_GHIBLI_SESSION_SECRET: SECRET }, now), false);
+  assert.equal(hasValidSession(req, {}, now), false);
+});
+
+test('access endpoint issues an HttpOnly Secure SameSite=Strict session only for a same-origin valid password', async () => {
+  const env = {
+    GTA_GHIBLI_ACCESS_PASSWORD: PASSWORD,
+    GTA_GHIBLI_SESSION_SECRET: SECRET,
+  };
+  const handler = createAccessHandler({ env, now: () => 1_800_000_000_000 });
+
+  const denied = response();
+  await handler({
+    method: 'POST',
+    headers: { host: 'preview.vercel.app', origin: 'https://preview.vercel.app' },
+    body: { password: 'wrong-password-value-123456' },
+  }, denied);
+  assert.equal(denied.statusCode, 401);
+  assert.equal(denied.headers['set-cookie'], undefined);
+
+  const crossOrigin = response();
+  await handler({
+    method: 'POST',
+    headers: { host: 'preview.vercel.app', origin: 'https://attacker.example' },
+    body: { password: PASSWORD },
+  }, crossOrigin);
+  assert.equal(crossOrigin.statusCode, 404);
+  assert.equal(crossOrigin.headers['set-cookie'], undefined);
+
+  const accepted = response();
+  await handler({
+    method: 'POST',
+    headers: { host: 'preview.vercel.app', origin: 'https://preview.vercel.app' },
+    body: { password: PASSWORD },
+  }, accepted);
+  assert.equal(accepted.statusCode, 200);
+  assert.deepEqual(JSON.parse(accepted.body), { ok: true, authenticated: true });
+  assert.match(accepted.headers['set-cookie'], /HttpOnly/);
+  assert.match(accepted.headers['set-cookie'], /Secure/);
+  assert.match(accepted.headers['set-cookie'], /SameSite=Strict/);
+  assert.match(accepted.headers['set-cookie'], /Path=\//);
+});
+
+test('access status does not disclose the password and recognizes the signed session cookie', async () => {
+  const env = {
+    GTA_GHIBLI_ACCESS_PASSWORD: PASSWORD,
+    GTA_GHIBLI_SESSION_SECRET: SECRET,
+  };
+  const token = createSessionToken(SECRET, 1_800_000_000_000);
+  const handler = createAccessHandler({ env, now: () => 1_800_000_000_000 });
+  const res = response();
+  await handler({ method: 'GET', headers: { cookie: 'gta_ghibli_session=' + token } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(JSON.parse(res.body), { authenticated: true });
+  assert.doesNotMatch(res.body, new RegExp(PASSWORD));
+});
+
+test('root site gate serves the real Arabic 404 with HTTP 404 to anonymous visitors', async () => {
+  const html = '<!doctype html><html lang="ar" dir="rtl"><title>404 — الصفحة غير موجودة</title></html>';
+  const handler = createSiteGate({
+    env: { GTA_GHIBLI_SESSION_SECRET: SECRET },
+    validateSession: () => false,
+    read404: () => html,
+  });
+  const res = response();
+  await handler({ method: 'GET', headers: {} }, res);
+
+  assert.equal(res.statusCode, 404);
+  assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
+  assert.equal(res.body, html);
+  assert.match(res.headers['x-robots-tag'], /noindex/);
+});
+
+test('root site gate redirects an authenticated visitor to the game without an open redirect', async () => {
+  const handler = createSiteGate({
+    validateSession: () => true,
+    read404: () => '404',
+  });
+  const res = response();
+  await handler({ method: 'GET', headers: {} }, res);
+  assert.equal(res.statusCode, 307);
+  assert.equal(res.headers.location, '/index.html');
+});
+
+test('Godot loader is deferred until the session status endpoint accepts the visitor', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /<script src="index\.js"><\/script>/);
+  assert.match(html, /fetch\('\/api\/access'/);
+  assert.ok(html.indexOf("fetch('/api/access'") < html.indexOf("loader.src = 'index.js'"));
+  assert.match(html, /window\.location\.replace\('\/404\.html'\)/);
+});
+
+test('Vercel routes the site root through the session gate and keeps all game-asset rewrites', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  assert.deepEqual(config.rewrites[0], { source: '/', destination: '/api/site-gate' });
+  assert.equal(config.rewrites.length, 9);
+  assert.ok(config.rewrites.some((item) => item.source === '/index.pck' && item.destination === '/api/game-asset?asset=index.pck'));
+});
