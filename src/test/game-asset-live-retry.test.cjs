@@ -61,20 +61,34 @@ test('Blob retry stops after six total attempts and returns HTTP 429 evidence', 
   assert.deepEqual(delays, RETRY_DELAYS_MS);
 });
 
-test('Blob retry respects a cumulative wait budget and leaves 429 visible when Retry-After exceeds it', async () => {
+test('Blob retry respects a cumulative wait budget and reports the attempts actually made', async () => {
   const delays = [];
   let calls = 0;
   const result = await fetchWith429Backoff('https://blob.example/object', { method: 'HEAD' }, {
     fetchImpl: async () => { calls += 1; return mockResponse(429); },
     sleepImpl: async (delay) => { delays.push(delay); },
+    maxAttempts: 6,
+    maxTotalDelayMs: 5000,
+  });
+
+  assert.equal(result.response.status, 429);
+  assert.equal(result.attempts, 2);
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [2000]);
+});
+
+test('Blob retry reports one actual attempt when its first Retry-After exceeds the total wait budget', async () => {
+  let calls = 0;
+  const result = await fetchWith429Backoff('https://blob.example/object', { method: 'HEAD' }, {
+    fetchImpl: async () => { calls += 1; return mockResponse(429, '120'); },
+    sleepImpl: async () => { throw new Error('sleep should not run when the wait budget is exceeded'); },
     maxAttempts: 4,
     maxTotalDelayMs: 20000,
   });
 
   assert.equal(result.response.status, 429);
-  assert.equal(result.attempts, 4);
-  assert.equal(calls, 4);
-  assert.deepEqual(delays, [2000, 5000, 10000]);
+  assert.equal(result.attempts, 1);
+  assert.equal(calls, 1);
 });
 
 test('Blob retry preserves caller method and headers while enforcing no-store/manual redirects', async () => {
