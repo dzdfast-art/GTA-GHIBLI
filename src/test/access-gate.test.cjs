@@ -11,6 +11,7 @@ const {
   sessionCookie,
 } = require('../api/_lib/access-session');
 const { createHandler: createAccessHandler } = require('../api/access');
+const { createSuccessfulLoginLogger, EVENT_NAME } = require('../api/_lib/access-audit');
 const { createHandler: createSiteGate } = require('../api/site-gate');
 
 const SECRET = 'unit-test-session-secret-that-is-long-enough';
@@ -41,12 +42,17 @@ test('session cookies are signed, tamper-resistant and expire after the configur
   assert.equal(hasValidSession(req, {}, now), false);
 });
 
-test('access endpoint issues an HttpOnly Secure SameSite=Strict session only for a same-origin valid password', async () => {
+test('access endpoint audits a valid same-origin password login only after issuing the session', async () => {
   const env = {
     GTA_GHIBLI_ACCESS_PASSWORD: PASSWORD,
     GTA_GHIBLI_SESSION_SECRET: SECRET,
   };
-  const handler = createAccessHandler({ env, now: () => 1_800_000_000_000 });
+  let auditCount = 0;
+  const handler = createAccessHandler({
+    env,
+    now: () => 1_800_000_000_000,
+    auditSuccessfulLogin: async () => { auditCount += 1; },
+  });
 
   const denied = response();
   await handler({
@@ -56,6 +62,7 @@ test('access endpoint issues an HttpOnly Secure SameSite=Strict session only for
   }, denied);
   assert.equal(denied.statusCode, 401);
   assert.equal(denied.headers['set-cookie'], undefined);
+  assert.equal(auditCount, 0);
 
   const crossOrigin = response();
   await handler({
@@ -65,6 +72,7 @@ test('access endpoint issues an HttpOnly Secure SameSite=Strict session only for
   }, crossOrigin);
   assert.equal(crossOrigin.statusCode, 404);
   assert.equal(crossOrigin.headers['set-cookie'], undefined);
+  assert.equal(auditCount, 0);
 
   const accepted = response();
   await handler({
@@ -78,6 +86,84 @@ test('access endpoint issues an HttpOnly Secure SameSite=Strict session only for
   assert.match(accepted.headers['set-cookie'], /Secure/);
   assert.match(accepted.headers['set-cookie'], /SameSite=Strict/);
   assert.match(accepted.headers['set-cookie'], /Path=\//);
+  assert.equal(auditCount, 1);
+});
+
+test('access endpoint still permits a valid login if the audit writer throws', async () => {
+  const handler = createAccessHandler({
+    env: {
+      GTA_GHIBLI_ACCESS_PASSWORD: PASSWORD,
+      GTA_GHIBLI_SESSION_SECRET: SECRET,
+    },
+    now: () => 1_800_000_000_000,
+    auditSuccessfulLogin: async () => { throw new Error('private audit sink failure'); },
+  });
+  const res = response();
+  await handler({
+    method: 'POST',
+    headers: { host: 'preview.vercel.app', origin: 'https://preview.vercel.app' },
+    body: { password: PASSWORD },
+  }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.match(res.headers['set-cookie'], /HttpOnly/);
+  assert.doesNotMatch(res.body, /private audit sink failure/);
+});
+
+test('successful-login logger writes a safe Vercel audit record and forwards the same event to Grafana', async () => {
+  const runtimeEntries = [];
+  const grafanaEntries = [];
+  const env = {
+    VERCEL_ENV: 'production',
+    GTA_GHIBLI_ACCESS_PASSWORD: PASSWORD,
+    GTA_GHIBLI_SESSION_SECRET: SECRET,
+  };
+  const logger = createSuccessfulLoginLogger({
+    env,
+    now: () => 1_800_000_000_000,
+    runtimeLogger: { info: (entry) => runtimeEntries.push(JSON.parse(entry)) },
+    grafanaLogger: async (record, options) => {
+      grafanaEntries.push({ record, options });
+      return { sent: true, status: 204 };
+    },
+  });
+
+  const result = await logger();
+
+  assert.deepEqual(result, { sent: true, status: 204 });
+  assert.equal(runtimeEntries.length, 1);
+  assert.equal(runtimeEntries[0].event_name, EVENT_NAME);
+  assert.equal(runtimeEntries[0].severity, 'INFO');
+  assert.equal(runtimeEntries[0].attributes['auth.method'], 'password');
+  assert.equal(runtimeEntries[0].attributes['auth.result'], 'success');
+  assert.equal(runtimeEntries[0].attributes['http.method'], 'POST');
+  assert.equal(runtimeEntries[0].attributes['http.route'], '/api/access');
+  assert.match(runtimeEntries[0].attributes['event.id'], /^[0-9a-f-]{36}$/i);
+  assert.equal(grafanaEntries.length, 1);
+  assert.equal(grafanaEntries[0].record.eventName, EVENT_NAME);
+  assert.equal(grafanaEntries[0].record.attributes['event.id'], runtimeEntries[0].attributes['event.id']);
+  assert.deepEqual(grafanaEntries[0].options.env, env);
+  const serialized = JSON.stringify(runtimeEntries[0]) + JSON.stringify(grafanaEntries[0].record);
+  assert.doesNotMatch(serialized, new RegExp(PASSWORD));
+  assert.doesNotMatch(serialized, new RegExp(SECRET));
+  assert.doesNotMatch(serialized, /gta_ghibli_session|token|cookie/i);
+});
+
+test('successful-login logger keeps Vercel audit evidence when Grafana is not configured', async () => {
+  const runtimeEntries = [];
+  const logger = createSuccessfulLoginLogger({
+    env: {},
+    now: () => 1_800_000_000_000,
+    runtimeLogger: { info: (entry) => runtimeEntries.push(JSON.parse(entry)) },
+    grafanaLogger: async () => ({ sent: false, reason: 'not_configured' }),
+  });
+
+  const result = await logger();
+
+  assert.deepEqual(result, { sent: false, reason: 'not_configured' });
+  assert.equal(runtimeEntries.length, 1);
+  assert.equal(runtimeEntries[0].event_name, EVENT_NAME);
+  assert.equal(runtimeEntries[0].attributes['auth.result'], 'success');
 });
 
 test('access status does not disclose the password and recognizes the signed session cookie', async () => {
@@ -86,7 +172,11 @@ test('access status does not disclose the password and recognizes the signed ses
     GTA_GHIBLI_SESSION_SECRET: SECRET,
   };
   const token = createSessionToken(SECRET, 1_800_000_000_000);
-  const handler = createAccessHandler({ env, now: () => 1_800_000_000_000 });
+  const handler = createAccessHandler({
+    env,
+    now: () => 1_800_000_000_000,
+    auditSuccessfulLogin: async () => {},
+  });
   const res = response();
   await handler({ method: 'GET', headers: { cookie: 'gta_ghibli_session=' + token } }, res);
   assert.equal(res.statusCode, 200);
