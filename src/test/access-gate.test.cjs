@@ -110,7 +110,23 @@ test('root site gate serves the real Arabic 404 with HTTP 404 to anonymous visit
   assert.match(res.headers['x-robots-tag'], /noindex/);
 });
 
-test('direct index.html is server-gated and serves the game only to an authenticated visitor', async () => {\n  const html = '<!doctype html><title>GTA GHIBLI game</title>';\n  const anonymous = createSiteGate({ validateSession: () => false, read404: () => 'Arabic 404', readGame: () => html });\n  const denied = response();\n  await anonymous({ method: 'GET', query: { mode: 'game' }, headers: {} }, denied);\n  assert.equal(denied.statusCode, 404);\n  assert.equal(denied.body, 'Arabic 404');\n\n  const authenticated = createSiteGate({ validateSession: () => true, readGame: () => html });\n  const allowed = response();\n  await authenticated({ method: 'GET', query: { mode: 'game' }, headers: {} }, allowed);\n  assert.equal(allowed.statusCode, 200);\n  assert.equal(allowed.headers['content-type'], 'text/html; charset=utf-8');\n  assert.equal(allowed.body, html);\n});\n\ntest('root site gate redirects an authenticated visitor to the game without an open redirect', async () => {
+test('direct index.html is server-gated and serves the game only to an authenticated visitor', async () => {
+  const html = '<!doctype html><title>GTA GHIBLI game</title>';
+  const anonymous = createSiteGate({ validateSession: () => false, read404: () => 'Arabic 404', readGame: () => html });
+  const denied = response();
+  await anonymous({ method: 'GET', query: { mode: 'game' }, headers: {} }, denied);
+  assert.equal(denied.statusCode, 404);
+  assert.equal(denied.body, 'Arabic 404');
+
+  const authenticated = createSiteGate({ validateSession: () => true, readGame: () => html });
+  const allowed = response();
+  await authenticated({ method: 'GET', query: { mode: 'game' }, headers: {} }, allowed);
+  assert.equal(allowed.statusCode, 200);
+  assert.equal(allowed.headers['content-type'], 'text/html; charset=utf-8');
+  assert.equal(allowed.body, html);
+});
+
+test('root site gate redirects an authenticated visitor to the game without an open redirect', async () => {
   const handler = createSiteGate({
     validateSession: () => true,
     read404: () => '404',
@@ -134,13 +150,16 @@ test('Vercel routes the site root before the existing index file and protects al
   assert.equal(config.routes[0].src, '^/$');
   assert.equal(config.routes[0].dest, '/api/site-gate');
   assert.equal(config.routes[0].override, true);
-  assert.equal(config.routes.length, 10);\n  assert.equal(config.routes[1].src, '^/index\\\\.html
+  assert.equal(config.routes.length, 10);
+  assert.equal(config.routes[1].src, '^/index\\.html
   const pckRoute = config.routes.find((item) => item.dest === '/api/game-asset?asset=index.pck');
   assert.ok(pckRoute);
   assert.equal(new RegExp(pckRoute.src).test('/index.pck'), true);
   assert.equal(config.rewrites, undefined);
 });
-);\n  assert.equal(config.routes[1].dest, '/api/site-gate?mode=game');\n  assert.equal(config.routes[1].override, true);
+);
+  assert.equal(config.routes[1].dest, '/api/site-gate?mode=game');
+  assert.equal(config.routes[1].override, true);
   const pckRoute = config.routes.find((item) => item.dest === '/api/game-asset?asset=index.pck');
   assert.ok(pckRoute);
   assert.equal(new RegExp(pckRoute.src).test('/index.pck'), true);
