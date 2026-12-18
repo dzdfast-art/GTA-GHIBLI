@@ -10,7 +10,7 @@ function retryAfterMs(response, fallbackMs) {
     ? response.headers.get('retry-after')
     : null;
 
-  if (raw && /^[0-9]+(?:\\.[0-9]+)?$/.test(raw)) {
+  if (raw && /^[0-9]+(?:\.[0-9]+)?$/.test(raw)) {
     return Math.min(MAX_RETRY_AFTER_MS, Math.max(1000, Math.ceil(Number(raw) * 1000)));
   }
 
