@@ -23,3 +23,6 @@ This pull request is isolated. It does not change Vercel project settings, envir
 ## Current limitation
 
 Vercel Deployment Protection is a project/deployment setting and cannot be changed by repository code. While it intercepts requests before the app, the app cannot render its own 404 page. This PR prepares the application-side gate but does not claim to fix the live Production domain.
+
+## Test status note
+The pull-request CI must pass on the final head commit before review; a prior failed run is not accepted as validation for a later commit.
