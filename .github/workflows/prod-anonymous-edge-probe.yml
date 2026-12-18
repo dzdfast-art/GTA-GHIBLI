@@ -1,0 +1,87 @@
+name: GTA-GHIBLI production anonymous edge probe
+
+on:
+  push:
+    branches:
+      - fix/production-404-gate-pr-20261218
+    paths:
+      - ".github/workflows/prod-anonymous-edge-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  anonymous-http-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe Production and Preview without authentication
+        shell: bash
+        run: |
+          set -u
+          summary="$RUNNER_TEMP/production-edge-probe.md"
+          echo "## GTA-GHIBLI anonymous edge probe" >> "$summary"
+          echo "Read-only GET/HEAD requests. No cookies, login, bypass token, or application credentials were sent." >> "$summary"
+          echo "" >> "$summary"
+          echo "| Target | Method | HTTP | Response classification | Server | Content-Type | Vercel ID |" >> "$summary"
+          echo "|---|---:|---:|---|---|---|---|" >> "$summary"
+
+          probe() {
+            label="$1"
+            method="$2"
+            url="$3"
+            ua="$4"
+            headers="$(mktemp)"
+            body="$(mktemp)"
+            status="$(curl --silent --show-error --connect-timeout 10 --max-time 20 --request "$method" --user-agent "$ua" --dump-header "$headers" --output "$body" --write-out '%{http_code}' "$url" 2>/dev/null || true)"
+            [ -n "$status" ] || status="CURL_ERROR"
+
+            content_type="$(awk 'BEGIN{IGNORECASE=1} /^content-type:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers" 2>/dev/null || true)"
+            server="$(awk 'BEGIN{IGNORECASE=1} /^server:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers" 2>/dev/null || true)"
+            vercel_id="$(awk 'BEGIN{IGNORECASE=1} /^x-vercel-id:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers" 2>/dev/null || true)"
+            location_host="$(awk 'BEGIN{IGNORECASE=1} /^location:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers" 2>/dev/null | sed -E 's#^[a-zA-Z]+://([^/]+).*#\1#' || true)"
+
+            classification="unclassified"
+            if grep -Fqi "Vercel Security Checkpoint" "$body"; then
+              classification="vercel-security-checkpoint"
+            elif grep -Fq "الصفحة غير موجودة" "$body"; then
+              classification="arabic-application-404"
+            elif grep -Eiq "sign in|log in|sso|authentication required" "$body" || printf '%s' "$location_host" | grep -Eiq 'vercel.com|sso'; then
+              classification="vercel-authentication-or-sso"
+            elif grep -Eiq "page not found|404" "$body"; then
+              classification="generic-or-static-404"
+            elif [ "$status" = "200" ]; then
+              classification="http-200-body-not-classified"
+            elif [ "$status" = "302" ] || [ "$status" = "307" ] || [ "$status" = "308" ]; then
+              classification="redirect"
+            elif [ "$status" = "429" ]; then
+              classification="http-429-not-classified"
+            fi
+
+            printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$label" "$method" "$status" "$classification" "${server:-not-returned}" "${content_type:-not-returned}" "${vercel_id:-not-returned}" >> "$summary"
+            if [ -n "$location_host" ]; then
+              echo "- $label redirect host: $location_host" >> "$summary"
+            fi
+            rm -f "$headers" "$body"
+          }
+
+          CHROME_UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          CURL_UA='curl/8.x GTA-GHIBLI-anonymous-probe'
+          probe "Production /" "GET" "https://gta-ghibli-world.vercel.app/" "$CHROME_UA"
+          probe "Production /" "HEAD" "https://gta-ghibli-world.vercel.app/" "$CHROME_UA"
+          probe "Production / (curl UA)" "GET" "https://gta-ghibli-world.vercel.app/" "$CURL_UA"
+          probe "Production /index.html" "GET" "https://gta-ghibli-world.vercel.app/index.html" "$CHROME_UA"
+          probe "Preview branch alias /" "GET" "https://gta-ghibli-world-git-fix-production-404-gate-pr-5d510f-gta-974d.vercel.app/" "$CHROME_UA"
+
+          echo "" >> "$summary"
+          echo "A 404, 429, or redirect is recorded as evidence; the workflow intentionally does not fail on an HTTP status. This probe does not modify Vercel settings or Production." >> "$summary"
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload HTTP evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: production-anonymous-edge-probe
+          path: ${{ runner.temp }}/production-edge-probe.md
+          if-no-files-found: error
+          retention-days: 3

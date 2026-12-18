@@ -1,0 +1,45 @@
+name: 404 page and Blob install-gate regression
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/404.html"
+      - "src/index.html"
+      - "src/api/**"
+      - "src/vercel.json"
+      - "src/package.json"
+      - "src/package-lock.json"
+      - "src/test/**"
+      - ".github/workflows/404-page-check.yml"
+  push:
+    branches:
+      - fix/production-404-gate-pr-20261218
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 404-page-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Verify static 404 and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Install exact dependencies without lifecycle hooks
+        run: npm ci --prefix src --ignore-scripts --no-audit --no-fund
+      - name: Run explicit 404 and game asset unit tests
+        run: npm test --prefix src

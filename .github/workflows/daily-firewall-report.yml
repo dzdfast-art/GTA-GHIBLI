@@ -1,0 +1,56 @@
+name: Daily GTA-GHIBLI Vercel Firewall Report
+
+on:
+  schedule:
+    - cron: "17 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gta-ghibli-daily-firewall-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Count denied Vercel Firewall requests and store report in Grafana
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+
+      - name: Validate required repository secrets without exposing values
+        shell: bash
+        env:
+          VERCEL_FIREWALL_READ_TOKEN: ${{ secrets.VERCEL_FIREWALL_READ_TOKEN }}
+          GRAFANA_OTLP_USER: ${{ secrets.GRAFANA_OTLP_USER }}
+          GRAFANA_LOKI_TOKEN: ${{ secrets.GRAFANA_LOKI_TOKEN }}
+        run: |
+          missing=0
+          for name in VERCEL_FIREWALL_READ_TOKEN GRAFANA_OTLP_USER GRAFANA_LOKI_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required repository secret: ${name}"
+              echo "- BLOCKED: missing repository secret: ${name}" >> "$GITHUB_STEP_SUMMARY"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          echo "Required report credentials are configured; values were not printed."
+
+      - name: Query the previous complete UTC day and send the report to Grafana
+        env:
+          VERCEL_FIREWALL_READ_TOKEN: ${{ secrets.VERCEL_FIREWALL_READ_TOKEN }}
+          GRAFANA_OTLP_USER: ${{ secrets.GRAFANA_OTLP_USER }}
+          GRAFANA_LOKI_TOKEN: ${{ secrets.GRAFANA_LOKI_TOKEN }}
+        run: node src/report/daily-firewall-report.cjs
