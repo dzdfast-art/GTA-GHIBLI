@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b0d12">
+  <title>اختبارات المراقبة — GTA-GHIBLI</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; background:#0b0d12; color:#eef0f4; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; padding:24px 16px; background:radial-gradient(ellipse at 50% 0%,rgba(197,155,64,.13),transparent 52%),#0b0d12; }
+    main { width:min(100%,720px); margin:0 auto; }
+    h1 { margin:0 0 8px; color:#d9b45b; font-size:clamp(25px,6vw,36px); }
+    .intro { color:#b7bfcc; line-height:1.9; margin:0 0 22px; }
+    section { margin:14px 0; padding:20px; border:1px solid rgba(197,155,64,.28); border-radius:16px; background:rgba(17,20,28,.92); }
+    h2 { margin:0 0 8px; font-size:20px; }
+    p { color:#b7bfcc; line-height:1.8; margin:8px 0 14px; }
+    button, a.action { display:inline-flex; align-items:center; justify-content:center; min-height:46px; padding:10px 16px; border-radius:10px; border:1px solid #b58e40; background:#b58e40; color:#101116; font:inherit; font-weight:700; text-decoration:none; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .secondary { background:transparent; color:#e2c47f; }
+    output { display:block; white-space:pre-wrap; overflow-wrap:anywhere; margin-top:14px; padding:12px; border-radius:10px; background:#090b10; color:#cbd5e1; min-height:45px; font:13px/1.7 ui-monospace,monospace; }
+    .hint { font-size:13px; color:#8c96a5; margin:10px 0 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>اختبارات GTA-GHIBLI الحيّة</h1>
+  <p class="intro">هذه الصفحة تعمل على Vercel Preview فقط. نفّذ الاختبارات من داخل جلسة Vercel المصرّح بها. لا تعرض مفاتيح Grafana أو Blob ولا تنقلها إلى المتصفح.</p>
+
+  <section>
+    <h2>1. اختبار اتصال Grafana Cloud</h2>
+    <p>يرسل سجل OTLP تجريبيًا واحدًا إلى Grafana. لا يبدأ الإرسال إلا عند الضغط على الزر.</p>
+    <button id="grafanaButton" type="button">إرسال سجل اختبار إلى Grafana</button>
+    <output id="grafanaResult" aria-live="polite">جاهز للاختبار.</output>
+  </section>
+
+  <section>
+    <h2>2. اختبار Vercel Blob الحقيقي</h2>
+    <p>ينشئ رابطَي GET وHEAD موقّعين في الخادم، ويقرأ بيانات HEAD و64 بايت فقط من ملف WASM الخاص. يتحقق من HTTP 200 وHTTP 206 وتوقيع WASM. لا يعرض الروابط الموقّعة أو رمز Blob.</p>
+    <button id="blobButton" type="button">اختبار Blob الحقيقي الآن</button>
+    <output id="blobResult" aria-live="polite">لم يبدأ اختبار Blob بعد.</output>
+    <p class="hint">قد تستغرق إعادة المحاولة عدة ثوانٍ عند ظهور HTTP 429. لا تكرر الضغط أثناء تنفيذ الاختبار.</p>
+  </section>
+
+  <section>
+    <h2>3. اختبار عدّ صفحة 404</h2>
+    <p>يفتح مسارًا غير موجود عمدًا. عند ظهور صفحة 404، ترسل الصفحة حدث مشاهدة محدود البيانات إلى Grafana. استخدم زر العودة في صفحة 404 للرجوع.</p>
+    <a class="action secondary" href="/__gta_ghibli_404_observability_acceptance">فتح صفحة 404 التجريبية</a>
+  </section>
+</main>
+<script>
+  async function runPost(button, output, path, successText) {
+    button.disabled = true;
+    output.textContent = 'جارٍ تنفيذ الاختبار...';
+    try {
+      const response = await fetch(path, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Accept': 'application/json' }
+      });
+      let data = {};
+      try { data = await response.json(); } catch {}
+      if (!response.ok || data.ok !== true) {
+        output.textContent = 'فشل الاختبار: HTTP ' + response.status + '\n' + JSON.stringify(data, null, 2);
+        return;
+      }
+      output.textContent = successText + '\n' + JSON.stringify(data, null, 2);
+    } catch {
+      output.textContent = 'تعذر الوصول إلى مسار الاختبار. تحقق من جلسة Preview والاتصال.';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  document.getElementById('grafanaButton').addEventListener('click', function () {
+    runPost(this, document.getElementById('grafanaResult'), '/api/grafana-otlp-test',
+      'استقبل خادم Grafana طلب OTLP بنجاح.');
+  });
+
+  document.getElementById('blobButton').addEventListener('click', function () {
+    runPost(this, document.getElementById('blobResult'), '/api/blob-live-test',
+      'نجح اختبار Blob الحقيقي: HEAD وGET Range وتوقيع WASM.');
+  });
+</script>
+</body>
+</html>
