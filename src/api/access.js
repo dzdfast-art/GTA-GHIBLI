@@ -2,6 +2,7 @@
 
 const { safeEqual, createSessionToken, hasValidSession, sessionCookie, clearSessionCookie } =
   require('./_lib/access-session');
+const { createSuccessfulLoginLogger } = require('./_lib/access-audit');
 
 function sendJson(res, statusCode, payload) {
   res.statusCode = statusCode;
@@ -35,7 +36,16 @@ function readBody(req) {
   return null;
 }
 
-function createHandler({ env = process.env, now = Date.now, validateSession = hasValidSession } = {}) {
+function createHandler({
+  env = process.env,
+  now = Date.now,
+  validateSession = hasValidSession,
+  auditSuccessfulLogin = createSuccessfulLoginLogger({ env, now }),
+} = {}) {
+  if (typeof auditSuccessfulLogin !== 'function') {
+    throw new TypeError('Successful-login audit writer must be a function.');
+  }
+
   return async function accessHandler(req, res) {
     if (req.method === 'GET' || req.method === 'HEAD') {
       const authenticated = validateSession(req, env, now());
@@ -78,6 +88,15 @@ function createHandler({ env = process.env, now = Date.now, validateSession = ha
 
     const token = createSessionToken(sessionSecret, now());
     res.setHeader('Set-Cookie', sessionCookie(token));
+
+    // Record only after password validation and session issuance. Audit failures
+    // are fail-open for authentication: they cannot deny an otherwise valid login.
+    try {
+      await auditSuccessfulLogin();
+    } catch {
+      // The audit helper is best-effort and must not leak logging errors to clients.
+    }
+
     sendJson(res, 200, { ok: true, authenticated: true });
   };
 }
