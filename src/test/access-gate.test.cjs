@@ -151,13 +151,7 @@ test('Vercel routes the site root before the existing index file and protects al
   assert.equal(config.routes[0].dest, '/api/site-gate');
   assert.equal(config.routes[0].override, true);
   assert.equal(config.routes.length, 10);
-  assert.equal(config.routes[1].src, '^/index\\.html
-  const pckRoute = config.routes.find((item) => item.dest === '/api/game-asset?asset=index.pck');
-  assert.ok(pckRoute);
-  assert.equal(new RegExp(pckRoute.src).test('/index.pck'), true);
-  assert.equal(config.rewrites, undefined);
-});
-);
+  assert.ok(new RegExp(config.routes[1].src).test('/index.html'));
   assert.equal(config.routes[1].dest, '/api/site-gate?mode=game');
   assert.equal(config.routes[1].override, true);
   const pckRoute = config.routes.find((item) => item.dest === '/api/game-asset?asset=index.pck');
