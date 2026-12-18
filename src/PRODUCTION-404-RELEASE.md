@@ -8,7 +8,7 @@ This pull request is isolated. It does not change Vercel project settings, envir
 2. Set the Vercel Authentication scope to **Standard Protection** (`ssoProtection.deploymentType: prod_deployment_urls_and_all_previews`). This protects Preview deployments and generated deployment URLs while allowing the Production custom domain to reach the application gate. Do not use **All Deployments** (`all`), because it gates the Production domain before application code runs. Do not disable protection globally.
 3. Configure fresh Production-only values for `GTA_GHIBLI_ACCESS_PASSWORD` (at least 24 characters) and `GTA_GHIBLI_SESSION_SECRET` (at least 32 characters). Current project inspection showed these variables are configured only for an older Preview branch, not for Production. Never reuse or disclose a credential that may have appeared in chat or logs.
 4. Confirm the Vercel project Root Directory is `src` and that the Production build uses the reviewed, approved commit.
-5. Before exposing the login endpoint, configure an edge-level rate limit for `POST /api/access` keyed by client IP. The current serverless handler does not implement a durable distributed login-attempt limiter; do not treat process-local throttling as sufficient.
+5. Before exposing the Production endpoints, configure edge-level rate limits keyed by client IP for both `POST /api/access` (to slow password guessing) and `POST /api/404-view` (to prevent unauthenticated telemetry flooding). Same-origin checks are not authentication or a durable rate limit. The current serverless handlers do not implement durable distributed throttling; do not treat process-local throttling as sufficient.
 6. Only then schedule a separately approved Production deployment.
 
 ## Acceptance criteria
