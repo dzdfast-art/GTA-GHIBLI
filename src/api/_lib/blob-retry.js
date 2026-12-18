@@ -10,7 +10,7 @@ function retryAfterMs(response, fallbackMs) {
     ? response.headers.get('retry-after')
     : null;
 
-  if (raw && /^[0-9]+(?:\.[0-9]+)?$/.test(raw)) {
+  if (raw && /^[0-9]+(?:\\.[0-9]+)?$/.test(raw)) {
     return Math.min(MAX_RETRY_AFTER_MS, Math.max(1000, Math.ceil(Number(raw) * 1000)));
   }
 
@@ -43,25 +43,27 @@ async function fetchWith429Backoff(url, options = {}, dependencies = {}) {
     ? dependencies.maxTotalDelayMs
     : Number.MAX_SAFE_INTEGER;
   let totalDelayMs = 0;
-
+  let attemptsMade = 0;
   let lastResponse;
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+
+  while (attemptsMade < maxAttempts) {
     const response = await fetchImpl(url, {
       ...options,
       redirect: 'manual',
       cache: 'no-store',
       signal: AbortSignal.timeout(timeoutMs),
     });
+    attemptsMade += 1;
 
     if (!response || response.status !== 429) {
-      return { response, attempts: attempt + 1 };
+      return { response, attempts: attemptsMade };
     }
 
     lastResponse = response;
     try { await response.body?.cancel(); } catch {}
 
-    if (attempt + 1 < maxAttempts) {
-      const fallback = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+    if (attemptsMade < maxAttempts) {
+      const fallback = RETRY_DELAYS_MS[Math.min(attemptsMade - 1, RETRY_DELAYS_MS.length - 1)];
       const delayMs = retryAfterMs(response, fallback);
       if (totalDelayMs + delayMs > maxTotalDelayMs) break;
       totalDelayMs += delayMs;
@@ -69,7 +71,7 @@ async function fetchWith429Backoff(url, options = {}, dependencies = {}) {
     }
   }
 
-  return { response: lastResponse, attempts: maxAttempts };
+  return { response: lastResponse, attempts: attemptsMade };
 }
 
 module.exports = {
