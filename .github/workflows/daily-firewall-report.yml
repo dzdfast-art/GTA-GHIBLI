@@ -39,7 +39,7 @@ jobs:
           for name in VERCEL_FIREWALL_READ_TOKEN GRAFANA_OTLP_USER GRAFANA_LOKI_TOKEN; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing required repository secret: ${name}"
-              echo "- BLOCKED: missing repository secret ` ${name} `" >> "$GITHUB_STEP_SUMMARY"
+              echo "- BLOCKED: missing repository secret: ${name}" >> "$GITHUB_STEP_SUMMARY"
               missing=1
             fi
           done
