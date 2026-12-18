@@ -110,6 +110,23 @@ test('root site gate serves the real Arabic 404 with HTTP 404 to anonymous visit
   assert.match(res.headers['x-robots-tag'], /noindex/);
 });
 
+test('anonymous HEAD requests return the same 404 status and headers without a response body', async () => {
+  const html = '<!doctype html><html lang="ar" dir="rtl"><title>404 — الصفحة غير موجودة</title></html>';
+  const handler = createSiteGate({
+    validateSession: () => false,
+    read404: () => html,
+  });
+
+  for (const path of ['/', '/index.html']) {
+    const res = response();
+    await handler({ method: 'HEAD', path, query: path === '/index.html' ? { mode: 'game' } : {}, headers: {} }, res);
+    assert.equal(res.statusCode, 404, path);
+    assert.equal(res.headers['content-type'], 'text/html; charset=utf-8', path);
+    assert.match(res.headers['x-robots-tag'], /noindex/, path);
+    assert.equal(res.body, '', path);
+  }
+});
+
 test('direct index.html is server-gated and serves the game only to an authenticated visitor', async () => {
   const html = '<!doctype html><title>GTA GHIBLI game</title>';
   const anonymous = createSiteGate({ validateSession: () => false, read404: () => 'Arabic 404', readGame: () => html });
