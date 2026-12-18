@@ -14,7 +14,7 @@
       "override": true
     },
     {
-      "src": "^/index\\\\.html$",
+      "src": "^/index\\.html$",
       "dest": "/api/site-gate?mode=game",
       "override": true
     },
@@ -51,4 +51,4 @@
       "dest": "/api/game-asset?asset=index.audio.position.worklet.js"
     }
   ]
-}\n
+}
