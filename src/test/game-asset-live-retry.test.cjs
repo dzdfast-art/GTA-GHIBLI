@@ -41,6 +41,7 @@ test('Blob retry retries HTTP 429 and returns the first successful response', as
 
 test('Blob retry honors numeric Retry-After while bounding waits to 30 seconds', () => {
   assert.equal(retryAfterMs(mockResponse(429, '4'), 2000), 4000);
+  assert.equal(retryAfterMs(mockResponse(429, '1.5'), 2000), 1500);
   assert.equal(retryAfterMs(mockResponse(429, '120'), 2000), 30000);
   assert.equal(retryAfterMs(mockResponse(429, '0'), 2000), 1000);
   assert.equal(retryAfterMs(mockResponse(429), 7000), 7000);
