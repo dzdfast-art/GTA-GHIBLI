@@ -635,3 +635,42 @@ Implement collision-aware road projection/endpoint connectors and segment valida
 3. Add deterministic clear-road, building-blocked, water/terrain-blocked, alternate-detour and fully-unreachable tests.
 4. Run Godot 4.7 import/regression/export and Chromium/WebGL 2 against the exact resulting SHA; inspect all job steps and confirm no artifact upload.
 5. Keep this branch's master spec/status/asset provenance synchronized. No gameplay code or assets were changed in this audit because the branch divergence and lack of a safe local Godot execution environment make an unvalidated physics rewrite inappropriate.
+
+
+---
+
+# Daily Web repository audit — 2026-12-18
+
+## Authoritative repository state
+- Read directly from GitHub at 2026-12-18 10:47 Africa/Algiers.
+- Repository visibility: public; default branch: `main`. No repository or deployment settings were changed.
+- `main`: `464f5dbb2a3cd0a7cc6e4f9bbdf4fe8073e6c21b`.
+- Isolated Web branch before this audit entry: `cbe2a30b0dfb1a4ec3e67355e85cd4aa1486fab7`.
+- GitHub compare reports **35 commits ahead / 110 behind**, status `diverged`, merge base `fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c`. No merge, rebase, reset, cherry-pick, force-push or update of `main` was performed.
+- PR #35 is **CLOSED and MERGED**, merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`; it is not a Draft/open PR. No attempt was made to reopen it. No new PR was created because the branch is diverged and its merge-base relationship requires an explicit isolation review.
+- PR #31 and the legacy branch were not used.
+
+## Exact CI evidence
+- Web CI run [#50024109998](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/50024109998), run number 781, tested exact SHA `cbe2a30b0dfb1a4ec3e67355e85cd4aa1486fab7`; completed **SUCCESS** on 2026-12-17.
+- All substantive job steps passed: Godot 4.7 setup, JSON validation, research registry/helper validation, Godot project import, gameplay foundation regression, WebAssembly export, HTML/JS/WASM/PCK checks, pinned Chromium localhost smoke, and temporary export size/hash measurement followed by deletion.
+- Chromium gate is the CI's configured 1280×720 WebGL 2 smoke test; it is not full visual acceptance or cross-browser acceptance.
+- Actions artifacts for run #50024109998: **none**.
+- This run tested the previous documentation commit. It is not a fresh CI result for any subsequent commit.
+
+## Current engineering findings
+- Inspected `web-edition/scripts/world/road_network.gd` at the current branch. The route planner still uses nearest-node snapping (24 m bound) and straight endpoint connectors. Its Dijkstra graph honors closed edges and one-way traversal, but endpoint connectors are not tested against physics geometry. A same-node route explicitly inserts the shared graph node, which avoids one known direct-chord shortcut but does not establish collision safety.
+- World road geometry has structural collision representation in the existing builder; this is not proof of continuous drivable surfaces, obstacle-free connectors, bridges, or complete region coverage.
+- The four districts remain blockout-scale. Functional interiors, detailed terrain/bridges/streaming, final character rigs/animations, complete campaign, unified process-restart persistence, expanded vehicle classes, combat, NPC/traffic/police AI, weather, complete Arabic RTL UI, original bundled audio and expressive human Arabic voice acting remain incomplete.
+- The 4 GB unique usable authored-content target remains **NOT ACHIEVED**. No new source-byte, uncompressed-export, ZIP-size or SHA-256 measurement is claimed in this audit; the prior numeric baseline must not be presented as a measurement of this commit.
+
+## Changes made in this audit
+- No gameplay source, scenes, data, assets, workflow configuration, deployment configuration, PR state, or `main` files were changed.
+- This entry records the exact current evidence and corrects the prior branch divergence count from 34 to 35 ahead commits. The branch's current head was verified independently against GitHub refs.
+- The local Godot/Chromium toolchain and a safe checked-out working copy are not exposed in this run, so no local runtime execution or physics rewrite was attempted.
+
+## Next engineering gate
+1. Preserve the current isolated branch; do not merge its 110-commit divergence or import legacy project files.
+2. Obtain a safe working copy and inspect the complete world-builder collision layers, road mesh dimensions, and coordinate transforms.
+3. Implement a physics-query-based endpoint validator only after confirming collision masks and drivable/walkable surface ownership.
+4. Add deterministic tests for clear road, building obstruction, water/cliff obstruction, valid alternate projection and fully unreachable endpoints.
+5. Run the complete Godot 4.7 import/regression/Web export/Chromium pipeline on the exact new SHA, inspect every job step, confirm zero artifacts, and record source/export/ZIP measurements separately.
