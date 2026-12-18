@@ -7,6 +7,12 @@ on:
     paths:
       - ".github/workflows/prod-anonymous-edge-probe.yml"
   workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production HTTPS base URL (no trailing slash)"
+        required: false
+        default: "https://gta-ghibli-world.vercel.app"
+        type: string
 
 permissions:
   contents: read
@@ -14,74 +20,170 @@ permissions:
 jobs:
   anonymous-http-probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    env:
+      BASE_URL: ${{ inputs.base_url || 'https://gta-ghibli-world.vercel.app' }}
     steps:
-      - name: Probe Production and Preview without authentication
+      - name: Probe every routed game asset without authentication
+        id: probe
         shell: bash
         run: |
-          set -u
-          summary="$RUNNER_TEMP/production-edge-probe.md"
-          echo "## GTA-GHIBLI anonymous edge probe" >> "$summary"
-          echo "Read-only GET/HEAD requests. No cookies, login, bypass token, or application credentials were sent." >> "$summary"
-          echo "" >> "$summary"
-          echo "| Target | Method | HTTP | Response classification | Server | Content-Type | Vercel ID |" >> "$summary"
-          echo "|---|---:|---:|---|---|---|---|" >> "$summary"
+          set -uo pipefail
+
+          if [[ "$BASE_URL" != https://* ]]; then
+            echo "::error::BASE_URL must use HTTPS."
+            exit 2
+          fi
+          BASE_URL="${BASE_URL%/}"
+
+          summary="$RUNNER_TEMP/anonymous-asset-http-probe.md"
+          results="$RUNNER_TEMP/anonymous-asset-http-probe.tsv"
+          printf '%s\n' "# GTA-GHIBLI — Production anonymous asset HTTP probe" > "$summary"
+          printf '%s\n' "- Target: $BASE_URL" >> "$summary"
+          printf '%s\n' "- Method: direct GET with Range: bytes=0-0; redirects are not followed." >> "$summary"
+          printf '%s\n' "- Authentication: no Cookie, Authorization header, login, session, or application secret." >> "$summary"
+          printf '%s\n' "- Download safety: response body capped at 4 KiB; large game files are never intentionally downloaded." >> "$summary"
+          printf '' >> "$summary"
+          printf '%s\n' "| Route | HTTP | Result | Content-Type | Server | X-Vercel-Id | Redirect host |" >> "$summary"
+          printf '%s\n' "|---|---:|---|---|---|---|---|" >> "$summary"
+          : > "$results"
+
+          blocked=0
+          exposed=0
+          inconclusive=0
+          total=0
 
           probe() {
-            label="$1"
-            method="$2"
-            url="$3"
-            ua="$4"
+            local label="$1"
+            local path="$2"
+            local headers body curl_error status curl_rc content_type server vercel_id raw_location location_host classification
             headers="$(mktemp)"
             body="$(mktemp)"
-            status="$(curl --silent --show-error --connect-timeout 10 --max-time 20 --request "$method" --user-agent "$ua" --dump-header "$headers" --output "$body" --write-out '%{http_code}' "$url" 2>/dev/null || true)"
-            [ -n "$status" ] || status="CURL_ERROR"
+            curl_error="$(mktemp)"
+            total=$((total + 1))
 
-            content_type="$(awk 'BEGIN{IGNORECASE=1} /^content-type:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers" 2>/dev/null || true)"
-            server="$(awk 'BEGIN{IGNORECASE=1} /^server:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers" 2>/dev/null || true)"
-            vercel_id="$(awk 'BEGIN{IGNORECASE=1} /^x-vercel-id:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers" 2>/dev/null || true)"
-            location_host="$(awk 'BEGIN{IGNORECASE=1} /^location:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers" 2>/dev/null | sed -E 's#^[a-zA-Z]+://([^/]+).*#\1#' || true)"
+            status=""
+            curl_rc=0
+            status="$(curl --silent --show-error \
+              --connect-timeout 10 --max-time 20 --max-filesize 4096 \
+              --range 0-0 --request GET --path-as-is \
+              --header 'Accept: */*' \
+              --header 'Cache-Control: no-cache, no-store' \
+              --header 'Cookie:' --header 'Authorization:' \
+              --user-agent 'GTA-GHIBLI-unauthenticated-security-probe/1.0' \
+              --dump-header "$headers" --output "$body" \
+              --write-out '%{http_code}' "$BASE_URL$path" 2>"$curl_error")" || curl_rc=$?
 
-            classification="unclassified"
-            if grep -Fqi "Vercel Security Checkpoint" "$body"; then
-              classification="vercel-security-checkpoint"
-            elif grep -Fq "الصفحة غير موجودة" "$body"; then
-              classification="arabic-application-404"
-            elif grep -Eiq "sign in|log in|sso|authentication required" "$body" || printf '%s' "$location_host" | grep -Eiq 'vercel.com|sso'; then
-              classification="vercel-authentication-or-sso"
-            elif grep -Eiq "page not found|404" "$body"; then
-              classification="generic-or-static-404"
-            elif [ "$status" = "200" ]; then
-              classification="http-200-body-not-classified"
-            elif [ "$status" = "302" ] || [ "$status" = "307" ] || [ "$status" = "308" ]; then
-              classification="redirect"
-            elif [ "$status" = "429" ]; then
-              classification="http-429-not-classified"
+            content_type="$(awk 'tolower($0) ~ /^content-type:/ {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' "$headers" 2>/dev/null || true)"
+            server="$(awk 'tolower($0) ~ /^server:/ {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' "$headers" 2>/dev/null || true)"
+            vercel_id="$(awk 'tolower($0) ~ /^x-vercel-id:/ {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' "$headers" 2>/dev/null || true)"
+            raw_location="$(awk 'tolower($0) ~ /^location:/ {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' "$headers" 2>/dev/null || true)"
+            location_host="none"
+            if [[ "$raw_location" =~ ^https?://([^/:?#]+) ]]; then
+              location_host="${BASH_REMATCH[1]}"
+            elif [[ "$raw_location" == /* ]]; then
+              location_host="same-origin"
+            elif [[ -n "$raw_location" ]]; then
+              location_host="non-http-location"
             fi
 
-            printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$label" "$method" "$status" "$classification" "${server:-not-returned}" "${content_type:-not-returned}" "${vercel_id:-not-returned}" >> "$summary"
-            if [ -n "$location_host" ]; then
-              echo "- $label redirect host: $location_host" >> "$summary"
+            if [[ -z "$status" || "$status" == "000" ]]; then
+              classification="INCONCLUSIVE_NETWORK"
+              inconclusive=$((inconclusive + 1))
+            elif [[ "$status" == "401" || "$status" == "403" || "$status" == "404" ]]; then
+              if [[ "$location_host" != "none" ]]; then
+                classification="INCONCLUSIVE_BLOCK_WITH_REDIRECT"
+                inconclusive=$((inconclusive + 1))
+              else
+                classification="BLOCKED_HTTP_$status"
+                blocked=$((blocked + 1))
+              fi
+            elif [[ "$status" =~ ^2 ]]; then
+              classification="EXPOSED_HTTP_$status"
+              exposed=$((exposed + 1))
+            elif [[ "$status" =~ ^3 ]]; then
+              classification="INCONCLUSIVE_REDIRECT"
+              inconclusive=$((inconclusive + 1))
+            else
+              classification="INCONCLUSIVE_HTTP_$status"
+              inconclusive=$((inconclusive + 1))
             fi
-            rm -f "$headers" "$body"
+
+            printf '| %s | %s | %s | %s | %s | %s | %s |\n' \
+              "$label" "${status:-CURL_ERROR}" "$classification" \
+              "${content_type:-not-returned}" "${server:-not-returned}" \
+              "${vercel_id:-not-returned}" "$location_host" >> "$summary"
+            printf '%s\t%s\t%s\n' "$label" "${status:-CURL_ERROR}" "$classification" >> "$results"
+
+            if [[ "$curl_rc" -ne 0 && -s "$curl_error" ]]; then
+              printf '%s\n' "- Transport note for $label: curl exited $curl_rc (response status, when present, is still recorded)." >> "$summary"
+            fi
+
+            rm -f "$headers" "$body" "$curl_error"
           }
 
-          CHROME_UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-          CURL_UA='curl/8.x GTA-GHIBLI-anonymous-probe'
-          probe "Production /" "GET" "https://gta-ghibli-world.vercel.app/" "$CHROME_UA"
-          probe "Production /" "HEAD" "https://gta-ghibli-world.vercel.app/" "$CHROME_UA"
-          probe "Production / (curl UA)" "GET" "https://gta-ghibli-world.vercel.app/" "$CURL_UA"
-          probe "Production /index.html" "GET" "https://gta-ghibli-world.vercel.app/index.html" "$CHROME_UA"
-          probe "Preview branch alias /" "GET" "https://gta-ghibli-world-git-fix-production-404-gate-pr-5d510f-gta-974d.vercel.app/" "$CHROME_UA"
+          probe "Site root /" "/"
+          probe "Game document /index.html" "/index.html"
 
-          echo "" >> "$summary"
-          echo "A 404, 429, or redirect is recorded as evidence; the workflow intentionally does not fail on an HTTP status. This probe does not modify Vercel settings or Production." >> "$summary"
+          assets=(
+            "index.pck"
+            "index.wasm"
+            "index.js"
+            "index.png"
+            "index.icon.png"
+            "index.apple-touch-icon.png"
+            "index.audio.worklet.js"
+            "index.audio.position.worklet.js"
+          )
+
+          for asset in "${assets[@]}"; do
+            probe "Static asset /$asset" "/$asset"
+            probe "Direct API /api/game-asset?asset=$asset" "/api/game-asset?asset=$asset"
+          done
+
+          result="PASS"
+          if [[ "$exposed" -gt 0 ]]; then
+            result="FAIL_EXPOSURE"
+          elif [[ "$inconclusive" -gt 0 ]]; then
+            result="INCONCLUSIVE"
+          fi
+
+          {
+            printf '\n## Summary\n'
+            printf -- '- Total direct unauthenticated GET probes: **%s**\n' "$total"
+            printf -- '- Blocked with HTTP 401/403/404 and no redirect: **%s**\n' "$blocked"
+            printf -- '- Exposed with HTTP 2xx: **%s**\n' "$exposed"
+            printf -- '- Inconclusive (network, redirect, rate limit, or other status): **%s**\n' "$inconclusive"
+            printf -- '- Acceptance result: **%s**\n' "$result"
+            printf '\nA PASS means every tested route returned HTTP 401, 403, or 404 with no Location header. It proves anonymous HTTP blocking for these exact routes at test time only; it does not prove source-repository privacy or prevent extraction by an authenticated player.\n'
+          } >> "$summary"
+
           cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          echo "total=$total" >> "$GITHUB_OUTPUT"
+          echo "blocked=$blocked" >> "$GITHUB_OUTPUT"
+          echo "exposed=$exposed" >> "$GITHUB_OUTPUT"
+          echo "inconclusive=$inconclusive" >> "$GITHUB_OUTPUT"
 
-      - name: Upload HTTP evidence
+      - name: Upload immutable HTTP evidence
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: production-anonymous-edge-probe
-          path: ${{ runner.temp }}/production-edge-probe.md
-          if-no-files-found: error
-          retention-days: 3
+          name: gta-ghibli-production-anonymous-asset-http-evidence
+          path: |
+            ${{ runner.temp }}/anonymous-asset-http-probe.md
+            ${{ runner.temp }}/anonymous-asset-http-probe.tsv
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enforce anonymous asset protection acceptance
+        if: always()
+        env:
+          RESULT: ${{ steps.probe.outputs.result }}
+        shell: bash
+        run: |
+          if [[ "$RESULT" != "PASS" ]]; then
+            echo "::error::Anonymous game-asset HTTP protection is not proven. Result: ${RESULT:-MISSING}"
+            exit 1
+          fi
+          echo "All probed routes are blocked without authentication."
