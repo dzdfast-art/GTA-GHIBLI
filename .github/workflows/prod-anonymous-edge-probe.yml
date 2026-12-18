@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -u
-          summary="$GITHUB_STEP_SUMMARY"
+          summary="$RUNNER_TEMP/production-edge-probe.md"
           echo "## GTA-GHIBLI anonymous edge probe" >> "$summary"
           echo "Read-only GET/HEAD requests. No cookies, login, bypass token, or application credentials were sent." >> "$summary"
           echo "" >> "$summary"
@@ -76,3 +76,12 @@ jobs:
 
           echo "" >> "$summary"
           echo "A 404, 429, or redirect is recorded as evidence; the workflow intentionally does not fail on an HTTP status. This probe does not modify Vercel settings or Production." >> "$summary"
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload HTTP evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: production-anonymous-edge-probe
+          path: ${{ runner.temp }}/production-edge-probe.md
+          if-no-files-found: error
+          retention-days: 3
