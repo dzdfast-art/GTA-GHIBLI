@@ -4,6 +4,10 @@ const { randomUUID } = require('node:crypto');
 const { sendGrafanaLog } = require('./_lib/grafana-otlp');
 const { hasValidSession } = require('./_lib/access-session');
 
+// Production acceptance requests are accepted only on the canonical public
+// Production hostname. Preview retains the existing same-origin Vercel rule.
+const PRODUCTION_HOST = 'gta-ghibli-world.vercel.app';
+
 function sendJson(res, statusCode, payload) {
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -13,26 +17,41 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function hasValidPreviewOrigin(req, env) {
-  if (env.VERCEL_ENV !== 'preview') return false;
-
-  const host = req.headers && req.headers.host;
-  const origin = req.headers && req.headers.origin;
+function hasAllowedOrigin(req, env = process.env) {
+  const host = req && req.headers && req.headers.host;
+  const origin = req && req.headers && req.headers.origin;
   if (typeof host !== 'string' || typeof origin !== 'string') return false;
 
   try {
     const parsed = new URL(origin);
-    return parsed.protocol === 'https:' &&
-      parsed.host.toLowerCase() === host.toLowerCase() &&
-      parsed.hostname.toLowerCase().endsWith('.vercel.app');
+    const normalizedHost = host.toLowerCase();
+    if (parsed.protocol !== 'https:' || parsed.host.toLowerCase() !== normalizedHost) {
+      return false;
+    }
+
+    if (env.VERCEL_ENV === 'preview') {
+      return parsed.hostname.toLowerCase().endsWith('.vercel.app');
+    }
+
+    if (env.VERCEL_ENV === 'production') {
+      return normalizedHost === PRODUCTION_HOST;
+    }
+
+    return false;
   } catch {
     return false;
   }
 }
 
-function createHandler({ sendLog = sendGrafanaLog, env = process.env, idFactory = randomUUID, isAuthenticated = hasValidSession } = {}) {
-  if (typeof sendLog !== 'function' || typeof idFactory !== 'function') {
-    throw new TypeError('A log sender and ID factory are required.');
+function createHandler({
+  sendLog = sendGrafanaLog,
+  env = process.env,
+  idFactory = randomUUID,
+  isAuthenticated = hasValidSession,
+} = {}) {
+  if (typeof sendLog !== 'function' || typeof idFactory !== 'function' ||
+      typeof isAuthenticated !== 'function') {
+    throw new TypeError('A log sender, ID factory, and session validator are required.');
   }
 
   return async function grafanaOtlpTestHandler(req, res) {
@@ -42,17 +61,13 @@ function createHandler({ sendLog = sendGrafanaLog, env = process.env, idFactory 
       return;
     }
 
-    if (!hasValidPreviewOrigin(req, env)) {
-      sendJson(res, 404, { ok: false, reason: 'preview_only' });
-      return;
-    }
-
-    if (!isAuthenticated(req, env)) {
+    if (!hasAllowedOrigin(req, env) || !isAuthenticated(req, env)) {
       sendJson(res, 404, { ok: false, reason: 'not_found' });
       return;
     }
 
     const marker = 'gta-ghibli-otlp-' + idFactory();
+    const environment = env.VERCEL_ENV;
     const record = {
       eventName: 'grafana.connectivity_test',
       severityNumber: 9,
@@ -60,8 +75,8 @@ function createHandler({ sendLog = sendGrafanaLog, env = process.env, idFactory 
       message: 'GTA-GHIBLI Grafana OTLP connectivity acceptance test ' + marker,
       attributes: {
         'test.id': marker,
-        'test.type': 'explicit_preview_acceptance',
-        'deployment.environment': 'preview',
+        'test.type': 'explicit_connectivity_acceptance',
+        'deployment.environment': environment,
       },
     };
 
@@ -85,6 +100,7 @@ function createHandler({ sendLog = sendGrafanaLog, env = process.env, idFactory 
       ok: true,
       receiverStatus: result.status,
       eventName: record.eventName,
+      environment,
       marker,
       message: 'Grafana OTLP receiver accepted the test log.',
     });
@@ -93,4 +109,5 @@ function createHandler({ sendLog = sendGrafanaLog, env = process.env, idFactory 
 
 module.exports = createHandler();
 module.exports.createHandler = createHandler;
-module.exports.hasValidPreviewOrigin = hasValidPreviewOrigin;
+module.exports.hasAllowedOrigin = hasAllowedOrigin;
+module.exports.PRODUCTION_HOST = PRODUCTION_HOST;
