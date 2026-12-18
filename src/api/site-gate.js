@@ -11,12 +11,12 @@ function setPrivateHeaders(res) {
   res.setHeader('Vary', 'Cookie');
 }
 
-function sendNotFound(res, html) {
+function sendNotFound(res, html, method = 'GET') {
   res.statusCode = 404;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   setPrivateHeaders(res);
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
-  res.end(html);
+  res.end(method === 'HEAD' ? '' : html);
 }
 
 function createHandler({
@@ -28,12 +28,12 @@ function createHandler({
   return async function siteGateHandler(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.setHeader('Allow', 'GET, HEAD');
-      sendNotFound(res, '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>404</title><h1>404</h1></html>');
+      sendNotFound(res, '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>404</title><h1>404</h1></html>', req.method);
       return;
     }
 
     if (!validateSession(req, env)) {
-      sendNotFound(res, read404());
+      sendNotFound(res, read404(), req.method);
       return;
     }
 
