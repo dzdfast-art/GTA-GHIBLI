@@ -1,9 +1,15 @@
 name: GTA-GHIBLI 404 access gate
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - ".github/workflows/404-access-gate.yml"
   push:
     branches:
-      - security/404-public-preview-session-20261217
+      - fix/production-404-gate-pr-20261218
     paths:
       - "src/**"
       - ".github/workflows/404-access-gate.yml"
@@ -17,10 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout branch
+      - name: Checkout proposed commit
         uses: actions/checkout@v4
-        with:
-          ref: security/404-public-preview-session-20261217
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
