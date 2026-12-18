@@ -1,0 +1,54 @@
+{
+  "functions": {
+    "api/game-asset.js": {
+      "maxDuration": 60
+    },
+    "api/blob-live-test.js": {
+      "maxDuration": 60
+    }
+  },
+  "routes": [
+    {
+      "src": "^/$",
+      "dest": "/api/site-gate",
+      "override": true
+    },
+    {
+      "src": "^/index\\\\.html$",
+      "dest": "/api/site-gate?mode=game",
+      "override": true
+    },
+    {
+      "src": "^/index\\.pck$",
+      "dest": "/api/game-asset?asset=index.pck"
+    },
+    {
+      "src": "^/index\\.wasm$",
+      "dest": "/api/game-asset?asset=index.wasm"
+    },
+    {
+      "src": "^/index\\.js$",
+      "dest": "/api/game-asset?asset=index.js"
+    },
+    {
+      "src": "^/index\\.png$",
+      "dest": "/api/game-asset?asset=index.png"
+    },
+    {
+      "src": "^/index\\.icon\\.png$",
+      "dest": "/api/game-asset?asset=index.icon.png"
+    },
+    {
+      "src": "^/index\\.apple-touch-icon\\.png$",
+      "dest": "/api/game-asset?asset=index.apple-touch-icon.png"
+    },
+    {
+      "src": "^/index\\.audio\\.worklet\\.js$",
+      "dest": "/api/game-asset?asset=index.audio.worklet.js"
+    },
+    {
+      "src": "^/index\\.audio\\.position\\.worklet\\.js$",
+      "dest": "/api/game-asset?asset=index.audio.position.worklet.js"
+    }
+  ]
+}\n
