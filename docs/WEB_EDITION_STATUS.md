@@ -674,3 +674,43 @@ Implement collision-aware road projection/endpoint connectors and segment valida
 3. Implement a physics-query-based endpoint validator only after confirming collision masks and drivable/walkable surface ownership.
 4. Add deterministic tests for clear road, building obstruction, water/cliff obstruction, valid alternate projection and fully unreachable endpoints.
 5. Run the complete Godot 4.7 import/regression/Web export/Chromium pipeline on the exact new SHA, inspect every job step, confirm zero artifacts, and record source/export/ZIP measurements separately.
+
+
+# Daily Web engineering audit — 2026-12-19
+
+## GitHub source-of-truth (read-only inspection)
+
+- Repository: `dzdfast-art/GTA-GHIBLI`; visibility **PUBLIC**; no repository settings or visibility were changed.
+- Current `main`: `1f6b9e40634a71b00b478abe2490e699e8773e08`.
+- Web branch `web/standalone-from-empty-2026-11-22`: `0a162beca897ae279d342aeaea1eff06482b05fe`.
+- Branch comparison against current main: **36 commits ahead, 175 behind; DIVERGED**. Merge base: `fd9c6cbdf85fd804bfcbeed27b7e26fe5c486d6c`. No merge, rebase, reset, force-push or main write was performed.
+- PR #35 is **CLOSED and MERGED**, merge commit `4b9c657d21870d0e2e947c041db8c2abd3ad7bdf`, merged 2026-11-22. This is historical GitHub state and conflicts with the earlier requested Draft/open state. It cannot truthfully be reported as Draft/open; this audit did not attempt to reverse the merge.
+- Repository metadata still reports public visibility and Pages enabled. No Pages/Vercel deployment was initiated in this run and no settings were changed.
+
+## Exact-head CI evidence
+
+- Web CI run [#50269624738](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/50269624738), run number 786, tested exact branch head `0a162beca897ae279d342aeaea1eff06482b05fe` and concluded **SUCCESS** on 2026-12-18.
+- Job [Godot 4.7 Web export and Chromium validation](https://github.com/dzdfast-art/GTA-GHIBLI/actions/runs/50269624738/job/155048348640) completed all 12 substantive steps: Godot 4.7/templates setup; JSON validation; research/helper validation and Python tests; Godot import; gameplay foundation regression; WebAssembly export; HTML/JS/WASM/PCK presence checks; pinned Chromium install; localhost Chromium/WebGL 2 smoke; temporary package measurement and cleanup.
+- GitHub reports **0 Actions artifacts** for this run. The workflow's final step reports the temporary export and ZIP deleted. The run/job API confirms the measurement step succeeded, but the exact numeric size and ZIP SHA-256 were not available in the retrieved run/job metadata; therefore this audit does not invent or repeat a new size/hash.
+- This is exact-head CI evidence for import, foundation regression, Web export and Chromium smoke. It is not full-game acceptance, visual review of every region, or Firefox/Safari compatibility evidence.
+
+## Source inspection and honest system state
+
+- Inspected the full road-network source, world-builder source, road-graph JSON, foundation test and Web workflow. The road network uses Dijkstra over the authored graph, enforces one-way/blocked-edge rules and bounds endpoint snapping to 24 world units.
+- The foundation test currently covers graph loading (16 nodes/16 edges), route selection/detour/closed access, off-road endpoint rejection and delivery of a route to the minimap. It does **not** perform PhysicsDirectSpaceState obstruction queries for the start/destination connector segments. Therefore a graph-valid connector is not yet proven physically clear of buildings, terrain or water.
+- Road surfaces are generated as StaticBody3D with BoxShape3D matching the visible BoxMesh footprint; the regression checks structure/dimensions. Continuous junction coverage and real vehicle traversal over all road segments remain NOT VERIFIED.
+- No gameplay source or asset was changed in this audit. No Godot executable or local Chromium runtime was available in this session, so no independent local execution is claimed; the cited CI run is the validation evidence.
+
+## Status ledger
+
+- Standalone Godot 4.7 Web foundation: **TESTED** (exact-head CI).
+- Four named blockout regions and starter road graph: **PARTIALLY IMPLEMENTED**.
+- Road-surface collider source and structural regression: **TESTED**; full-world road traversal: **NOT VERIFIED**.
+- GPS graph routing: **PARTIALLY IMPLEMENTED**; physics-obstruction-aware connectors: **PLANNED / NOT VERIFIED**.
+- Final character rigs/animations, complete campaign, unified persistent world state/process restart, expanded vehicle classes, combat, pedestrian/traffic/police AI, full weather, complete menus and Arabic RTL, original bundled audio and human Arabic voice acting: **PLANNED / PARTIALLY IMPLEMENTED** as applicable.
+- Firefox/Safari: **NOT VERIFIED**.
+- 4 GB of unique usable content: **NOT ACHIEVED**. No current exact-head source-byte or export-byte total is asserted.
+
+## Next engineering gate
+
+Implement collision-aware route endpoint validation using the active world's physics space, with deterministic regressions for a clear connector, a building-blocked connector, terrain/water obstruction, a valid graph detour and a fully unreachable destination. Keep the route status explicitly unreachable when no physically clear connector exists. Only then claim GPS reachability. Preserve the standalone Web branch and do not merge/rebase it onto main without explicit authorization.
